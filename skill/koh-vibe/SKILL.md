@@ -43,7 +43,7 @@ The root is `$KOH_VIBE_HOME` when set, otherwise `~/.koh-vibe`. Find it with
 | `rules/artifacts.md` | The rules of the agent that files the artifacts under projects | read and write |
 | `artifact-projects.json` | Which project each artifact is filed under in the Artifacts view | read; write with care |
 | `settings.json` | The extension's own settings | read only — the user changes them in the view |
-| `sessions/`, `events/`, `closed.json`, `status.json`, `usage.json`, `routines.json`, `artifacts.json` | State the extension writes many times a minute | read only |
+| `sessions/`, `events/`, `closed.json`, `usage.json`, `routines.json`, `artifacts.json` | State the extension writes many times a minute | read only |
 
 The exact shapes are in [references/files.md](references/files.md). Read it before writing.
 

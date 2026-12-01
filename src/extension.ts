@@ -68,7 +68,7 @@ import { acknowledgeClickedSession, acknowledgeVisibleSessions } from './focus/a
 import { closeSessionHere, needsConfirmation, requestCloseSession, sleepSessionHere } from './close/close';
 import { claudeTabsOf, closeSessionTab, vscodeTabs, type CloseOutcome } from './close/tabs';
 import { countKohEntries } from './hooks/installer';
-import { upgradeInstalledHooks } from './hooks/upgrade';
+import { removeRetiredFiles, upgradeInstalledHooks } from './hooks/upgrade';
 import type { Session } from './events/types';
 import { GUARD_TIMEOUT_MS, ReentrantGuard } from './lib/reentrant-guard';
 
@@ -136,8 +136,10 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   // costs everything.
   void offerSkillUpdate(skillPaths(context.extensionPath, home));
   const dirs = spoolDirs(home);
-  // Installed hooks brought up to this version's events (hooks/upgrade.ts), in the background.
+  // An installation made by an older version brought up to this one, in the
+  // background: its hooks, its status line, and what it left behind (hooks/upgrade.ts).
   void upgradeInstalledHooks(join(homedir(), '.claude', 'settings.json'), dirs.backups);
+  void removeRetiredFiles(home);
   const groupsPath = groupsFile(home);
   const settingsPath = settingsFile(home);
   // Given once, passed everywhere: the package's path is only known from here,

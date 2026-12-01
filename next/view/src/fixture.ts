@@ -50,7 +50,6 @@ export function sampleSnapshot(now: number): Snapshot {
     unfiled: ['s4'],
     usage: {
       at: ago(1),
-      source: 'api',
       fiveHour: { percent: 42, resetsAt: later(134) },
       weekly: { percent: 18, resetsAt: later(3 * 24 * 60) },
       models: [{ name: 'Opus', percent: 88, resetsAt: later(3 * 24 * 60) }],

@@ -1,15 +1,12 @@
 import { readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { statusFile, usageFile } from '../paths';
+import { usageFile } from '../paths';
 import { parseUsage, type Usage } from './model';
 import { fetchUsage, readAccessToken } from './oauth';
 
-export type UsageSource = 'api' | 'statusline';
-
 export interface UsageReading {
   usage: Usage;
-  source: UsageSource;
-  /** Last-write date of the file, to say how old the reading is. */
+  /** Last-write date of the cache, to say how old the reading is. */
   at: number;
 }
 
@@ -21,11 +18,17 @@ export interface UsageReading {
  */
 export const REFRESH_AFTER_MS = 5 * 60_000;
 
-async function reading(path: string, source: UsageSource): Promise<UsageReading | undefined> {
+/**
+ * The reading the last call to the API left in the shared cache, or
+ * `undefined` — a missing or unreadable file is « no reading », never an
+ * error.
+ */
+export async function readUsage(home: string): Promise<UsageReading | undefined> {
+  const path = usageFile(home);
   try {
     const [raw, info] = await Promise.all([readFile(path, 'utf8'), stat(path)]);
     const usage = parseUsage(JSON.parse(raw) as unknown);
-    return usage === undefined ? undefined : { usage, source, at: info.mtimeMs };
+    return usage === undefined ? undefined : { usage, at: info.mtimeMs };
   } catch {
     return undefined;
   }
@@ -70,7 +73,7 @@ export async function refreshFromApi(
   force: boolean,
   deps: UsageDeps = REAL_DEPS,
 ): Promise<UsageReading | undefined> {
-  const cached = await reading(usageFile(home), 'api');
+  const cached = await readUsage(home);
   const now = deps.now();
   if (!force) {
     if (now - (lastAttempt.get(home) ?? 0) < REFRESH_AFTER_MS) return cached;
@@ -96,23 +99,5 @@ export async function refreshFromApi(
   } catch {
     // The reading is worth displaying even if we failed to keep it.
   }
-  return (await reading(target, 'api')) ?? cached;
-}
-
-/**
- * The FRESHEST of the two local readings, never the first one found.
- *
- * A fixed priority order would display a stale figure as soon as the
- * preferred source falls silent — and each falls silent in turn: the
- * status line does not trigger in a session hosted by the editor, and the
- * API can be out of reach.
- */
-export async function readUsage(home: string): Promise<UsageReading | undefined> {
-  const [api, line] = await Promise.all([
-    reading(usageFile(home), 'api'),
-    reading(statusFile(home), 'statusline'),
-  ]);
-  if (api === undefined) return line;
-  if (line === undefined) return api;
-  return line.at > api.at ? line : api;
+  return (await readUsage(home)) ?? cached;
 }

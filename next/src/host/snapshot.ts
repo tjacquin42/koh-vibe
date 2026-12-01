@@ -139,15 +139,15 @@ export function foldersOf(groups: GroupsState, sessions: readonly SessionView[],
 }
 
 /**
- * V1 carries a reset deadline in SECONDS since the epoch (Unix's unit, the
- * statusline's); the view counts in milliseconds like everything else in it.
+ * V1 carries a reset deadline in SECONDS since the epoch; the view counts in
+ * milliseconds like everything else in it.
  */
 function windowView(w: UsageWindow): UsageWindowView {
   return w.resetsAt === undefined ? { percent: w.percent } : { percent: w.percent, resetsAt: w.resetsAt * 1000 };
 }
 
 export function toUsageView(r: UsageReading): UsageView {
-  const v: UsageView = { at: r.at, source: r.source, models: r.usage.models.map((m) => ({ name: m.name, ...windowView(m) })) };
+  const v: UsageView = { at: r.at, models: r.usage.models.map((m) => ({ name: m.name, ...windowView(m) })) };
   if (r.usage.fiveHour !== undefined) v.fiveHour = windowView(r.usage.fiveHour);
   if (r.usage.sevenDay !== undefined) v.weekly = windowView(r.usage.sevenDay);
   return v;

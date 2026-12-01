@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { artifactsFile, claudeConfigFile, claudeHome, claudeSessionsDir, closedFile, groupsFile, kohVibeHome, routinesFile, spoolDirs, statusFile, usageFile } from '../src/paths';
+import { artifactsFile, claudeConfigFile, claudeHome, claudeSessionsDir, closedFile, groupsFile, kohVibeHome, routinesFile, spoolDirs, usageFile } from '../src/paths';
 
 describe('paths', () => {
   it('uses KOH_VIBE_HOME when it is set', () => {
@@ -26,8 +26,7 @@ describe('paths', () => {
     expect(closedFile('/home/x/.koh-vibe')).toBe('/home/x/.koh-vibe/closed.json');
   });
 
-  it('puts the statusline snapshot and the usage cache at the root too', () => {
-    expect(statusFile('/home/x/.koh-vibe')).toBe('/home/x/.koh-vibe/status.json');
+  it('puts the usage cache at the root too', () => {
     expect(usageFile('/home/x/.koh-vibe')).toBe('/home/x/.koh-vibe/usage.json');
   });
 });

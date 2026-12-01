@@ -46,10 +46,10 @@ Building the package yourself stays an option, [below](#from-source) — it is o
 Nothing appears until Claude Code starts dropping its events. Open the Koh-Vibe view and click
 *Hooks not installed*, or run **Koh-Vibe: Install hooks** from the palette.
 
-The script adds eight hooks to `~/.claude/settings.json`, **backs the file up before touching
-it**, and refuses to write if its fingerprint changed in the meantime. Hooks and a status line
-you already had are preserved: Koh-Vibe chains onto the end, it replaces nothing.
-**Koh-Vibe: Uninstall hooks** undoes exactly that.
+The script adds nine hooks to `~/.claude/settings.json`, **backs the file up before touching
+it**, and refuses to write if its fingerprint changed in the meantime. The hooks you already had
+are preserved — Koh-Vibe adds its own beside them and replaces nothing — and your status line is
+not touched. **Koh-Vibe: Uninstall hooks** undoes exactly that.
 
 The same gesture installs the **`koh-vibe` skill** in `~/.claude/skills/` (or
 `$CLAUDE_CONFIG_DIR/skills/`): what a Claude Code conversation needs to know to act on the
@@ -287,7 +287,7 @@ Everything else sits under `~/.koh-vibe/`:
 
 | | |
 |---|---|
-| `bin/` | the bridge, the status-line wrapper and the folder rules hook, copied when the hooks are installed |
+| `bin/` | the bridge and the folder rules hook, copied when the hooks are installed |
 | `events/` | the spool: one file per event, consumed then deleted |
 | `events/rejected/` | what could not be read, kept rather than dropped |
 | `sessions/` | the reduced state, one file per session |
@@ -302,7 +302,6 @@ Everything else sits under `~/.koh-vibe/`:
 | `routines.json` | the last list of routines read from claude.ai, cached |
 | `artifacts.json` | the last list of artifacts read from claude.ai, cached |
 | `artifact-projects.json` | which project each artifact is filed under |
-| `status.json` | the last status-line snapshot |
 | `sounds/` | the library, if you installed it |
 
 These files are **shared across every window and every editor** on the machine: a folder made

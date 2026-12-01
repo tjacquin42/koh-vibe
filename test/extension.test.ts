@@ -166,6 +166,25 @@ describe('activate', () => {
   );
 
   it(
+    'removes what the retired status-line wrapper left under the state root',
+    async () => {
+      const home = process.env['KOH_VIBE_HOME'];
+      if (home === undefined) throw new Error('KOH_VIBE_HOME was not set');
+      mkdirSync(join(home, 'bin'), { recursive: true });
+      writeFileSync(join(home, 'bin', 'koh-vibe-statusline'), '#!/bin/sh\n', 'utf8');
+      writeFileSync(join(home, 'status.json'), '{}', 'utf8');
+
+      await activate(fakeContext());
+
+      await vi.waitFor(() => {
+        expect(existsSync(join(home, 'bin', 'koh-vibe-statusline'))).toBe(false);
+        expect(existsSync(join(home, 'status.json'))).toBe(false);
+      });
+    },
+    10_000,
+  );
+
+  it(
     'picks the legacy state back up when the new root does not exist yet',
     async () => {
       const legacy = process.env['KOH_VIBE_LEGACY_HOME'];

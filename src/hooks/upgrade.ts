@@ -1,6 +1,6 @@
-import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { foreignFingerprint, upgradeHooks } from './installer';
+import { foreignFingerprint, releaseStatusLine, upgradeHooks, wrappedStatusLine } from './installer';
 
 /** The indentation the file was written with, kept as found: it is the user's file. */
 function indentOf(raw: string): string | number {
@@ -8,20 +8,24 @@ function indentOf(raw: string): string | number {
 }
 
 /**
- * Brings installed hooks up to the events this version listens to, at
- * start-up (21/11): a new event, such as `PostToolUseFailure`, must not wait
- * for the user to think of « Install hooks » again. Only our missing entries
- * are added (installer.ts `upgradeHooks`): hooks never installed stay so,
- * and the status line is not touched. The file is saved in the backups
- * first, and written whole or not at all. Never throws: false when nothing
- * was written, whatever the reason.
+ * Brings an installation made by an older version up to this one, at
+ * start-up: a new event, such as `PostToolUseFailure` (21/11), must not wait
+ * for the user to think of « Install hooks » again, and the status line an
+ * older version wrapped goes back to the command it wrapped (the wrapper was
+ * retired in 2.0, installer.ts).
+ *
+ * Only our own entries move: the missing ones are added (`upgradeHooks`),
+ * hooks never installed stay so, and a status line that is not ours is not
+ * touched. The file is saved in the backups first, and written whole or not
+ * at all. Never throws: false when nothing was written, whatever the reason.
  */
 export async function upgradeInstalledHooks(settingsPath: string, backupsDir: string, now = Date.now()): Promise<boolean> {
   try {
     const raw = await readFile(settingsPath, 'utf8');
     const before: unknown = JSON.parse(raw);
-    const after = upgradeHooks(before);
-    if (after === undefined) return false;
+    const hooked = upgradeHooks(before);
+    if (hooked === undefined && wrappedStatusLine(before) === undefined) return false;
+    const after = releaseStatusLine(hooked ?? before);
     // Same guard as the installer script: nothing that is not ours may move.
     if (JSON.stringify(foreignFingerprint(before)) !== JSON.stringify(foreignFingerprint(after))) return false;
     await mkdir(backupsDir, { recursive: true });
@@ -33,4 +37,17 @@ export async function upgradeInstalledHooks(settingsPath: string, backupsDir: st
   } catch {
     return false;
   }
+}
+
+/** What the retired status-line wrapper left under the state root: its bridge, and the last snapshot it captured. */
+const RETIRED_FILES = [join('bin', 'koh-vibe-statusline'), 'status.json'];
+
+/**
+ * Removes what an older version left under the state root and nothing reads
+ * any more. Safe whether or not the status line was released yet: the entry
+ * those versions wrote falls back to the command it wrapped once its bridge
+ * is gone. Never throws.
+ */
+export async function removeRetiredFiles(home: string): Promise<void> {
+  await Promise.all(RETIRED_FILES.map((file) => rm(join(home, file), { force: true }).catch(() => undefined)));
 }

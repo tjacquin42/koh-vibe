@@ -62,7 +62,7 @@ prompt hook never sends it to a conversation.
   (status, project, last activity, whether it ended).
 - `events/` — the hooks' spool, drained continuously.
 - `closed.json` — *Recently closed*.
-- `status.json`, `usage.json` — the usage counters.
+- `usage.json` — the usage limits, as last read from Anthropic.
 - `routines.json`, `artifacts.json` — what was last read from claude.ai.
 - `settings.json` — the extension's settings, changed by the user in its Settings view.
 - `bin/` — the hooks themselves, put there by **Koh-Vibe: Install hooks**.

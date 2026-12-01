@@ -42,11 +42,9 @@ export type TreeNode =
   // therefore carries no command, no contextValue, no identifier —
   // nothing that would make it clickable or a target for a drop.
   | { kind: 'spacer'; after: string }
-  // The usage measured by Claude Code, at the head of the view. Absent as
-  // long as the statusline bridge is not installed — in which case the row
-  // does not exist, rather than showing zero and suggesting a null usage.
-  // `action` distinguishes « the hooks need installing », clickable, from
-  // « nothing to show », which must trigger nothing.
+  // The row that stands in for an empty list. `action` distinguishes « the
+  // hooks need installing », clickable, from « nothing to show », which must
+  // trigger nothing.
   | { kind: 'empty'; message: string; action?: 'install' };
 
 /**

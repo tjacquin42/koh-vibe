@@ -18,10 +18,10 @@ const {
   foreignFingerprint,
   installHooks,
   uninstallHooks,
-  installStatusLine,
-  uninstallStatusLine,
+  releaseStatusLine,
   wrappedStatusLine,
 } = require('../out/hooks/installer.js');
+const { removeRetiredFiles } = require('../out/hooks/upgrade.js');
 const { kohVibeHome, spoolDirs } = require('../out/paths.js');
 const { installSkill, skillPaths, uninstallSkill } = require('../out/skill/install.js');
 
@@ -36,10 +36,8 @@ const bridgeArg = process.argv.indexOf('--bridge');
 // from the installed extension (same tree inside the .vsix, cf. .vscodeignore).
 // `--bridge` with no value after it: refused right away with a message,
 // rather than letting existsSync(undefined) throw a TypeError further down.
-// The message itself stays French like every other message this script
-// prints — its output is user-facing text, not code.
 if (bridgeArg > -1 && process.argv[bridgeArg + 1] === undefined) {
-  fail(`--bridge attend un chemin.\nRien n'a été écrit.`);
+  fail(`--bridge expects a path.\nNothing was written.`);
 }
 const bridgeSource =
   bridgeArg > -1 ? process.argv[bridgeArg + 1] : join(__dirname, '..', 'bin', 'koh-vibe-bridge');
@@ -48,13 +46,9 @@ const bridgeSource =
 // deleted, the latter is a versioned folder that disappears on the next
 // update). The hooks always point at this copy, never at the source.
 const bridgeTarget = join(HOME, 'bin', 'koh-vibe-bridge');
-// Second bridge, same rule for source and target: it captures the snapshot
-// that Claude Code passes to the statusline, the only place where usage
-// limits are readable locally.
-const statusSource = join(__dirname, '..', 'bin', 'koh-vibe-statusline');
-const statusTarget = join(HOME, 'bin', 'koh-vibe-statusline');
-// Third, same rule: the folder rules hook, which adds a folder's rules to the
-// context of the conversations filed in it (bin/koh-vibe-rules).
+// Second, same rule for source and target: the folder rules hook, which adds
+// a folder's rules to the context of the conversations filed in it
+// (bin/koh-vibe-rules).
 const rulesSource = join(__dirname, '..', 'bin', 'koh-vibe-rules');
 const rulesTarget = join(HOME, 'bin', 'koh-vibe-rules');
 
@@ -87,17 +81,19 @@ let before;
 try {
   before = JSON.parse(raw);
 } catch (err) {
-  fail(`JSON invalide dans ${SETTINGS} : ${err.message}\nRien n'a été écrit.`);
+  fail(`Invalid JSON in ${SETTINGS}: ${err.message}\nNothing was written.`);
   return; // fail() exits the process; the return is a belt-and-suspenders guard, not a requirement
 }
 
 if (!uninstall && !existsSync(bridgeSource)) {
-  fail(`Bridge introuvable : ${bridgeSource}\nRien n'a été écrit.`);
+  fail(`Bridge not found: ${bridgeSource}\nNothing was written.`);
 }
 
 const style = creating ? { indent: 2, newline: true } : detectStyle(raw);
 const afterHooks = uninstall ? uninstallHooks(before) : installHooks(before, bridgeTarget, rulesTarget);
-const after = uninstall ? uninstallStatusLine(afterHooks) : installStatusLine(afterHooks, statusTarget);
+// Either way: the status line an older version wrapped goes back to the
+// command it wrapped. Nothing takes that spot any more (hooks/installer.ts).
+const after = releaseStatusLine(afterHooks);
 
 // Safety net: a count cannot prove preservation (two trees where a foreign
 // command moved elsewhere, or was lost at the same time another one
@@ -109,21 +105,21 @@ function diffFingerprints(beforeFp, afterFp) {
   const beforeSet = new Set(beforeFp);
   const afterSet = new Set(afterFp);
   return {
-    disparu: beforeFp.filter((e) => !afterSet.has(e)),
-    apparu: afterFp.filter((e) => !beforeSet.has(e)),
+    gone: beforeFp.filter((e) => !afterSet.has(e)),
+    added: afterFp.filter((e) => !beforeSet.has(e)),
   };
 }
 
 const fpBefore = foreignFingerprint(before);
 const fpAfter = foreignFingerprint(after);
 if (JSON.stringify(fpBefore) !== JSON.stringify(fpAfter)) {
-  const { disparu, apparu } = diffFingerprints(fpBefore, fpAfter);
+  const { gone, added } = diffFingerprints(fpBefore, fpAfter);
   fail(
     [
-      `Refus d'écrire : l'empreinte de ce qui n'est pas à nous a changé pendant la transformation.`,
-      disparu.length > 0 ? `Disparu (${disparu.length}) :\n  ${disparu.join('\n  ')}` : null,
-      apparu.length > 0 ? `Apparu (${apparu.length}) :\n  ${apparu.join('\n  ')}` : null,
-      `Rien n'a été écrit.`,
+      `Refusing to write: the fingerprint of what is not ours changed during the transformation.`,
+      gone.length > 0 ? `Gone (${gone.length}):\n  ${gone.join('\n  ')}` : null,
+      added.length > 0 ? `Added (${added.length}):\n  ${added.join('\n  ')}` : null,
+      `Nothing was written.`,
     ]
       .filter((line) => line !== null)
       .join('\n'),
@@ -131,13 +127,13 @@ if (JSON.stringify(fpBefore) !== JSON.stringify(fpAfter)) {
 }
 
 if (creating) {
-  console.log(`${SETTINGS} n'existe pas : il sera créé.`);
+  console.log(`${SETTINGS} does not exist: it will be created.`);
   mkdirSync(dirname(SETTINGS), { recursive: true });
 } else {
   mkdirSync(BACKUPS, { recursive: true });
   const backup = join(BACKUPS, `settings-${Date.now()}.json`);
   copyFileSync(SETTINGS, backup);
-  console.log(`Sauvegarde : ${backup}`);
+  console.log(`Backup: ${backup}`);
 }
 
 // Copy the bridge before writing settings.json: if the copy fails (source
@@ -148,13 +144,10 @@ if (!uninstall) {
   mkdirSync(dirname(bridgeTarget), { recursive: true });
   copyFileSync(bridgeSource, bridgeTarget);
   chmodSync(bridgeTarget, 0o755);
-  console.log(`Bridge copié : ${bridgeSource} → ${bridgeTarget}`);
-  copyFileSync(statusSource, statusTarget);
-  chmodSync(statusTarget, 0o755);
-  console.log(`Pont statusline copié : ${statusSource} → ${statusTarget}`);
+  console.log(`Bridge copied: ${bridgeSource} → ${bridgeTarget}`);
   copyFileSync(rulesSource, rulesTarget);
   chmodSync(rulesTarget, 0o755);
-  console.log(`Hook des règles de dossier copié : ${rulesSource} → ${rulesTarget}`);
+  console.log(`Folder rules hook copied: ${rulesSource} → ${rulesTarget}`);
 }
 
 // Atomic write: a concurrent reader sees the old file or the new one, never a
@@ -164,7 +157,17 @@ const tmp = join(dirname(SETTINGS), `.tmp-settings-${process.pid}`);
 writeFileSync(tmp, style.newline ? `${serialized}\n` : serialized, 'utf8');
 renameSync(tmp, SETTINGS);
 
-console.log(`Entrées koh-vibe : ${countKohEntries(before)} → ${countKohEntries(after)}`);
+console.log(`Koh-Vibe entries: ${countKohEntries(before)} → ${countKohEntries(after)}`);
+
+// Said only when it happened: the status line is the one setting shared with
+// other tools, and an older version of ours had wrapped it.
+const wrapped = wrappedStatusLine(before);
+if (wrapped !== undefined) {
+  console.log(wrapped.length === 0 ? 'Status line: freed.' : `Status line: given back to ${wrapped}`);
+}
+// After settings.json, so that the entry never names a bridge already gone —
+// though it would fall back to the wrapped command if it did. Never throws.
+void removeRetiredFiles(HOME);
 
 // The koh-vibe skill: what a conversation needs to know to act on the
 // dashboard (src/skill/install.ts). Installed with the hooks — the one
@@ -175,32 +178,19 @@ const skill = skillPaths(join(__dirname, '..'), HOME);
 try {
   if (uninstall) {
     const outcome = uninstallSkill(skill);
-    if (outcome === 'removed') console.log(`Skill retiré : ${skill.target}`);
-    else if (outcome === 'edited') console.log(`Skill modifié à la main, laissé en place : ${skill.target}`);
+    if (outcome === 'removed') console.log(`Skill removed: ${skill.target}`);
+    else if (outcome === 'edited') console.log(`Skill edited by hand, left in place: ${skill.target}`);
   } else {
     const outcome = installSkill(skill);
     if (outcome === 'edited') {
       console.log(
-        `Skill non installé : ${skill.target} existe et n'est pas la copie de Koh-Vibe (modifiée à la main ?).\n` +
-          `  Supprimez ce dossier puis relancez l'installation pour poser la version livrée.`,
+        `Skill not installed: ${skill.target} exists and is not Koh-Vibe's copy (edited by hand?).\n` +
+          `  Delete that folder, then install again to get the shipped version.`,
       );
     } else {
-      console.log(`Skill ${outcome === 'unchanged' ? 'déjà à jour' : 'installé'} : ${skill.target}`);
+      console.log(`Skill ${outcome === 'unchanged' ? 'already up to date' : 'installed'}: ${skill.target}`);
     }
   }
 } catch (err) {
-  console.error(`Skill : échec (${err.message}). Les hooks, eux, sont en place.`);
-}
-
-// Say what happened to the statusline: it is the only setting shared with
-// other tools, and the only one restored on uninstall.
-const wrapped = wrappedStatusLine(after);
-if (uninstall) {
-  console.log('Statusline : rendue à son occupant précédent.');
-} else if (wrapped === undefined) {
-  console.log('Statusline : inchangée.');
-} else if (wrapped.length === 0) {
-  console.log('Statusline : place prise (elle était libre).');
-} else {
-  console.log(`Statusline : place prise, délègue à ${wrapped}`);
+  console.error(`Skill: failed (${err.message}). The hooks themselves are in place.`);
 }

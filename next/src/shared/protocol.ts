@@ -92,12 +92,12 @@ export interface SpendView {
   windows: Record<SpendWindow, SpendEntryView[]>;
 }
 
+/** The limits as Anthropic's usage endpoint reported them at `at`. */
 export interface UsageView {
   at: number;
-  source: 'api' | 'statusline';
   fiveHour?: UsageWindowView;
   weekly?: UsageWindowView;
-  /** Weekly windows scoped to one model, in the order the source lists them. */
+  /** Weekly windows scoped to one model, in the order the API lists them. */
   models: ModelWindowView[];
 }
 

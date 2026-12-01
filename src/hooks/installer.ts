@@ -259,12 +259,21 @@ export function foreignFingerprint(settings: unknown): string[] {
   return out.sort();
 }
 
-/** Marker that makes our statusline entry recognizable, like KOH_MARKER for hooks. */
+/**
+ * The status-line wrapper, retired in 2.0.
+ *
+ * Up to 1.5, « Install hooks » also took Claude Code's one status-line spot:
+ * a bridge of ours captured the usage limits passed there, then handed over
+ * to the command it had found. Claude Code stopped passing those limits, the
+ * usage now comes from Anthropic alone (usage/oauth.ts), and nothing installs
+ * the wrapper any more. What is left here recognises an entry an older
+ * version wrote, so that the spot can be given back.
+ */
 const KOH_STATUSLINE_MARKER = 'koh-vibe-statusline';
 
-// The exact template we write, and only that one. The bridge's path is
-// captured once and found again through a backreference: the two
-// occurrences cannot diverge. The second group is the previous command,
+// The exact template those versions wrote, and only that one. The bridge's
+// path is captured once and found again through a backreference: the two
+// occurrences cannot diverge. The second group is the command it wrapped,
 // base64-encoded — empty if the spot was free.
 const OUR_STATUSLINE_RE = new RegExp(
   `^/bin/sh -c '\\[ -x "([^"]+)" \\] && exec "\\1" "([A-Za-z0-9+/=]*)"; exec /bin/sh -c "\\$\\(printf %s "\\2" \\| /usr/bin/base64 -d\\)"'$`,
@@ -279,12 +288,13 @@ function statusLineCommandOf(settings: unknown): string | undefined {
 }
 
 /**
- * What our statusline entry wraps: the command that occupied the spot
- * before us, or `undefined` if the entry is not ours.
+ * What our status-line entry wraps: the command that occupied the spot
+ * before it, `''` if the spot was free, or `undefined` if the entry is not
+ * ours.
  *
  * Recognition by exact template, never by substring — same reason as
- * `isOurs`: a foreign command that MENTIONED our bridge would otherwise
- * be classified as ours, then removed on uninstall.
+ * `isOurs`: a foreign command that MENTIONED our bridge would otherwise be
+ * classified as ours, then removed.
  */
 export function wrappedStatusLine(settings: unknown): string | undefined {
   const command = statusLineCommandOf(settings);
@@ -292,49 +302,17 @@ export function wrappedStatusLine(settings: unknown): string | undefined {
   const match = OUR_STATUSLINE_RE.exec(command);
   if (!match) return undefined;
   const bridge = match[1];
-  if (bridge === undefined || !(bridge === KOH_STATUSLINE_MARKER || bridge.endsWith(`/${KOH_STATUSLINE_MARKER}`))) {
-    return undefined;
-  }
+  if (bridge === undefined || !isMarker(bridge, KOH_STATUSLINE_MARKER)) return undefined;
   const encoded = match[2] ?? '';
   return encoded.length === 0 ? '' : Buffer.from(encoded, 'base64').toString('utf8');
 }
 
 /**
- * Installs our statusline bridge by DELEGATING to whatever was there.
- *
- * Claude Code offers only one statusline slot. Taking it without handing
- * back control would cut off the tool that occupied it — Vibe Island reads
- * its usage limits there, and that is where the data we display comes
- * from. The previous command is therefore base64-encoded and passed as an
- * argument: the encoding avoids any extra level of quoting in a string
- * that already crosses JSON and then two shells.
- *
- * The second half of the command is a fallback: if our bridge has
- * disappeared (package uninstalled, state folder erased), the previous
- * command still runs. Losing our measurement is acceptable; silently
- * breaking someone else's statusline is not.
- *
- * Reinstalling over our own entry does not nest it: the wrapped command
- * is the one we were already wrapping.
+ * Gives the status-line spot back to whoever occupied it before our wrapper.
+ * An entry that is not ours is not touched. If the wrapper stood alone, the
+ * key disappears entirely rather than leaving an empty status line behind.
  */
-export function installStatusLine(settings: unknown, bridgePath: string): unknown {
-  const root = isRecord(settings) ? { ...settings } : {};
-  const already = wrappedStatusLine(root);
-  const previous = already ?? statusLineCommandOf(root) ?? '';
-  const encoded = Buffer.from(previous, 'utf8').toString('base64');
-  const command =
-    `/bin/sh -c '[ -x "${bridgePath}" ] && exec "${bridgePath}" "${encoded}"; ` +
-    `exec /bin/sh -c "$(printf %s "${encoded}" | /usr/bin/base64 -d)"'`;
-  root['statusLine'] = { type: 'command', command };
-  return root;
-}
-
-/**
- * Gives the spot back to whoever occupied it. An entry that is not ours
- * is not touched. If we were not wrapping anything, the key disappears
- * entirely rather than leaving an empty statusline behind us.
- */
-export function uninstallStatusLine(settings: unknown): unknown {
+export function releaseStatusLine(settings: unknown): unknown {
   const root = isRecord(settings) ? { ...settings } : {};
   const previous = wrappedStatusLine(root);
   if (previous === undefined) return root;

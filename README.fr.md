@@ -52,10 +52,10 @@ Rien ne s'affiche tant que Claude Code ne dépose pas ses événements. Ouvrez l
 et cliquez sur *Hooks non installés*, ou lancez **Koh-Vibe: Installer les hooks** depuis la
 palette.
 
-Le script ajoute huit hooks à `~/.claude/settings.json`, **sauvegarde le fichier avant d'y
-toucher**, et refuse d'écrire si son empreinte a changé entre-temps. Les hooks et la
-statusline que vous aviez déjà sont préservés : Koh-Vibe s'enchaîne au bout, il ne remplace
-rien. **Koh-Vibe: Désinstaller les hooks** défait exactement cela.
+Le script ajoute neuf hooks à `~/.claude/settings.json`, **sauvegarde le fichier avant d'y
+toucher**, et refuse d'écrire si son empreinte a changé entre-temps. Les hooks que vous aviez
+déjà sont préservés — Koh-Vibe pose les siens à côté et ne remplace rien — et votre statusline
+n'est pas touchée. **Koh-Vibe: Désinstaller les hooks** défait exactement cela.
 
 Le même geste installe le **skill `koh-vibe`** dans `~/.claude/skills/` (ou
 `$CLAUDE_CONFIG_DIR/skills/`) : ce qu'une conversation Claude Code doit savoir pour agir sur le
@@ -306,7 +306,7 @@ Tout le reste tient dans `~/.koh-vibe/` :
 
 | | |
 |---|---|
-| `bin/` | le pont, l'enrobage de statusline et le hook des règles de dossier, copiés à l'installation des hooks |
+| `bin/` | le pont et le hook des règles de dossier, copiés à l'installation des hooks |
 | `events/` | le spool : un fichier par événement, consommé puis effacé |
 | `events/rejected/` | ce qui n'a pas pu être lu, gardé plutôt que jeté |
 | `sessions/` | l'état réduit, un fichier par session |
@@ -321,7 +321,6 @@ Tout le reste tient dans `~/.koh-vibe/` :
 | `routines.json` | la dernière liste de routines lue sur claude.ai, en cache |
 | `artifacts.json` | la dernière liste d'artifacts lue sur claude.ai, en cache |
 | `artifact-projects.json` | le projet sous lequel chaque artifact est rangé |
-| `status.json` | le dernier instantané de la statusline |
 | `sounds/` | la bibliothèque, si vous l'avez installée |
 
 Ces fichiers sont **partagés entre toutes les fenêtres et tous les éditeurs** de la machine :

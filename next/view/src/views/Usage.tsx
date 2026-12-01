@@ -20,9 +20,7 @@ export function UsageTab({ ctx }: { ctx: ViewCtx }) {
               <Gauge key={l.key} ctx={ctx} label={l.label} w={l.w} span={l.key === '5h' ? FIVE_HOURS_MS : WEEK_MS} />
             ))}
           </div>
-          <p className="hint pad">
-            {t('usage.read', { d: formatAge(Math.max(0, now - u.at), t) })} · {t(`usage.source.${u.source}`)}
-          </p>
+          <p className="hint pad">{t('usage.read', { d: formatAge(Math.max(0, now - u.at), t) })}</p>
         </>
       )}
       <Hungriest ctx={ctx} />

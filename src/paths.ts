@@ -43,16 +43,6 @@ export function spoolDirs(home: string): SpoolDirs {
 }
 
 /**
- * Latest snapshot of the statusline, dropped by the bridge. A single file
- * overwritten in place, never a spool: unlike hook events, only the most
- * recent value makes sense — a history of stale percentages would teach
- * nothing and would grow without end.
- */
-export function statusFile(home: string): string {
-  return join(home, 'status.json');
-}
-
-/**
  * The latest reading obtained from Anthropic, cached.
  *
  * Shared between windows and editors, like the classification into folders:

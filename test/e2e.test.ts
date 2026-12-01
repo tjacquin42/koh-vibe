@@ -16,6 +16,7 @@ import type { TranscriptStats } from '../src/transcript/reader';
 import { closeSessionHere } from '../src/close/close';
 import { rescanLiveSessions } from '../src/claude/rescan';
 import type { LiveSession } from '../src/claude/registry';
+import { wrappedBy } from './status-line';
 
 // End to end: installing the hooks on a dummy configuration, running the
 // real bridge for three events of the same session, reduction through the
@@ -166,6 +167,31 @@ describe('end to end: install → bridge → reduce → uninstall', () => {
     expect(session?.project).toBe('mon-projet');
     expect(session?.currentAction).toEqual({ tool: 'Bash', target: 'pnpm test' });
   });
+
+  it('leaves the status line alone: nothing wrapped, no bridge of ours copied for it', () => {
+    const mine = { type: 'command', command: '/usr/local/bin/my-status --short' };
+    writeFileSync(settingsPath, JSON.stringify({ ...bidonSettings, statusLine: mine }), 'utf8');
+    runInstaller();
+    expect((JSON.parse(readFileSync(settingsPath, 'utf8')) as { statusLine: unknown }).statusLine).toEqual(mine);
+    expect(readdirSync(join(kohHome, 'bin')).sort()).toEqual(['koh-vibe-bridge', 'koh-vibe-rules']);
+  });
+
+  it.each([['an install', []], ['an uninstall', ['--uninstall']]])(
+    'gives back the status line an older version wrapped, and removes its bridge, on %s',
+    (_gesture, args) => {
+      const oldBridge = join(kohHome, 'bin', 'koh-vibe-statusline');
+      mkdirSync(join(kohHome, 'bin'), { recursive: true });
+      writeFileSync(oldBridge, '#!/bin/sh\n', 'utf8');
+      const wrapped = { type: 'command', command: wrappedBy(oldBridge, '/usr/local/bin/my-status --short') };
+      writeFileSync(settingsPath, JSON.stringify({ ...bidonSettings, statusLine: wrapped }), 'utf8');
+      runInstaller(...args);
+      expect((JSON.parse(readFileSync(settingsPath, 'utf8')) as { statusLine: unknown }).statusLine).toEqual({
+        type: 'command',
+        command: '/usr/local/bin/my-status --short',
+      });
+      expect(readdirSync(join(kohHome, 'bin'))).not.toContain('koh-vibe-statusline');
+    },
+  );
 
   it('uninstalls and returns the dummy configuration strictly identical to its starting state', () => {
     runInstaller();

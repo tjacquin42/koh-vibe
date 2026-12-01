@@ -6,66 +6,16 @@ import { parseUsage } from '../src/usage/model';
 import { forgetAttempts, readUsage, refreshFromApi, REFRESH_AFTER_MS } from '../src/usage/reader';
 import { accessTokenOf } from '../src/usage/oauth';
 
-const REAL = {
-  rate_limits: {
-    five_hour: { used_percentage: 78, resets_at: 1786297800 },
-    seven_day: { used_percentage: 32, resets_at: 1786712400 },
-  },
-};
-
-describe('parseUsage', () => {
-  it('reads the shape actually observed in the statusline', () => {
-    expect(parseUsage(REAL)).toEqual({
-      fiveHour: { percent: 78, resetsAt: 1786297800 },
-      sevenDay: { percent: 32, resetsAt: 1786712400 },
-      models: [],
-    });
-  });
-
-  it('accepts a window with no deadline — the percentage stands on its own', () => {
-    expect(parseUsage({ rate_limits: { five_hour: { used_percentage: 5 } } })).toEqual({
-      fiveHour: { percent: 5, resetsAt: undefined },
-      sevenDay: undefined,
-      models: [],
-    });
-  });
-
-  it('discards an out-of-bounds percentage rather than showing an absurd gauge', () => {
-    for (const bad of [-3, 101, Number.NaN, Number.POSITIVE_INFINITY, '78']) {
-      expect(parseUsage({ rate_limits: { five_hour: { used_percentage: bad } } })).toBeUndefined();
-    }
-  });
-
-  it('keeps the exact bounds', () => {
-    expect(parseUsage({ rate_limits: { five_hour: { used_percentage: 0 } } })?.fiveHour?.percent).toBe(0);
-    expect(parseUsage({ rate_limits: { five_hour: { used_percentage: 100 } } })?.fiveHour?.percent).toBe(100);
-  });
-
-  it('discards a zero or negative deadline without losing the percentage', () => {
-    const u = parseUsage({ rate_limits: { five_hour: { used_percentage: 10, resets_at: 0 } } });
-    expect(u?.fiveHour).toEqual({ percent: 10, resetsAt: undefined });
-  });
-
-  it('returns undefined when nothing is usable — not a zeroed-out reading', () => {
-    expect(parseUsage({})).toBeUndefined();
-    expect(parseUsage({ rate_limits: {} })).toBeUndefined();
-    expect(parseUsage({ rate_limits: 'nope' })).toBeUndefined();
-    expect(parseUsage(null)).toBeUndefined();
-    expect(parseUsage('{}')).toBeUndefined();
-  });
-});
-
 // The shape actually rendered by Anthropic's usage endpoint, as found cached
-// on disk: `utilization` rather than `used_percentage`, and an ISO date
-// rather than Unix seconds.
+// on disk: a percentage under `utilization`, and an ISO date.
 const API = {
   five_hour: { utilization: 13, resets_at: '2026-08-14T20:10:00.000725+00:00', limit_dollars: null },
   seven_day: { utilization: 3, resets_at: '2026-08-21T13:00:00.000747+00:00' },
   seven_day_opus: null,
 };
 
-describe('parseUsage — the two vocabularies', () => {
-  it('reads `utilization` like `used_percentage`, and an ISO date like seconds', () => {
+describe('parseUsage', () => {
+  it('reads the two windows of the shape the API returns', () => {
     expect(parseUsage(API)).toEqual({
       fiveHour: { percent: 13, resetsAt: Math.floor(Date.parse('2026-08-14T20:10:00.000725+00:00') / 1000) },
       sevenDay: { percent: 3, resetsAt: Math.floor(Date.parse('2026-08-21T13:00:00.000747+00:00') / 1000) },
@@ -80,11 +30,40 @@ describe('parseUsage — the two vocabularies', () => {
     expect(u.fiveHour!.resetsAt).toBeLessThan(2_000_000_000);
   });
 
-  it('ignores an unreadable ISO date without losing the percentage', () => {
-    expect(parseUsage({ five_hour: { utilization: 7, resets_at: 'pas une date' } })?.fiveHour).toEqual({
-      percent: 7,
-      resetsAt: undefined,
+  it('accepts a window with no deadline — the percentage stands on its own', () => {
+    expect(parseUsage({ five_hour: { utilization: 5 } })).toEqual({
+      fiveHour: { percent: 5, resetsAt: undefined },
+      sevenDay: undefined,
+      models: [],
     });
+  });
+
+  it('ignores a deadline that is not a readable date without losing the percentage', () => {
+    for (const bad of ['pas une date', '', 0, 1786297800, null]) {
+      expect(parseUsage({ five_hour: { utilization: 7, resets_at: bad } })?.fiveHour).toEqual({ percent: 7, resetsAt: undefined });
+    }
+  });
+
+  it('discards an out-of-bounds percentage rather than showing an absurd gauge', () => {
+    for (const bad of [-3, 101, Number.NaN, Number.POSITIVE_INFINITY, '78']) {
+      expect(parseUsage({ five_hour: { utilization: bad } })).toBeUndefined();
+    }
+  });
+
+  it('keeps the exact bounds', () => {
+    expect(parseUsage({ five_hour: { utilization: 0 } })?.fiveHour?.percent).toBe(0);
+    expect(parseUsage({ five_hour: { utilization: 100 } })?.fiveHour?.percent).toBe(100);
+  });
+
+  it('returns undefined when nothing is usable — not a zeroed-out reading', () => {
+    expect(parseUsage({})).toBeUndefined();
+    expect(parseUsage({ five_hour: 'nope' })).toBeUndefined();
+    expect(parseUsage(null)).toBeUndefined();
+    expect(parseUsage('{}')).toBeUndefined();
+  });
+
+  it('no longer reads what the retired status-line wrapper captured', () => {
+    expect(parseUsage({ rate_limits: { five_hour: { used_percentage: 78, resets_at: 1786297800 } } })).toBeUndefined();
   });
 });
 
@@ -129,11 +108,11 @@ describe('parseUsage — the windows scoped to one model', () => {
 
   it('still reads the older `seven_day_<model>` fields, and lets `limits` win on the same name', () => {
     const legacy = {
-      seven_day_opus: { utilization: 40, resets_at: 1786712400 },
+      seven_day_opus: { utilization: 40, resets_at: '2026-08-28T12:59:59+00:00' },
       seven_day_sonnet: { utilization: 2 },
     };
     expect(parseUsage({ ...SCOPED, limits: [], ...legacy })?.models).toEqual([
-      { name: 'Opus', percent: 40, resetsAt: 1786712400 },
+      { name: 'Opus', percent: 40, resetsAt: Math.floor(Date.parse('2026-08-28T12:59:59+00:00') / 1000) },
       { name: 'Sonnet', percent: 2, resetsAt: undefined },
     ]);
     const both = { ...SCOPED, seven_day_opus: { utilization: 40 }, limits: [
@@ -150,47 +129,30 @@ describe('parseUsage — the windows scoped to one model', () => {
       models: [{ name: 'Fable', percent: 7, resetsAt: undefined }],
     });
   });
-
-  it('keeps the statusline shape, which carries no model window', () => {
-    expect(parseUsage(REAL)?.models).toEqual([]);
-  });
 });
 
 describe('readUsage', () => {
   const home = async (): Promise<string> => mkdtemp(join(tmpdir(), 'koh-usage-'));
 
-  it('reads the reading cached by the call to the API', async () => {
+  it('reads the reading cached by the call to the API, dated by its file', async () => {
     const h = await home();
+    const before = Date.now();
     await writeFile(join(h, 'usage.json'), JSON.stringify(API), 'utf8');
     const r = await readUsage(h);
     expect(r?.usage.fiveHour?.percent).toBe(13);
-    expect(r?.source).toBe('api');
+    expect(r?.at).toBeGreaterThanOrEqual(before - 1_000);
   });
 
-  it('also reads what the statusline bridge has captured', async () => {
+  it('ignores the snapshot the retired status-line wrapper left behind', async () => {
     const h = await home();
-    await writeFile(join(h, 'status.json'), JSON.stringify(REAL), 'utf8');
-    const r = await readUsage(h);
-    expect(r?.usage.fiveHour?.percent).toBe(78);
-    expect(r?.source).toBe('statusline');
-  });
-
-  it('keeps whichever of the two is FRESHEST, never a fixed priority', async () => {
-    const h = await home();
-    await writeFile(join(h, 'usage.json'), JSON.stringify(API), 'utf8');
-    await new Promise((r) => setTimeout(r, 20));
-    await writeFile(join(h, 'status.json'), JSON.stringify(REAL), 'utf8');
-    expect((await readUsage(h))?.source).toBe('statusline');
-
-    await new Promise((r) => setTimeout(r, 20));
-    await writeFile(join(h, 'usage.json'), JSON.stringify(API), 'utf8');
-    expect((await readUsage(h))?.source).toBe('api');
+    await writeFile(join(h, 'status.json'), JSON.stringify(API), 'utf8');
+    expect(await readUsage(h)).toBeUndefined();
   });
 
   it('treats absence and unreadability as « no reading », never as an error', async () => {
     const h = await home();
     expect(await readUsage(h)).toBeUndefined();
-    await writeFile(join(h, 'status.json'), 'pas du JSON', 'utf8');
+    await writeFile(join(h, 'usage.json'), 'pas du JSON', 'utf8');
     expect(await readUsage(h)).toBeUndefined();
   });
 });
@@ -239,7 +201,7 @@ describe('refreshFromApi — the pace', () => {
     expect(calls.fetch).toBe(1);
     expect(r?.usage.fiveHour?.percent).toBe(13);
     // And the reading is readable back by another window.
-    expect((await readUsage(h))?.source).toBe('api');
+    expect((await readUsage(h))?.usage.fiveHour?.percent).toBe(13);
   });
 
   it('does not call the API again until the delay has elapsed', async () => {

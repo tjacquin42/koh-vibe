@@ -99,12 +99,12 @@ describe('fetchUsage', () => {
       const res = fakeIncomingMessage(200);
       queueMicrotask(() => {
         onResponse(res as unknown as IncomingMessage);
-        res.emit('data', Buffer.from('{"rate_limits":{}}'));
+        res.emit('data', Buffer.from('{"five_hour":{}}'));
         res.emit('end');
       });
       return req as unknown as ClientRequest;
     });
-    await expect(fetchUsage('le-jeton')).resolves.toEqual({ rate_limits: {} });
+    await expect(fetchUsage('le-jeton')).resolves.toEqual({ five_hour: {} });
   });
 
   it('reassembles a body delivered in several chunks', async () => {
@@ -113,13 +113,13 @@ describe('fetchUsage', () => {
       const res = fakeIncomingMessage(200);
       queueMicrotask(() => {
         onResponse(res as unknown as IncomingMessage);
-        res.emit('data', Buffer.from('{"rate_l'));
-        res.emit('data', Buffer.from('imits":{"five_hour":{}}}'));
+        res.emit('data', Buffer.from('{"five_h'));
+        res.emit('data', Buffer.from('our":{"utilization":7}}'));
         res.emit('end');
       });
       return req as unknown as ClientRequest;
     });
-    await expect(fetchUsage('le-jeton')).resolves.toEqual({ rate_limits: { five_hour: {} } });
+    await expect(fetchUsage('le-jeton')).resolves.toEqual({ five_hour: { utilization: 7 } });
   });
 
   it('queries a custom URL when one is given, rather than the default', async () => {
