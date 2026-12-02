@@ -22,7 +22,7 @@ function unescape(literal: string): string {
 /**
  * Every string literal passed first to a translator, with the files that do
  * so: `vscode.l10n.t` across the engine and the classic views (`src/`), and
- * the V2 host (`next/src`), where the same bundle is also read through `t(…)`
+ * the new views' host (`next/src`), where the same bundle is also read through `t(…)`
  * — Koh-Vibe's own language rather than the editor's (next/src/host/menus.ts).
  */
 function displayedStrings(): Map<string, string[]> {

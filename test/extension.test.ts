@@ -39,8 +39,8 @@ import {
 type Manifest = { contributes: { commands: Array<{ command: string }> } };
 const manifest = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8')) as Manifest;
 
-/** The commands V1's own activation registers. */
-const isV1Command = (command: string): boolean => command.startsWith('kohVibe.') && command !== 'kohVibe.switchInterface';
+/** The commands the engine's own activation registers: the interface switch and `kohVibeNext.*` come from next/src/host. */
+const isEngineCommand = (command: string): boolean => command.startsWith('kohVibe.') && command !== 'kohVibe.switchInterface';
 
 let root: string;
 let subscriptions: Array<{ dispose?: () => void }>;
@@ -89,8 +89,7 @@ describe('activate', () => {
       await activate(fakeContext());
 
       const registered = new Set(registeredCommands.map((c) => c.command));
-      // V1's own: Koh-Vibe 2's (kohVibeNext.*) and the interface switch come from next/src/host/main.ts.
-      const declared = manifest.contributes.commands.map((c) => c.command).filter(isV1Command);
+      const declared = manifest.contributes.commands.map((c) => c.command).filter(isEngineCommand);
       // Both directions: a command declared in package.json but never
       // registered is a button that does nothing; one registered but never
       // declared can never be reached from the UI at all.
@@ -216,7 +215,7 @@ describe('activate', () => {
   );
 });
 
-describe('the engine without its views (Koh-Vibe 2, after the switch-over)', () => {
+describe('the engine without its views, under the new interface', () => {
   it(
     'shows no view and no status item, still registers every command, and still drains the spool',
     async () => {
@@ -226,7 +225,7 @@ describe('the engine without its views (Koh-Vibe 2, after the switch-over)', () 
       expect(webviewViewProviders).toHaveLength(0);
       expect(statusBarItems).toHaveLength(0);
       const registered = new Set(registeredCommands.map((c) => c.command));
-      for (const command of manifest.contributes.commands.map((c) => c.command).filter(isV1Command)) expect(registered.has(command)).toBe(true);
+      for (const command of manifest.contributes.commands.map((c) => c.command).filter(isEngineCommand)) expect(registered.has(command)).toBe(true);
       // What the new views run, some of it named in no menu: the manifest does not list it.
       for (const command of Object.values(ENGINE_COMMANDS)) expect(registered.has(command), command).toBe(true);
 

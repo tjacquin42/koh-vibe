@@ -38,7 +38,7 @@ jobs:
             pnpm-lock.yaml
             next/pnpm-lock.yaml
 
-      # The host type-checks V1's modules it imports, which resolve their
+      # The host type-checks the engine's modules it imports, which resolve their
       # dependencies (@types/vscode…) from the root install.
       - run: pnpm install --frozen-lockfile
         working-directory: .

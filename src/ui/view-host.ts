@@ -2,11 +2,10 @@ import * as vscode from 'vscode';
 import { showBusy } from './busy';
 
 /**
- * Where the extension's views live. In the editor's window, as always; or
- * nowhere, when Koh-Vibe 2 runs this extension's engine under its own web
- * views (the switch-over): the spool is drained, the sessions written, the
- * sounds played and every command registered exactly as before, but none of
- * the old tree views is shown.
+ * Where the classic views live. In the editor's window, for the classic
+ * interface; or nowhere, when the new one runs the engine under its own web
+ * views: the spool is drained, the sessions written, the sounds played and
+ * every command registered exactly the same, but no tree view is shown.
  *
  * A view that is nowhere is never visible, so whatever the extension does only
  * for an open view — a process scan, a reveal, a call to claude.ai — simply
@@ -90,7 +89,7 @@ function hiddenTreeView<T>(): vscode.TreeView<T> {
   };
 }
 
-/** A status bar item that is never shown: Koh-Vibe 2 has its own. */
+/** A status bar item that is never shown: the new interface has its own. */
 function hiddenStatusBarItem(alignment: vscode.StatusBarAlignment, priority: number): vscode.StatusBarItem {
   return {
     id: 'kohVibe.hidden',

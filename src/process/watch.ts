@@ -79,8 +79,9 @@ export class ProcessWatch {
       this.adrift = [];
       return this.processes;
     }
-    this.table = await this.read.table();
-    const live = await this.read.live();
+    // Two readings that owe each other nothing: the machine's processes and Claude Code's registry.
+    const [table, live] = await Promise.all([this.read.table(), this.read.live()]);
+    this.table = table;
     const carried = withAgents(processesBySession(this.table, live), context.callsOf, context.now);
     // The orphan hunt costs a second reading — one `lsof` over a handful of
     // candidates — and only the Processes view shows its result.

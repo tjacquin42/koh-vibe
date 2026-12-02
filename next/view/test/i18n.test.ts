@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ACTION_ERRORS, ARTIFACT_OPENS, EDITOR_TABS, LANGUAGE_CHOICES, SETTING_TOGGLES } from '../../src/shared/actions';
 import { REOPEN_OUTCOMES, SIDEBAR_TABS, type ActivityKind, type ProcessKind, type RoutineGroup, type SessionOrigin, type SessionView } from '../../src/shared/protocol';
 import { GROUNDS, TEXTURES } from '../../src/shared/theme';
+import { OUTPUT_CHANNEL } from '../../../src/ui/view-host';
 import { DICTIONARIES, translator } from '../src/i18n';
 import { SESSION_SORTS } from '../src/sections';
 import { COCKPIT_VIEWS, SPEND_WINDOWS } from '../src/ui-state';
@@ -111,6 +112,13 @@ describe('the view’s strings', () => {
     const code = sources(join(__dirname, '../src')).join('\n');
     const unused = keys.filter((k) => !code.includes(`'${k}'`) && !built.includes(k));
     expect(unused).toEqual([]);
+  });
+
+  it('sends the user to the output channel under the name the editor lists it by', () => {
+    // The channel is the product's (src/ui/view-host.ts): a string that named another sent the user to a panel that does not exist.
+    for (const [language, dict] of Object.entries(DICTIONARIES)) {
+      for (const key of ['act.engine', 'act.cloud'] as const) expect(dict[key], `${language} ${key}`).toContain(`« ${OUTPUT_CHANNEL} »`);
+    }
   });
 
   it('never leaves a string empty, in any language', () => {

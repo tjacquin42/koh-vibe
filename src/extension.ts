@@ -98,8 +98,8 @@ const RESCAN_AFTER_VANISH_MS = 5_000;
 
 /**
  * What the engine hands to the interface that runs it without its views —
- * Koh-Vibe 2's web views (next/src/host): what only the engine knows, because
- * it only ever lived in the events it drained.
+ * the new web views (next/src/host): what only the engine knows, because it
+ * only ever lived in the events it drained.
  */
 export interface Engine {
   /**
@@ -114,8 +114,9 @@ export interface Engine {
 }
 
 /**
- * `views`: where the old tree views go — the editor's window, or nowhere when
- * Koh-Vibe 2 runs this engine under its own web views (ui/view-host.ts).
+ * `views`: where the classic tree views go — the editor's window, or nowhere
+ * when the new interface runs this engine under its own web views
+ * (ui/view-host.ts).
  */
 export async function activate(context: vscode.ExtensionContext, views: ViewHost = editorViews): Promise<Engine> {
   const home = kohVibeHome();
