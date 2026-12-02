@@ -98,9 +98,20 @@ export function claudeHome(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /**
+ * Claude Code's own settings — where its hooks are declared, and so the one
+ * file of its own that Koh-Vibe ever writes (hooks/cli.ts, hooks/upgrade.ts).
+ * Under the configuration root like everything else: a relocated root moves
+ * it too, and writing to `~/.claude` then would set hooks nobody reads.
+ */
+export function claudeSettingsFile(env: NodeJS.ProcessEnv = process.env): string {
+  return join(claudeHome(env), 'settings.json');
+}
+
+/**
  * The registry of running Claude Code processes: one `<pid>.json` per
- * interactive session, written by Claude Code 2.1.x and removed on a clean
- * exit. Read by `claude/registry.ts`; koh-vibe never writes here.
+ * session an editor hosts or a headless run starts, written by Claude Code
+ * 2.1.x and removed on a clean exit. Read by `claude/registry.ts`; koh-vibe
+ * never writes here.
  */
 export function claudeSessionsDir(home: string): string {
   return join(home, 'sessions');

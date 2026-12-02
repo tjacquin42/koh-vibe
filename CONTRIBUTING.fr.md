@@ -30,24 +30,34 @@ Avant de pousser :
 ```bash
 pnpm typecheck   # src et test
 pnpm test
-pnpm package     # prouve que l'extension s'empaquette encore
+pnpm package     # prouve que l'extension se construit et s'empaquette encore
 ```
 
 La CI lance ces trois commandes sur macOS, seule plateforme que l'extension sait servir. Elle
 ne lit aucun secret : elle tourne donc sur les PR venues d'un fork comme sur les autres.
 
+Le dépôt contient une seule extension, en deux paquets. La racine porte le manifeste, le
+moteur (`src/`) et ses tests. `next/` porte les vues web et leur hôte, avec son propre
+lockfile et ses propres tests — les trois mêmes commandes :
+
+```bash
+pnpm -C next install
+pnpm -C next typecheck
+pnpm -C next test
+```
+
 Le reste des scripts :
 
 ```bash
-pnpm build       # compile vers out/, et date le paquet depuis package.json
-pnpm test:watch  # les mêmes tests, sans recompiler à chaque fois
-pnpm watch       # tsc en mode veille
+pnpm build       # date le paquet, puis assemble : out/main.js, out/install-hooks.cjs, dist/view
+pnpm dev         # les mêmes fichiers en mode veille, et la vue servie par Vite — ce que lance F5
+pnpm test:watch  # les tests relancés à chaque enregistrement
 ```
 
-`pnpm test` compile d'abord, parce que le test de bout en bout lance
-`scripts/install-hooks.cjs`, qui charge l'installateur compilé. Cette dépendance était
-invisible : elle tenait sur une machine ayant déjà construit une fois, et tombait sur un clone
-frais.
+Rien n'est compilé fichier par fichier : le typeur ne fait que vérifier, et ce qui est livré
+est assemblé depuis les sources par `next/scripts/build.mjs`. Les tests n'ont besoin d'aucun
+build — l'installateur que lance « Installer les hooks » est appelé dans leur propre
+processus, sur un dossier personnel jetable.
 
 Les tests ne démarrent pas VSCode : `vscode` est résolu vers un bouchon
 (`test/stubs/vscode.ts`), ce qui rend l'arbre, les commandes et le pont testables en

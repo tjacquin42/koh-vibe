@@ -1,23 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { hostTranslator, parseTarget, runMenu, type MenuDeps } from '../src/host/menus';
 import { isMenuId, MENU_ITEMS, menuGroups } from '../src/shared/menus';
 import type { Action } from '../src/shared/actions';
 
-const root = join(__dirname, '..');
-const read = (f: string): unknown => JSON.parse(readFileSync(join(root, f), 'utf8'));
-
 describe('the right-click menus are Koh-Vibe’s own (21/11)', () => {
-  const pkg = read('package.json') as { contributes: { commands: { command: string }[]; menus?: Record<string, { command: string }[]> } };
-  const rootPkg = JSON.parse(readFileSync(join(root, '..', 'package.json'), 'utf8')) as typeof pkg;
-
-  it('declares nothing in the editor’s menus any more: no command, no webview/context entry', () => {
-    for (const p of [pkg, rootPkg]) {
-      expect(p.contributes.commands.filter((c) => c.command.startsWith('kohVibeNext.ctx.'))).toEqual([]);
-      expect(p.contributes.menus?.['webview/context']).toBeUndefined();
-    }
-  });
 
   it('runs every item it lists, with an id of its own and a title in both languages', async () => {
     expect(new Set(MENU_ITEMS.map((m) => m.id)).size).toBe(MENU_ITEMS.length);

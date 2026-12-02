@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { isRecord } from '../lib/json';
+import { claudeHome } from '../paths';
 
 /**
  * The `koh-vibe` skill: what a Claude Code conversation needs to know to act
@@ -34,10 +35,9 @@ export interface SkillPaths {
 
 export const SKILL_NAME = 'koh-vibe';
 
-/** Claude Code's skills folder: `$CLAUDE_CONFIG_DIR/skills`, else `~/.claude/skills`. */
+/** Claude Code's skills folder, under its configuration root — relocated with it (paths.ts `claudeHome`). */
 export function claudeSkillsDir(env: NodeJS.ProcessEnv = process.env): string {
-  const config = env['CLAUDE_CONFIG_DIR'];
-  return join(config !== undefined && config.length > 0 ? config : join(env['HOME'] ?? '', '.claude'), 'skills');
+  return join(claudeHome(env), 'skills');
 }
 
 export function skillPaths(extensionPath: string, home: string, env: NodeJS.ProcessEnv = process.env): SkillPaths {

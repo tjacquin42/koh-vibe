@@ -84,12 +84,12 @@ describe('removeRetiredFiles', () => {
   it('removes the status-line bridge and its last snapshot, and nothing else', async () => {
     await mkdir(join(dir, 'bin'));
     for (const name of ['bin/koh-vibe-statusline', 'bin/koh-vibe-bridge', 'status.json', 'usage.json']) await writeFile(join(dir, name), 'x');
-    await removeRetiredFiles(dir);
+    removeRetiredFiles(dir);
     expect(await readdir(join(dir, 'bin'))).toEqual(['koh-vibe-bridge']);
     expect((await readdir(dir)).sort()).toEqual(['bin', 'usage.json']);
   });
 
-  it('says nothing when there is nothing to remove, not even a state folder', async () => {
-    await expect(removeRetiredFiles(join(dir, 'absent'))).resolves.toBeUndefined();
+  it('says nothing when there is nothing to remove, not even a state folder', () => {
+    expect(() => removeRetiredFiles(join(dir, 'absent'))).not.toThrow();
   });
 });

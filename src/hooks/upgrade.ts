@@ -1,11 +1,8 @@
-import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { rmSync } from 'node:fs';
+import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { foreignFingerprint, releaseStatusLine, upgradeHooks, wrappedStatusLine } from './installer';
-
-/** The indentation the file was written with, kept as found: it is the user's file. */
-function indentOf(raw: string): string | number {
-  return /^\{\s*\n([ \t]+)"/.exec(raw)?.[1] ?? 2;
-}
+import { rewritten } from './settings-file';
 
 /**
  * Brings an installation made by an older version up to this one, at
@@ -31,7 +28,7 @@ export async function upgradeInstalledHooks(settingsPath: string, backupsDir: st
     await mkdir(backupsDir, { recursive: true });
     await copyFile(settingsPath, join(backupsDir, `settings-${now}.json`));
     const tmp = `${settingsPath}.koh-vibe-${now}.tmp`;
-    await writeFile(tmp, `${JSON.stringify(after, null, indentOf(raw))}\n`, 'utf8');
+    await writeFile(tmp, rewritten(raw, after), 'utf8');
     await rename(tmp, settingsPath);
     return true;
   } catch {
@@ -46,8 +43,15 @@ const RETIRED_FILES = [join('bin', 'koh-vibe-statusline'), 'status.json'];
  * Removes what an older version left under the state root and nothing reads
  * any more. Safe whether or not the status line was released yet: the entry
  * those versions wrote falls back to the command it wrapped once its bridge
- * is gone. Never throws.
+ * is gone. Two small files at most, removed on the spot — the installer says
+ * what it did before it returns. Never throws.
  */
-export async function removeRetiredFiles(home: string): Promise<void> {
-  await Promise.all(RETIRED_FILES.map((file) => rm(join(home, file), { force: true }).catch(() => undefined)));
+export function removeRetiredFiles(home: string): void {
+  for (const file of RETIRED_FILES) {
+    try {
+      rmSync(join(home, file), { force: true });
+    } catch {
+      // Not ours to insist: a file that cannot be removed is one nothing reads either.
+    }
+  }
 }

@@ -55,12 +55,13 @@ function released() {
 // change nothing about what runs, and if they lit the marker permanently it
 // would stop meaning anything.
 // The list follows .vscodeignore, minus the files that do not change what
-// runs: README and CHANGELOG ship in the package but are documentation.
-// `src/` stands in for `out/` (compiled from it), `l10n/` and the package.nls
-// files carry the displayed labels, and scripts/install-hooks.cjs is executed
-// by the extension at runtime.
+// runs: README and CHANGELOG ship in the package but are documentation. The
+// sources stand in for what is built from them — `src/` and `next/src/` for
+// the two bundles, `next/view/` for the view — `l10n/` and the package.nls
+// files carry the displayed labels, and `bin/`, `skill/` and `resources/`
+// ship as they are.
 const PACKAGED =
-  /^(src|resources|bin|l10n)\/|^(package\.json|package\.nls(\.fr)?\.json|tsconfig\.json|\.vscodeignore|scripts\/install-hooks\.cjs)$/;
+  /^(src|resources|bin|l10n|skill|next\/src|next\/view\/src)\/|^(package\.json|package\.nls(\.fr)?\.json|\.vscodeignore)$/;
 
 function changedPath(line) {
   // Porcelain format: two status columns, a space, then the path —

@@ -1,14 +1,13 @@
 import * as vscode from 'vscode';
 import { readFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { countKohEntries } from '../../../src/hooks/installer';
+import { hooksInstalled } from '../../../src/hooks/settings-file';
 import { realEngine, startEngine, type StartEngine } from './engine';
 import type { Engine } from '../../../src/extension';
 import { ActiveTab } from './active-tab';
 import { adapted, asCustomizations, type IdeBackup } from './ide-theme';
 import { DEFAULT_THEME, readStoredTheme, storedTheme } from '../shared/theme';
 import { readClosed } from '../../../src/closed/store';
-import { artifactProjectsFile, claudeHome, claudeSessionsDir, closedFile, groupsFile, kohVibeHome, settingsFile, spoolDirs } from '../../../src/paths';
+import { artifactProjectsFile, claudeHome, claudeSessionsDir, claudeSettingsFile, closedFile, groupsFile, kohVibeHome, settingsFile, spoolDirs } from '../../../src/paths';
 import { readSessions } from '../../../src/spool/persist';
 import { parseViewMessage, type ActiveTabView, type HostMessage, type ReopenOutcome, type SidebarTab, type SpendView, type Surface, type ViewContext } from '../shared/protocol';
 import { randomUUID } from 'node:crypto';
@@ -277,16 +276,6 @@ export const cloudDeps: { current: CloudDeps | undefined } = { current: undefine
 /** Overridable by tests, which must not read the machine's own Claude Code settings. */
 export const claudeSettings: { current: string | undefined } = { current: undefined };
 
-/** Whether Koh-Vibe's hooks are in Claude Code's settings — V1's own count (hooks/installer.ts). */
-async function hooksInstalledNow(): Promise<boolean> {
-  try {
-    const raw = await readFile(claudeSettings.current ?? join(homedir(), '.claude', 'settings.json'), 'utf8');
-    return countKohEntries(JSON.parse(raw)) > 0;
-  } catch {
-    return false;
-  }
-}
-
 /** Overridable by tests, which must not run the whole engine in a stubbed editor. */
 export const engineDeps: { current: StartEngine } = { current: realEngine };
 /** Overridable by tests, which must not read the machine's transcripts. */
@@ -410,7 +399,7 @@ export function activate(context: vscode.ExtensionContext): void {
         restored: await activeTab.restored(Date.now()),
         ...focusedExtra(),
         ...spendExtra(),
-        hooksInstalled: await hooksInstalledNow(),
+        hooksInstalled: await hooksInstalled(claudeSettings.current ?? claudeSettingsFile()),
         ...(names === 'ready' ? { transcripts: namesFromTranscripts } : {}),
         // Shown by the Processes tab and by a conversation's sheet, and read for them only (16/11).
         processes: async () => (showing('processes') || sheetFor !== undefined ? scanProcesses(procs, Date.now()) : undefined),

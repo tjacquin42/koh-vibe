@@ -179,13 +179,13 @@
     }
   },
   "scripts": {
-    "vscode:prepublish": "pnpm build && pnpm -C next install --frozen-lockfile && pnpm -C next build:root",
-    "build": "node scripts/stamp-build.cjs && tsc -p .",
-    "typecheck": "tsc -p tsconfig.test.json",
-    "watch": "tsc -w -p .",
-    "test": "pnpm build && vitest run",
+    "vscode:prepublish": "pnpm build",
+    "build": "node scripts/stamp-build.cjs && pnpm -C next install --frozen-lockfile && pnpm -C next build",
+    "dev": "pnpm -C next install --silent && pnpm -C next dev",
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
     "test:watch": "vitest",
-    "test:coverage": "pnpm build && vitest run --coverage",
+    "test:coverage": "vitest run --coverage",
     "package": "vsce package --no-dependencies"
   },
   "devDependencies": {

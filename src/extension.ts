@@ -1,12 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { editorViews, type ViewHost } from './ui/view-host';
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import * as vscode from 'vscode';
 import { declineSkill, refreshSkill, replaceSkill, skillPaths } from './skill/install';
-import { claudeHome, claudeSessionsDir, closedFile, groupsFile, kohVibeHome, legacyHome, settingsFile, spoolDirs } from './paths';
+import { claudeHome, claudeSessionsDir, claudeSettingsFile, closedFile, groupsFile, kohVibeHome, legacyHome, settingsFile, spoolDirs } from './paths';
 import { readLiveSessions } from './claude/registry';
 import { lostSessions } from './claude/lost';
 import { rescanLiveSessions } from './claude/rescan';
@@ -67,7 +65,7 @@ import { FocusBroker } from './focus/broker';
 import { acknowledgeClickedSession, acknowledgeVisibleSessions } from './focus/acknowledge';
 import { closeSessionHere, needsConfirmation, requestCloseSession, sleepSessionHere } from './close/close';
 import { claudeTabsOf, closeSessionTab, vscodeTabs, type CloseOutcome } from './close/tabs';
-import { countKohEntries } from './hooks/installer';
+import { hooksInstalled } from './hooks/settings-file';
 import { removeRetiredFiles, upgradeInstalledHooks } from './hooks/upgrade';
 import type { Session } from './events/types';
 import { GUARD_TIMEOUT_MS, ReentrantGuard } from './lib/reentrant-guard';
@@ -144,6 +142,7 @@ export interface Engine {
  */
 export async function activate(context: vscode.ExtensionContext, views: ViewHost = editorViews): Promise<Engine> {
   const home = kohVibeHome();
+  const claudeSettings = claudeSettingsFile();
   // Before everything else: ensureDirs would create the new root and make the
   // recovery impossible — it only runs while that root does not exist yet.
   const migrated = await migrateLegacyHome(legacyHome(), home);
@@ -155,8 +154,8 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   const dirs = spoolDirs(home);
   // An installation made by an older version brought up to this one, in the
   // background: its hooks, its status line, and what it left behind (hooks/upgrade.ts).
-  void upgradeInstalledHooks(join(homedir(), '.claude', 'settings.json'), dirs.backups);
-  void removeRetiredFiles(home);
+  void upgradeInstalledHooks(claudeSettings, dirs.backups);
+  removeRetiredFiles(home);
   // What could not be read is kept for a while, not for ever (spool/persist.ts).
   void pruneRejected(dirs, Date.now());
   const groupsPath = groupsFile(home);
@@ -379,14 +378,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   // Read again every time the tree is about to show its empty node (see
   // SessionsTree), never cached here: the cost (one file read) is only paid
   // in the rare case where there is no session to show.
-  async function checkHooksInstalled(): Promise<boolean> {
-    try {
-      const raw = await readFile(join(homedir(), '.claude', 'settings.json'), 'utf8');
-      return countKohEntries(JSON.parse(raw)) > 0;
-    } catch {
-      return false;
-    }
-  }
+  const checkHooksInstalled = (): Promise<boolean> => hooksInstalled(claudeSettings);
 
   // The real wiring of drag and drop: calls updateGroups through applyDrop
   // (groups/commands.ts), never a direct write — see its documentation. An
@@ -1142,7 +1134,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
 
   // Absolute path: the terminal launched by the two commands below can have
   // any current directory, the script does not depend on it.
-  const installScript = join(context.extensionPath, 'scripts', 'install-hooks.cjs');
+  const installScript = join(context.extensionPath, 'out', 'install-hooks.cjs');
 
   context.subscriptions.push(
     view,

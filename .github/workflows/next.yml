@@ -1,9 +1,10 @@
 name: Next
 
-# Koh-Vibe Next (next/) is the V2 in progress: its own package, its own
-# lockfile, built and tested apart from the shipped extension so that neither
-# can break the other's run. It reads V1's state through V1's own modules
-# (../src), hence the second path filter.
+# The web views and their host (next/): a package of its own, with its own
+# lockfile and tests, inside the one extension the repository ships. It
+# imports the engine's modules (../src), hence the second path filter — and
+# its build is the build of the whole package: the two bundles in out/, the
+# view in dist/.
 on:
   pull_request:
     paths: ['next/**', 'src/**', '.github/workflows/next.yml']

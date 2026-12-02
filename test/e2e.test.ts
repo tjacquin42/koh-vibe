@@ -7,6 +7,7 @@ import { closedFile, spoolDirs, type SpoolDirs } from '../src/paths';
 import { ensureDirs, readSession, readSessions, removeSession } from '../src/spool/persist';
 import { drain } from '../src/spool/watcher';
 import { countKohEntries } from '../src/hooks/installer';
+import { runInstaller as runCli } from '../src/hooks/cli';
 import { HOOK_EVENTS, type Session } from '../src/events/types';
 import { readClosed, rememberClosed } from '../src/closed/store';
 import { toClosedEntry } from '../src/closed/model';
@@ -22,13 +23,10 @@ import { wrappedBy } from './status-line';
 // real bridge for three events of the same session, reduction through the
 // production path, then uninstalling. Everything happens under a HOME and a
 // KOH_VIBE_HOME redirected to a throwaway folder: nothing touches the real
-// ~/.claude/settings.json or ~/.koh-vibe/. Deterministic and isolated
-// through environment variables — on the same footing as test/bridge.test.ts
-// and test/installer.test.ts, this test belongs in the suite rather than in
-// a separate script: no dependency on editor state or on a timing that
-// would make it flaky in CI.
+// ~/.claude/settings.json or ~/.koh-vibe/. The installer is the one the
+// extension runs (hooks/cli.ts), called in this process with that
+// environment rather than spawned: no build has to come before the tests.
 const REPO_ROOT = process.cwd();
-const SCRIPT = join(REPO_ROOT, 'scripts/install-hooks.cjs');
 const BRIDGE = join(REPO_ROOT, 'bin/koh-vibe-bridge');
 const SESSION_ID = 'e2e-session-1';
 
@@ -47,11 +45,18 @@ let dirs: SpoolDirs;
 let projectDir: string;
 let settingsPath: string;
 
+/** The installer, run in this process against the fake home: what it printed, and how it ended. */
 function runInstaller(...args: string[]): string {
-  return execFileSync(process.execPath, [SCRIPT, ...args], {
-    env: { ...process.env, HOME: fakeHome, KOH_VIBE_HOME: kohHome },
-    encoding: 'utf8',
+  const lines: string[] = [];
+  const code = runCli(args, {
+    env: { HOME: fakeHome, KOH_VIBE_HOME: kohHome },
+    packageRoot: REPO_ROOT,
+    log: (line) => lines.push(line),
+    error: (line) => lines.push(`error: ${line}`),
+    now: Date.now,
   });
+  expect(code, lines.join('\n')).toBe(0);
+  return lines.join('\n');
 }
 
 function runBridge(event: string, payload: Record<string, unknown>, entrypoint = 'cli'): void {
@@ -192,6 +197,26 @@ describe('end to end: install → bridge → reduce → uninstall', () => {
       expect(readdirSync(join(kohHome, 'bin'))).not.toContain('koh-vibe-statusline');
     },
   );
+
+  it('refuses, writing nothing, when the settings are not valid JSON', () => {
+    writeFileSync(settingsPath, '{ not json', 'utf8');
+    const lines: string[] = [];
+    const code = runCli([], { env: { HOME: fakeHome, KOH_VIBE_HOME: kohHome }, packageRoot: REPO_ROOT, log: () => undefined, error: (l) => lines.push(l), now: Date.now });
+    expect(code).toBe(1);
+    expect(lines.join('\n')).toContain('Nothing was written');
+    expect(readFileSync(settingsPath, 'utf8')).toBe('{ not json');
+    expect(readdirSync(kohHome)).not.toContain('bin');
+  });
+
+  it('creates the settings when Claude Code has none yet, in the folder CLAUDE_CONFIG_DIR names', () => {
+    const elsewhere = join(fakeHome, 'claude-config');
+    const lines: string[] = [];
+    const code = runCli([], { env: { HOME: fakeHome, KOH_VIBE_HOME: kohHome, CLAUDE_CONFIG_DIR: elsewhere }, packageRoot: REPO_ROOT, log: (l) => lines.push(l), error: (l) => lines.push(l), now: Date.now });
+    expect(code).toBe(0);
+    expect(countKohEntries(JSON.parse(readFileSync(join(elsewhere, 'settings.json'), 'utf8')))).toBe(10);
+    // The one under HOME was not the one to write.
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual(bidonSettings);
+  });
 
   it('uninstalls and returns the dummy configuration strictly identical to its starting state', () => {
     runInstaller();

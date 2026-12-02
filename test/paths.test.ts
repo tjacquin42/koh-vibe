@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { artifactsFile, claudeConfigFile, claudeHome, claudeSessionsDir, closedFile, groupsFile, kohVibeHome, routinesFile, spoolDirs, usageFile } from '../src/paths';
+import { artifactsFile, claudeConfigFile, claudeHome, claudeSessionsDir, claudeSettingsFile, closedFile, groupsFile, kohVibeHome, routinesFile, spoolDirs, usageFile } from '../src/paths';
 
 describe('paths', () => {
   it('uses KOH_VIBE_HOME when it is set', () => {
@@ -32,6 +32,11 @@ describe('paths', () => {
 });
 
 describe('claude paths', () => {
+  it('finds Claude Code’s settings where Claude Code reads them: under its configuration root, relocated or not', () => {
+    expect(claudeSettingsFile({ HOME: '/home/x' })).toBe('/home/x/.claude/settings.json');
+    expect(claudeSettingsFile({ HOME: '/home/x', CLAUDE_CONFIG_DIR: '/elsewhere' })).toBe('/elsewhere/settings.json');
+  });
+
   it('honours CLAUDE_CONFIG_DIR, the variable Claude Code itself reads', () => {
     expect(claudeHome({ CLAUDE_CONFIG_DIR: '/tmp/claude', HOME: '/Users/x' })).toBe('/tmp/claude');
   });

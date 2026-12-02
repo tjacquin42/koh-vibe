@@ -6,16 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 
 // Every path the activation touches is redirected into a throwaway sandbox
-// before anything runs: `homedir()` (checkHooksInstalled reads
-// ~/.claude/settings.json directly, bypassing CLAUDE_CONFIG_DIR — see
-// paths.ts) and the three env vars the rest of the code honours
+// before anything runs, through the three variables the code honours
 // (paths.ts: kohVibeHome, legacyHome, claudeHome). Without this, activating
-// the extension in a test would read Thomas's real ~/.claude.
-const { homeRef } = vi.hoisted(() => ({ homeRef: { current: '' } }));
-vi.mock('node:os', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:os')>();
-  return { ...actual, homedir: () => homeRef.current };
-});
+// the extension in a test would read the machine's real ~/.claude.
 
 // render() unconditionally calls refreshFromApi(home, false) with no way to
 // inject a fake UsageDeps from here — unlike test/usage.test.ts, which calls
@@ -67,7 +60,6 @@ function fakeContext(): vscode.ExtensionContext {
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'koh-ext-'));
-  homeRef.current = join(root, 'real-home');
   process.env['KOH_VIBE_HOME'] = join(root, 'koh-vibe-home');
   process.env['KOH_VIBE_LEGACY_HOME'] = join(root, 'koh-vibe-legacy');
   process.env['CLAUDE_CONFIG_DIR'] = join(root, 'claude-home');
@@ -243,7 +235,7 @@ describe('the engine without its views (Koh-Vibe 2, after the switch-over)', () 
       if (home === undefined) throw new Error('KOH_VIBE_HOME was not set');
       execFileSync(join(__dirname, '..', 'bin', 'koh-vibe-bridge'), ['SessionStart'], {
         input: JSON.stringify({ session_id: 'headless-1', cwd: root, transcript_path: join(root, 't.jsonl') }),
-        env: { ...process.env, HOME: homeRef.current, KOH_VIBE_HOME: home, CLAUDE_CODE_ENTRYPOINT: 'cli' },
+        env: { ...process.env, KOH_VIBE_HOME: home, CLAUDE_CODE_ENTRYPOINT: 'cli' },
         encoding: 'utf8',
       });
       await vi.waitFor(async () => expect((await readSessions(spoolDirs(home))).get('headless-1')).toBeDefined(), { timeout: 8_000, interval: 100 });
@@ -262,7 +254,7 @@ describe('what the engine hands to the interface that runs it', () => {
       expect(engine.agents.markOf('pnpm dev')).toBeUndefined();
       execFileSync(join(__dirname, '..', 'bin', 'koh-vibe-bridge'), ['PreToolUse'], {
         input: JSON.stringify({ session_id: 'with-agent', cwd: root, tool_name: 'Bash', tool_input: { command: 'pnpm dev' }, agent_id: 'a75a44d961c4d575b', agent_type: 'general-purpose' }),
-        env: { ...process.env, HOME: homeRef.current, KOH_VIBE_HOME: home, CLAUDE_CODE_ENTRYPOINT: 'claude-vscode' },
+        env: { ...process.env, KOH_VIBE_HOME: home, CLAUDE_CODE_ENTRYPOINT: 'claude-vscode' },
         encoding: 'utf8',
       });
       await vi.waitFor(() => expect(engine.agents.markOf('pnpm dev')).toEqual({ id: 'a75a44d961c4d575b', type: 'general-purpose' }), { timeout: 8_000, interval: 100 });

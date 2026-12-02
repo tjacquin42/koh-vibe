@@ -1,44 +1,17 @@
 {
-  "name": "koh-vibe-next",
-  "displayName": "Koh-Vibe Next",
-  "description": "%extension.description%",
-  "version": "0.0.1",
-  "publisher": "tjacquin42",
+  "name": "koh-vibe-view",
   "private": true,
+  "description": "Koh-Vibe's web views and their host, and the build of the whole package. Not an extension of its own: the manifest is the repository's root package.json.",
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/tjacquin42/koh-vibe.git" },
-  "engines": { "vscode": "^1.94.0", "node": ">=22" },
-  "categories": ["AI", "Other"],
   "packageManager": "pnpm@10.25.0",
-  "main": "./out/extension.js",
-  "l10n": "./l10n",
-  "activationEvents": ["onStartupFinished", "onWebviewPanel:kohVibeNext.cockpit"],
-  "contributes": {
-    "viewsContainers": {
-      "activitybar": [
-        { "id": "kohVibeNext", "title": "Koh-Vibe Next", "icon": "resources/logo-mono.svg" }
-      ]
-    },
-    "views": {
-      "kohVibeNext": [
-        { "id": "kohVibeNext.sidebar", "name": "%view.kohVibeNext.sidebar.name%", "type": "webview", "icon": "resources/logo-mono.svg" }
-      ]
-    },
-    "commands": [
-      { "command": "kohVibeNext.openCockpit", "title": "%command.kohVibeNext.openCockpit.title%", "category": "Koh-Vibe Next" },
-      { "command": "kohVibeNext.reload", "title": "%command.kohVibeNext.reload.title%", "category": "Koh-Vibe Next" }
-    ]
-  },
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "build": "node scripts/build-host.mjs && vite build",
-    "build:root": "node scripts/build-root.mjs",
+    "build": "node scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.view.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"
   },
-  "dependencies": {},
   "devDependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.2.8",
     "@fontsource-variable/geist": "^5.2.6",
