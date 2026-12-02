@@ -45,10 +45,10 @@ function merge(latestRaw: string | undefined, before: GroupsState, after: Groups
   return {
     ...rest,
     groups,
-    assignments: mergeAssignments(latest.assignments, before.assignments, after.assignments),
-    sessionOrder: mergeSessionOrder(latest.sessionOrder, before.sessionOrder, after.sessionOrder),
+    assignments: mergeKeyed(latest.assignments, before.assignments, after.assignments, (was, groupId) => was === groupId),
+    sessionOrder: mergeKeyed(latest.sessionOrder, before.sessionOrder, after.sessionOrder, sameIds),
     artifacts: mergeArtifacts(latest.artifacts, before.artifacts, after.artifacts, groups),
-    ...artifactOrderOf(mergeSessionOrder(latest.artifactOrder ?? {}, before.artifactOrder ?? {}, after.artifactOrder ?? {}), groups),
+    ...artifactOrderOf(mergeKeyed(latest.artifactOrder ?? {}, before.artifactOrder ?? {}, after.artifactOrder ?? {}, sameIds), groups),
   };
 }
 
@@ -60,10 +60,9 @@ function artifactOrderOf(orders: Record<string, readonly string[]>, groups: read
 }
 
 /**
- * Same three-way rule as the assignments, slug by slug: what our edit changed
- * is ours, the rest comes from the freshest state. An artifact whose folder
- * another window has just deleted is dropped rather than left pointing at
- * nothing.
+ * Same three-way rule as the assignments, slug by slug. An artifact whose
+ * folder another window has just deleted is dropped rather than left pointing
+ * at nothing.
  */
 function mergeArtifacts(
   latest: GroupsState['artifacts'],
@@ -71,21 +70,38 @@ function mergeArtifacts(
   after: GroupsState['artifacts'],
   groups: readonly Group[],
 ): Record<string, FiledArtifact> {
-  const out: Record<string, FiledArtifact> = { ...latest };
-  for (const [slug, filed] of Object.entries(after)) {
-    const was = before[slug];
-    if (was === undefined || was.group !== filed.group || was.title !== filed.title) {
-      // Deleted and set again, so a move lands at the end of its folder.
-      delete out[slug];
-      out[slug] = filed;
-    }
-  }
-  for (const slug of Object.keys(before)) {
-    if (after[slug] === undefined) delete out[slug];
-  }
+  const out = mergeKeyed(latest, before, after, (was, filed) => was?.group === filed.group && was.title === filed.title);
   const known = new Set(groups.map((g) => g.id));
   for (const [slug, filed] of Object.entries(out)) {
     if (!known.has(filed.group)) delete out[slug];
+  }
+  return out;
+}
+
+/**
+ * The three-way rule every keyed record of the file follows, entry by entry
+ * and never in bulk — filing into one folder must not erase the order another
+ * window has just set in a different one: what our edit
+ * changed — `same` says whether an entry did not — is ours, what it did not
+ * comes from the freshest state `latest`, and what we removed stays removed.
+ * A changed entry is deleted and set again, so that it lands at the end of
+ * the record: the artifacts' order within a folder is the order of their keys.
+ */
+function mergeKeyed<V>(
+  latest: Readonly<Record<string, V>>,
+  before: Readonly<Record<string, V>>,
+  after: Readonly<Record<string, V>>,
+  same: (was: V | undefined, now: V) => boolean,
+): Record<string, V> {
+  const out: Record<string, V> = { ...latest };
+  for (const [key, value] of Object.entries(after)) {
+    if (!same(before[key], value)) {
+      delete out[key];
+      out[key] = value;
+    }
+  }
+  for (const key of Object.keys(before)) {
+    if (after[key] === undefined) delete out[key];
   }
   return out;
 }
@@ -163,47 +179,7 @@ function sequence(merged: readonly Group[], before: readonly Group[], after: rea
   return [...merged].sort((a, b) => at(a) - at(b));
 }
 
-/**
- * Merges orders folder by folder, never in bulk: filing into ONE'S OWN
- * folder must not erase the order another window has just set in a
- * DIFFERENT one. Taking `after.sessionOrder` as is, as the first version
- * did, overwrote everything else — the same defect as the color lost by
- * mergeGroups, one field over.
- *
- * An order we did not touch comes back from `latest` (the freshest state);
- * the one we changed is ours; the one we emptied disappears.
- */
-function mergeSessionOrder(
-  latest: Readonly<Record<string, readonly string[]>>,
-  before: Readonly<Record<string, readonly string[]>>,
-  after: Readonly<Record<string, readonly string[]>>,
-): Record<string, readonly string[]> {
-  const out: Record<string, readonly string[]> = { ...latest };
-  for (const [key, ids] of Object.entries(after)) {
-    if (!sameIds(before[key], ids)) out[key] = ids;
-  }
-  for (const key of Object.keys(before)) {
-    if (after[key] === undefined) delete out[key];
-  }
-  return out;
-}
-
 function sameIds(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
   if (a === undefined || b === undefined) return a === b;
   return a.length === b.length && a.every((id, i) => id === b[i]);
-}
-
-function mergeAssignments(
-  latest: Readonly<Record<string, string>>,
-  before: Readonly<Record<string, string>>,
-  after: Readonly<Record<string, string>>,
-): Record<string, string> {
-  const out: Record<string, string> = { ...latest };
-  for (const [sessionId, groupId] of Object.entries(after)) {
-    if (before[sessionId] !== groupId) out[sessionId] = groupId;
-  }
-  for (const sessionId of Object.keys(before)) {
-    if (after[sessionId] === undefined) delete out[sessionId];
-  }
-  return out;
 }
