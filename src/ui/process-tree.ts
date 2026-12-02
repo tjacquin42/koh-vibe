@@ -82,6 +82,10 @@ export class ProcessesTree implements vscode.TreeDataProvider<ProcessNode> {
     this.refresh();
   }
 
+  dispose(): void {
+    this.emitter.dispose();
+  }
+
   /** The servers of every session, in one list, each tied to its own. */
   private servers(): { sessionId: string; proc: SessionProcess }[] {
     const out: { sessionId: string; proc: SessionProcess }[] = [];

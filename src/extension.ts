@@ -3,7 +3,8 @@ import { editorViews, type ViewHost } from './ui/view-host';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import * as vscode from 'vscode';
-import { declineSkill, refreshSkill, replaceSkill, skillPaths } from './skill/install';
+import { skillPaths } from './skill/install';
+import { offerSkillUpdate } from './ui/skill-update';
 import { claudeHome, claudeSessionsDir, claudeSettingsFile, closedFile, groupsFile, kohVibeHome, legacyHome, settingsFile, spoolDirs, transcriptStatsFile } from './paths';
 import { readLiveSessions } from './claude/registry';
 import { LostCheck } from './claude/lost';
@@ -93,37 +94,6 @@ const RESCAN_LATE_MS = 20_000;
  * in another editor — the case this exists for — is the only one left.
  */
 const RESCAN_AFTER_VANISH_MS = 5_000;
-
-/**
- * Brings the installed skill to this version — silently, the usual case. Asks
- * only when the copy there was edited by hand: replacing it keeps the edited
- * one in the backups, keeping it is remembered until the next version.
- */
-async function offerSkillUpdate(paths: ReturnType<typeof skillPaths>): Promise<void> {
-  let outcome;
-  try {
-    outcome = refreshSkill(paths);
-  } catch {
-    return;
-  }
-  if (outcome !== 'edited') return;
-  const replace = vscode.l10n.t('Replace it');
-  const keep = vscode.l10n.t('Keep mine');
-  const answer = await vscode.window.showInformationMessage(
-    vscode.l10n.t(
-      'Koh-Vibe: a new version of the koh-vibe skill is available, but the copy in {0} was edited by hand. Replace it? Your copy is kept in the backups.',
-      paths.target,
-    ),
-    replace,
-    keep,
-  );
-  try {
-    if (answer === replace) replaceSkill(paths);
-    else if (answer === keep) declineSkill(paths);
-  } catch {
-    void vscode.window.showWarningMessage(vscode.l10n.t('Koh-Vibe: the koh-vibe skill could not be updated.'));
-  }
-}
 
 /**
  * What the engine hands to the interface that runs it without its views —
@@ -390,9 +360,9 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   context.subscriptions.push(
     footer,
     closedTree,
-    // Four views stacked in the container: the sessions, « Recently closed »
-    // (only when sessions are not persistent), the usage, then the settings.
-    // The order comes from package.json, not from here.
+    processesTree,
+    // The views of the container, the cloud ones aside (ui/cloud-views.ts).
+    // Their order comes from package.json, not from here.
     views.createTreeView('kohVibe.closed', { treeDataProvider: closedTree }),
     processesView,
     views.registerWebviewViewProvider('kohVibe.usage', usageView),
@@ -601,15 +571,14 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
    * `SessionEnd`s of the reload that started this window, so `closedSource`
    * reads the transcript itself, on from where the Map stopped.
    *
-   * Shared by the drain (a natural `SessionEnd`) and, from the next task on, by
-   * the trash: two divergent archiving paths would silently lose the title on
-   * one of them.
+   * Shared by the drain (a natural `SessionEnd`) and by the trash: two
+   * divergent archiving paths would silently lose the title on one of them.
    */
   const archive = async (s: Session): Promise<void> => {
     // A conversation that never got a message has nothing to come back to.
     if (!(await hasTranscript(s))) return;
     const source = await closedSource(s, transcripts.get(s.id), readTranscript);
-    return rememberClosed(closedPath, toClosedEntry(source, Date.now())).then(() => undefined);
+    await rememberClosed(closedPath, toClosedEntry(source, Date.now()));
   };
 
   // What leaving the list means for a row (close/rows.ts).
