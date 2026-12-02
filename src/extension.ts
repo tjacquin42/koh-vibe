@@ -8,12 +8,9 @@ import { claudeHome, claudeSessionsDir, claudeSettingsFile, closedFile, groupsFi
 import { readLiveSessions } from './claude/registry';
 import { lostSessions } from './claude/lost';
 import { rescanLiveSessions } from './claude/rescan';
-import { snapshot, tableOf, type ProcTable } from './process/scan';
-import { processesBySession } from './process/sessions';
-import { findOrphans, reattachDetached, subtreeOf, type Orphan } from './process/orphans';
-import { withAgents } from './process/agents';
 import { killAll } from './process/kill';
-import { type SessionProcess } from './process/classify';
+import type { SessionProcess } from './process/classify';
+import { ProcessWatch, systemReaders } from './process/watch';
 import { ProcessesTree, orphanOfNode } from './ui/process-tree';
 import { dormantSessions, mergeDormant, parseEditorMemento, readEditorMemento, readStateItem, shownSession, type ClaudeTab } from './claude/dormant';
 import { CLAUDE_STATE_KEY, findTranscript, listingFolder, parseHiddenSessionIds, sessionListedIn } from './claude/listed';
@@ -599,98 +596,24 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   // The conversations the last render displayed. Read by `orphanRoots` and by
   // the Processes view, which names the conversation each server belongs to.
   let lastShown: ReadonlyMap<string, Session> = new Map();
-  // What the last scan found, kept for the commands: they act on a click and
-  // must not launch a scan of their own to know what the row they were given
-  // stands for.
-  let lastProcesses: ReadonlyMap<string, SessionProcess[]> = new Map();
-  // The table of the last scan, kept for the one thing the per-session map
-  // cannot answer: the descendants of an orphan, which belong to no session by
-  // definition and so appear in no list above.
-  let lastTable: ProcTable = tableOf([]);
-  let lastOrphans: readonly Orphan[] = [];
-  /**
-   * What each live session is running right now (process/*), or nothing at all
-   * while the view is hidden.
-   *
-   * The guard is the whole reason this is a function and not two lines in the
-   * render: a `ps` of the machine costs some 40 ms, and the loop runs every
-   * REFRESH_MS for as long as the editor is open. Paying it behind a collapsed
-   * panel would be paying it for a list nobody can see — the same bargain
-   * `revealActiveSession` already makes.
-   */
-  const scanProcesses = async (): Promise<ReadonlyMap<string, SessionProcess[]>> => {
-    if (!view.visible && !processesView.visible) {
-      lastProcesses = new Map();
-      lastTable = tableOf([]);
-      lastOrphans = [];
-      return lastProcesses;
-    }
-    lastTable = await snapshot();
-    const live = await readLiveSessions(registryDir);
-    lastProcesses = withAgents(processesBySession(lastTable, live), (id) => lastRead.get(id)?.agentCalls, Date.now());
-    // The orphan hunt costs a second reading — one `lsof` over a handful of
-    // candidates — and only the Processes view shows its result. It is skipped
-    // whenever that view is closed, exactly as the whole scan is skipped when
-    // both are.
-    const adrift = processesView.visible ? await findOrphans(lastTable, orphanRoots()) : [];
-    // What a running conversation detached goes back under it; the rest is
-    // what the « No session » list is for (process/orphans.ts).
-    const claimed = reattachDetached(lastProcesses, adrift, (id) => live.has(id));
-    lastProcesses = claimed.processes;
-    lastOrphans = claimed.adrift;
-    return lastProcesses;
-  };
+  // What the conversations run, as last scanned — kept for the commands of a
+  // row, which act on what the row showed (process/watch.ts).
+  const processWatch = new ProcessWatch(systemReaders(registryDir));
+  const scanProcesses = (): Promise<ReadonlyMap<string, SessionProcess[]>> =>
+    processWatch.scan(processesView.visible ? 'all' : view.visible ? 'sessions' : 'none', {
+      // The folders this window has open, and the working directory of every
+      // conversation on the list.
+      roots: [...new Set([...workspaceFolders(), ...[...lastShown.values()].map((s) => s.cwd)])],
+      callsOf: (id) => lastRead.get(id)?.agentCalls,
+      now: Date.now(),
+    });
 
-  /**
-   * Where a lost process has to be working for us to claim it: the folders this
-   * window has open, and the working directory of every conversation on the
-   * list.
-   *
-   * Never a hard-coded root. What makes a listed process recognisably the
-   * user's own is that it works inside something they are working on, and the
-   * dashboard already knows what that is. With no root at all — an editor
-   * opened on no folder, no session yet — nothing is listed, rather than the
-   * three hundred daemons of a running system.
-   */
-  const orphanRoots = (): string[] => {
-    const roots = new Set(workspaceFolders());
-    for (const session of lastShown.values()) roots.add(session.cwd);
-    return [...roots];
-  };
-
-  /**
-   * The process a context-menu row stands for, taken from the list the row was
-   * rendered from.
-   *
-   * `undefined` whenever the row is not a process one, or names a process that
-   * has since exited: the table is a snapshot and the click comes later, which
-   * is the ordinary race, not an error to report.
-   *
-   * Comes with the session's whole list, which is what `killPlan` needs to
-   * know the descendants that go with the row.
-   */
+  /** The process a context-menu row stands for — a conversation's, or one no conversation carries. */
   const processAt = (node: unknown): { proc: SessionProcess; among: SessionProcess[] } | undefined => {
     const target = processOfNode(node);
-    if (target === undefined) return undefined;
-    const among = lastProcesses.get(target.sessionId) ?? [];
-    const proc = among.find((p) => p.pid === target.pid);
-    return proc === undefined ? undefined : { proc, among };
-  };
-
-  /**
-   * The same, for an orphan row of the Processes view.
-   *
-   * Its subtree is built here rather than looked up: no session carries this
-   * process, so no list holds it and its children. Classified from the raw
-   * table like any other, which files it as `work` — it is not, and cannot be,
-   * anyone's MCP server.
-   */
-  const orphanAt = (node: unknown): { proc: SessionProcess; among: SessionProcess[] } | undefined => {
+    if (target !== undefined) return processWatch.ofSession(target.sessionId, target.pid);
     const pid = orphanOfNode(node);
-    if (pid === undefined) return undefined;
-    const among = subtreeOf(lastTable, pid);
-    const proc = among.find((p) => p.pid === pid);
-    return proc === undefined ? undefined : { proc, among };
+    return pid === undefined ? undefined : processWatch.ofOrphan(pid);
   };
 
   async function render(): Promise<void> {
@@ -807,7 +730,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         const processes = await scanProcesses();
         tree.setProcesses(processes);
         processesTree.setProcesses(processes, shown);
-        processesTree.setOrphans(lastOrphans);
+        processesTree.setOrphans(processWatch.orphans);
         tree.setSessions(shown);
         tree.setGroups(groups);
         // The live titles of the pages filed in folders, when the Artifacts
@@ -1365,10 +1288,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       play: (volume) => playChime(context.extensionPath, 'waiting', volume),
       render,
     }),
-    // An orphan is resolved differently, and has to be: it belongs to no
-    // session, so it appears in no per-session list. Its descendants are
-    // walked from the raw table instead — the same table the row came from.
-    ...registerProcessCommands({ at: (node) => processAt(node) ?? orphanAt(node), kill: (targets) => killAll(targets), render }),
+    ...registerProcessCommands({ at: processAt, kill: (targets) => killAll(targets), render }),
     /**
      * Copies the id of a conversation, from either view.
      *
