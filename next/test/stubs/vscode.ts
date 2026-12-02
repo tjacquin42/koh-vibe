@@ -187,9 +187,9 @@ export const window = {
     recorded.warnings.push({ message, modal: options?.modal === true, detail: options?.detail, items });
     return Promise.resolve(recorded.answers.shift());
   },
-  showInformationMessage(message: string): Promise<string | undefined> {
+  showInformationMessage(message: string, ..._items: string[]): Promise<string | undefined> {
     recorded.infos.push(message);
-    return Promise.resolve(undefined);
+    return Promise.resolve(recorded.answers.shift());
   },
   showTextDocument(uri: Uri): Promise<void> {
     recorded.documents.push(uri.fsPath);
