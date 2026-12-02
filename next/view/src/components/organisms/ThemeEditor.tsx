@@ -4,6 +4,7 @@ import type { ViewCtx } from '../../context';
 import { previewTheme } from '../../lib/theme';
 import { TEXTURE, textureLayers } from '../../lib/textures';
 import { Choice } from '../molecules/SettingRow';
+import { Slider } from '../molecules/Slider';
 
 /**
  * Koh-Vibe's colours (14/11), à la Arc: a pad to pick the colour — hue
@@ -266,52 +267,6 @@ function ColorPad({
       <div className="tpad-colours" style={{ backgroundImage: `linear-gradient(to bottom, transparent 0%, transparent 45%, #8a8794 100%), linear-gradient(to right, ${HUES})` }} />
       <span className="tpad-knob" style={{ left: `${((tune.hue + 180) / 360) * 100}%`, top: `${(1 - tune.saturation / 200) * 100}%` }} />
     </div>
-  );
-}
-
-/** A tuning on a styled track; a double-click puts it back. */
-function Slider({
-  label,
-  disabled = false,
-  value,
-  shown,
-  range,
-  track,
-  onMove,
-  onCommit,
-  onReset,
-}: {
-  label: string;
-  disabled?: boolean;
-  value: number;
-  shown: string;
-  range: { min: number; max: number };
-  track: string;
-  onMove(v: number): void;
-  onCommit(): void;
-  onReset(): void;
-}) {
-  return (
-    <label className="set-row tslider">
-      <span className="set-l">
-        <b>{label}</b>
-        <span className="sub mono">{shown}</span>
-      </span>
-      <input
-        type="range"
-        className={`trange ${track}`}
-        min={range.min}
-        max={range.max}
-        step={1}
-        disabled={disabled}
-        value={value}
-        onChange={(e) => onMove(Number(e.target.value))}
-        onPointerUp={onCommit}
-        onKeyUp={onCommit}
-        onBlur={onCommit}
-        onDoubleClick={onReset}
-      />
-    </label>
   );
 }
 

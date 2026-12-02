@@ -6,6 +6,7 @@ import { ARCHIVE_COUNTS, type ArchiveCount } from '../ui-state';
 import { IconButton } from '../components/atoms/IconButton';
 import { Segmented } from '../components/atoms/Segmented';
 import { Choice, SwitchRow } from '../components/molecules/SettingRow';
+import { Slider } from '../components/molecules/Slider';
 import { ThemeEditor } from '../components/organisms/ThemeEditor';
 
 /**
@@ -49,13 +50,7 @@ export function SettingsPanel({
 
       <section className="set-group">
         <h3>{t('settings.sound')}</h3>
-        <label className="set-row">
-          <span className="set-l">
-            <b>{t('settings.volume')}</b>
-            <span className="sub mono">{volume} %</span>
-          </span>
-          <input type="range" min={0} max={100} step={5} value={volume} onChange={(e) => setVolume(Number(e.target.value))} onPointerUp={commitVolume} onKeyUp={commitVolume} onBlur={commitVolume} />
-        </label>
+        <Slider label={t('settings.volume')} value={volume} shown={`${volume} %`} range={{ min: 0, max: 100 }} step={5} onMove={setVolume} onCommit={commitVolume} />
       </section>
 
       <section className="set-group">
