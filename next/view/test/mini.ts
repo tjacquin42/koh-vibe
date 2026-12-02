@@ -43,6 +43,7 @@ interface EffectCell {
 
 let current: Instance | undefined;
 let dirty = false;
+let nextId = 0;
 /** Effects met during the draw in progress, run once it is done — only for a `Mounted` that asked. */
 let queue: (() => void)[] | undefined;
 
@@ -99,6 +100,12 @@ export const hooks = {
   },
   useCallback<T>(fn: T, deps: readonly unknown[]): T {
     return hooks.useMemo(() => fn, deps);
+  },
+  useId(): string {
+    const i = inst();
+    const at = i.next++;
+    if (!(at in i.cells)) i.cells[at] = `:m${nextId++}:`;
+    return i.cells[at] as string;
   },
   useEffect: effect,
   useLayoutEffect: effect,

@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { SessionView } from '../../src/shared/protocol';
 import { Hint } from '../src/components/atoms/Hint';
+import { Dot } from '../src/components/atoms/Icon';
 import { IconButton } from '../src/components/atoms/IconButton';
 import { Meter } from '../src/components/atoms/Meter';
 import { BootBrand, BrandName } from '../src/components/organisms/Brand';
@@ -61,6 +62,21 @@ describe('menuContext', () => {
 });
 
 describe('atoms', () => {
+  it('Dot: each one draws its own glow — an id shared with a dot inside a hidden box would leave it without one', () => {
+    const out = html(
+      <>
+        <Dot tone="run" animate={false} />
+        <Dot tone="run" animate={false} />
+      </>,
+    );
+    const defined = [...out.matchAll(/<radialGradient id="([^"]+)"/g)].map((m) => m[1]);
+    const used = [...out.matchAll(/fill="url\(#([^)]+)\)"/g)].map((m) => m[1]);
+    expect(defined).toHaveLength(2);
+    expect(new Set(defined).size).toBe(2);
+    // Each svg paints with the gradient it defines itself.
+    expect(used).toEqual(defined);
+  });
+
   it('IconButton: named by its label, small in a row and framed in the header', () => {
     const tool = html(<IconButton icon="trash" label="Close" onClick={noop} className="danger" />);
     expect(tool).toContain('class="tbtn danger"');

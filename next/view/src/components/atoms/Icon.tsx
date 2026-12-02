@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { Tone } from '../../format';
 
 /**
@@ -22,8 +23,9 @@ const DOT: Record<Tone | 'rest', { glow: number; ring?: { dash?: string; width: 
 export function Dot({ tone, animate, size = 16, label }: { tone: Tone | 'rest'; animate: boolean; size?: number; label?: string }) {
   const d = DOT[tone];
   const a11y = label === undefined ? { 'aria-hidden': true as const } : { role: 'img', 'aria-label': label };
-  // One gradient per tone: identical wherever it is defined again.
-  const glow = `kv-glow-${tone}`;
+  // Its own gradient, its own id: one shared by tone resolved to the first dot in the page, and a
+  // gradient defined in a box that is not displayed (a section left, a folded one) paints nothing.
+  const glow = `kv-glow-${useId()}`;
   return (
     <svg className={`dot tone-${tone}`} width={size} height={size} viewBox="0 0 16 16" {...a11y}>
       {label !== undefined && <title>{label}</title>}
