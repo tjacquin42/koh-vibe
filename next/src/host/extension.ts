@@ -2,14 +2,15 @@ import * as vscode from 'vscode';
 import { hooksInstalled } from '../../../src/hooks/settings-file';
 import { realEngine, startEngine, type StartEngine } from './engine';
 import { ActiveTab } from './active-tab';
-import { adapted, asCustomizations } from './ide-theme';
+import { applyIdeTheme } from './ide-theme';
+import { pickFolderColor } from './folder-color';
 import { readClosed } from '../../../src/closed/store';
 import { artifactProjectsFile, claudeHome, claudeSessionsDir, claudeSettingsFile, closedFile, groupsFile, kohVibeHome, settingsFile, spoolDirs } from '../../../src/paths';
 import { readSessions } from '../../../src/spool/persist';
 import { parseViewMessage, type ActiveTabView, type HostMessage, type ReopenOutcome, type SidebarTab, type SpendView, type Surface, type ViewContext } from '../shared/protocol';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import { FOLDER_COLOR_IDS, type Action, type ActionResult, type FolderColor } from '../shared/actions';
+import type { Action, ActionResult } from '../shared/actions';
 import { artifactOpener } from './artifact-open';
 import { parseTabsMode, tabsTarget } from '../../../src/settings/tabs';
 import { runMenu, type MenuDeps } from './menus';
@@ -81,23 +82,6 @@ function renderHtml(webview: vscode.Webview, context: vscode.ExtensionContext): 
 
 function webviewOptions(context: vscode.ExtensionContext): vscode.WebviewOptions {
   return { enableScripts: true, localResourceRoots: [viewRoot(context)] };
-}
-
-/** A folder colour's name, as the classic picker says it (src/ui/colors.ts). */
-function colorName(id: FolderColor, t: Say): string {
-  const names: Record<FolderColor, string> = {
-    blue: t('Blue'),
-    indigo: t('Indigo'),
-    cyan: t('Cyan'),
-    green: t('Green'),
-    lime: t('Lime'),
-    yellow: t('Yellow'),
-    orange: t('Orange'),
-    red: t('Red'),
-    pink: t('Pink'),
-    purple: t('Purple'),
-  };
-  return names[id];
 }
 
 /** The status bar line after a copy — the classic interface's wording, so its translations apply. */
@@ -414,16 +398,7 @@ export function activate(context: vscode.ExtensionContext): void {
     openUrl: (url) => void vscode.env.openExternal(vscode.Uri.parse(url)),
     openArtifact: (slug) => void artifacts.open(slug),
     ask: (prompt, value) => vscode.window.showInputBox({ prompt, value }),
-    pickColor: async (current) => {
-      const none = t('No color');
-      const items = [none, ...FOLDER_COLOR_IDS.map((c) => colorName(c, t))].map((label, i) => ({
-        label,
-        description: (i === 0 ? current === undefined : FOLDER_COLOR_IDS[i - 1] === current) ? '●' : '',
-        id: i === 0 ? null : (FOLDER_COLOR_IDS[i - 1] ?? null),
-      }));
-      const picked = await vscode.window.showQuickPick(items, { placeHolder: t('Folder color') });
-      return picked === undefined ? undefined : picked.id;
-    },
+    pickColor: (current) => pickFolderColor(current, t, (items, placeHolder) => vscode.window.showQuickPick(items, { placeHolder })),
     confirm: async (message, yes) => (await vscode.window.showWarningMessage(message, { modal: true }, yes)) === yes,
     t,
     projectSlugs: (project) => (hub.current?.artifacts?.items ?? []).filter((x) => x.project === project).map((x) => x.slug),
@@ -471,18 +446,16 @@ export function activate(context: vscode.ExtensionContext): void {
   // « Adapt the theme to the IDE » (ide-theme.ts): written to the user's
   // settings (every window, every workspace), the original kept once in the
   // editor's state and given back whole.
-  const ideTheme = async (mode: 'adapt' | 'restore'): Promise<void> => {
+  const ideTheme = (mode: 'adapt' | 'restore'): Promise<void> => {
     const workbench = vscode.workspace.getConfiguration('workbench');
-    const backup = prefs.ideBackup();
-    if (mode === 'restore') {
-      if (backup === undefined) return;
-      await workbench.update('colorCustomizations', backup.value ?? undefined, vscode.ConfigurationTarget.Global);
-      await prefs.setIdeBackup(undefined);
-      return;
-    }
-    const original = backup !== undefined ? backup.value : asCustomizations(workbench.inspect('colorCustomizations')?.globalValue);
-    if (backup === undefined) await prefs.setIdeBackup({ value: original });
-    await workbench.update('colorCustomizations', adapted(original, prefs.theme().current, workbench.get<string>('colorTheme')), vscode.ConfigurationTarget.Global);
+    return applyIdeTheme(mode, {
+      customizations: () => workbench.inspect('colorCustomizations')?.globalValue,
+      colorTheme: () => workbench.get<string>('colorTheme'),
+      write: (value) => workbench.update('colorCustomizations', value, vscode.ConfigurationTarget.Global),
+      backup: () => prefs.ideBackup(),
+      keepBackup: (backup) => prefs.setIdeBackup(backup),
+      tune: () => prefs.theme().current,
+    });
   };
 
   // What the view asks to change: shared files through the engine's stores,

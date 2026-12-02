@@ -96,3 +96,35 @@ export function asCustomizations(v: unknown): Customizations | null {
   }
   return out;
 }
+
+/** The editor's side of « Adapt the theme to the IDE »: the user's `workbench` settings, and the backup kept for them. */
+export interface IdeThemeDeps {
+  /** The user's own `workbench.colorCustomizations`, as the editor holds them (every window, every workspace). */
+  customizations(): unknown;
+  /** The theme the editor wears now. */
+  colorTheme(): string | undefined;
+  /** Writes the user's settings: `undefined` removes the key. */
+  write(value: Customizations | undefined): Thenable<void>;
+  backup(): IdeBackup | undefined;
+  keepBackup(backup: IdeBackup | undefined): Thenable<void>;
+  /** Koh-Vibe's colours as tuned now. */
+  tune(): ThemeTune;
+}
+
+/**
+ * `adapt`: writes Koh-Vibe's colours over the original, kept once. `restore`:
+ * gives the original back whole and forgets it; nothing to give back when
+ * nothing was adapted.
+ */
+export async function applyIdeTheme(mode: 'adapt' | 'restore', deps: IdeThemeDeps): Promise<void> {
+  const backup = deps.backup();
+  if (mode === 'restore') {
+    if (backup === undefined) return;
+    await deps.write(backup.value ?? undefined);
+    await deps.keepBackup(undefined);
+    return;
+  }
+  const original = backup !== undefined ? backup.value : asCustomizations(deps.customizations());
+  if (backup === undefined) await deps.keepBackup({ value: original });
+  await deps.write(adapted(original, deps.tune(), deps.colorTheme()));
+}
