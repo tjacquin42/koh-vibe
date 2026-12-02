@@ -1,29 +1,24 @@
-import { DEFAULT_DONE_SOUND, DEFAULT_WAITING_SOUND } from '../sound/bundled';
 import { clampVolume, DEFAULT_VOLUME } from '../sound/player';
 import { isRecord } from '../lib/json';
 
 /**
- * The sound settings, shared between EVERY editor on the machine.
+ * The settings, shared between EVERY editor on the machine.
  *
  * They used to live in VSCode's settings, so in each editor's own separate
- * settings: the same machine would announce « Chute 3 » in one window and
- * « Funk » in the other, for the same chime and the same user. The
- * classification into folders had already settled the question — a shared
- * file under `~/.koh-vibe` — and there was no reason for sound to escape it.
- *
- * What stays specific to each editor: nothing. A sound is a property of the
- * machine (its speakers, its library), not of the window that chose it.
+ * settings: the same machine would chime at one volume in one window and at
+ * another in the next, for the same user. The classification into folders had
+ * already settled the question — a shared file under `~/.koh-vibe` — and
+ * there was no reason for these to escape it.
  */
 export interface AppSettings {
-  waiting: string;
-  done: string;
+  /** How loud the two chimes play, 0–1 as `afplay` takes it. The chimes themselves are fixed (sound/player.ts). */
   volume: number;
   /**
    * What closing a tab does to its conversation. `true`: the row stays in the
    * list, greyed out, in its folder, and a click reopens it. `false`: the row
    * goes, and the conversation is only kept in the "Recently closed" history.
    *
-   * Shared like the sounds, and for a stronger reason: the drain that applies
+   * Shared for a stronger reason than the volume: the drain that applies
    * `SessionEnd` runs in every window, and two windows applying two different
    * policies to the same file would fight over it.
    */
@@ -48,30 +43,8 @@ export interface AppSettings {
   animate: boolean;
 }
 
-/**
- * What the dashboard chimes with before anyone has chosen anything.
- *
- * Two sounds rather than silence: a notification nobody ever hears teaches
- * nothing about itself — someone who installs the extension has to hear it once
- * to know it exists, and only then decide to change it or turn it off.
- *
- * A default only ever fills a hole. Everything the user has settled — a sound,
- * or the silence they asked for — is a value in the settings file, and a value
- * is never replaced by a default: see `parseSettings` and `seedSettings`.
- */
 export function defaultSettings(): AppSettings {
-  return {
-    waiting: DEFAULT_WAITING_SOUND,
-    done: DEFAULT_DONE_SOUND,
-    volume: DEFAULT_VOLUME,
-    persistent: true,
-    expireTemporary: true,
-    animate: true,
-  };
-}
-
-function sound(v: unknown, fallback: string): string {
-  return typeof v === 'string' ? v : fallback;
+  return { volume: DEFAULT_VOLUME, persistent: true, expireTemporary: true, animate: true };
 }
 
 function flag(v: unknown, fallback: boolean): boolean {
@@ -80,10 +53,12 @@ function flag(v: unknown, fallback: boolean): boolean {
 
 /**
  * An unreadable file counts as "default settings": the dashboard has to
- * display no matter what, and a silent chime is fixed in two clicks.
+ * display no matter what.
  *
  * Each field falls back to its default SEPARATELY: a corrupted volume must
- * not drag the choice of sounds down with it.
+ * not drag the checkboxes down with it. A field this version does not know —
+ * the sound names older versions stored — is not read, and so not written
+ * back.
  */
 export function parseSettings(raw: string): AppSettings {
   let root: unknown;
@@ -95,8 +70,6 @@ export function parseSettings(raw: string): AppSettings {
   if (!isRecord(root)) return defaultSettings();
   const base = defaultSettings();
   return {
-    waiting: sound(root['waiting'], base.waiting),
-    done: sound(root['done'], base.done),
     // `clampVolume` already falls back to the default value rather than to
     // silence: a corrupted setting must not translate into "sound stopped
     // working", which would send the search for the bug elsewhere.
@@ -131,30 +104,8 @@ export function settingsPatch(key: AppSettingsToggle, on: boolean): Partial<AppS
 
 export function serializeSettings(s: AppSettings): string {
   return `${JSON.stringify(
-    { version: 1, waiting: s.waiting, done: s.done, volume: clampVolume(s.volume), persistent: s.persistent, expireTemporary: s.expireTemporary, animate: s.animate },
+    { version: 1, volume: clampVolume(s.volume), persistent: s.persistent, expireTemporary: s.expireTemporary, animate: s.animate },
     null,
     2,
   )}\n`;
-}
-
-/**
- * What this editor kept in its own VSCode settings, read once by the migration.
- *
- * A key the editor never held falls back to the DEFAULT, never to silence. This
- * is the path a fresh install takes — there is nothing to migrate — and reading
- * that emptiness as « the user asked for quiet » would freeze silence into the
- * shared file on the very first launch. The default could then never apply
- * again, since `seedSettings` rightly leaves an existing file alone.
- */
-export function settingsFromEditor(read: (key: string) => unknown): AppSettings {
-  const base = defaultSettings();
-  return {
-    waiting: sound(read('sound.waiting'), base.waiting),
-    done: sound(read('sound.done'), base.done),
-    volume: clampVolume(read('sound.volume')),
-    // Never an editor setting: nothing to migrate, the default applies.
-    persistent: base.persistent,
-    expireTemporary: base.expireTemporary,
-    animate: base.animate,
-  };
 }

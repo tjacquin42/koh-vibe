@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 // the button is simply not there — which is why it is asserted here.
 type Command = { command: string; icon?: string | { light: string; dark: string } };
 type MenuEntry = { command: string; when?: string; group?: string };
-type View = { id: string; visibility?: string };
+type View = { id: string; visibility?: string; when?: string };
 type Manifest = {
   contributes: { commands: Command[]; menus: Record<string, MenuEntry[]>; views: Record<string, View[]> };
 };
@@ -63,7 +63,7 @@ describe('the manifest', () => {
   });
 
   it('lets every shared session menu reach a greyed row', () => {
-    for (const command of ['kohVibe.closeSession', 'kohVibe.forgetSession', 'kohVibe.copySessionId', 'kohVibe.soundSession.waiting']) {
+    for (const command of ['kohVibe.closeSession', 'kohVibe.forgetSession', 'kohVibe.copySessionId']) {
       const whens = context(command)
         .map((m) => m.when ?? '')
         .filter((w) => w.includes('view == kohVibe.sessions'));
@@ -86,7 +86,21 @@ describe('the manifest', () => {
       'kohVibe.processes',
       'kohVibe.closed',
       'kohVibe.settings',
+      'kohVibeNext.sidebar',
     ]);
+  });
+
+  it('shows one interface at a time: the tree views for the classic one, the web view for the new one', () => {
+    const views = manifest.contributes.views['koh-vibe'] ?? [];
+    for (const v of views) expect(v.when).toBe(v.id === 'kohVibeNext.sidebar' ? "config.kohVibe.interface != 'classic'" : "config.kohVibe.interface == 'classic'");
+  });
+
+  it('keeps every command of a row out of the palette: without its row it does nothing', () => {
+    // Each takes the row it was chosen on and returns at once without one —
+    // « Rename folder » picked from the palette opened nothing, and said nothing.
+    const onRows = new Set((manifest.contributes.menus['view/item/context'] ?? []).map((m) => m.command));
+    const offered = [...onRows].filter((command) => palette(command)?.when !== 'false');
+    expect(offered).toEqual([]);
   });
 
   it('folds Routines until someone opens it', () => {

@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import * as vscode from 'vscode';
+import { isErrnoException } from '../lib/errno';
 import { folderRulesFile } from '../paths';
 import { SKILL_NAME } from '../skill/install';
 
@@ -19,7 +20,7 @@ export async function ensureRulesFile(home: string, groupId: string, folderName:
     // `wx`: written only if absent, without a check-then-write race.
     await writeFile(path, `---\nfolder: ${folderName}\n---\n\n`, { encoding: 'utf8', flag: 'wx' });
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    if (!isErrnoException(err) || err.code !== 'EEXIST') throw err;
   }
   return path;
 }

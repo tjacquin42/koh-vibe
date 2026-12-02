@@ -1,15 +1,17 @@
-import { watch, type FSWatcher } from 'node:fs';
 import { readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { SpoolDirs } from '../paths';
 import type { PublishedArtifact } from '../artifacts/publish';
-import type { LocalEvent, Session, SpoolEvent } from '../events/types';
+import type { LocalEvent, Session } from '../events/types';
 import { parseSpoolFile } from '../events/parse';
 import { reduce } from '../store/reduce';
-import { capEndedSessions, ensureDirs, readSession, removeSession, writeSession, type IsFiled } from './persist';
+import { takeDrainLock } from './lock';
+import { capEndedSessions, ensureDirs, readSession, removeSession, writeSession, type FiledNow } from './persist';
 import { MAX_ENDED } from '../store/open';
 import { type AbandonSignal, GUARD_TIMEOUT_MS, ReentrantGuard } from '../lib/reentrant-guard';
 import { isErrnoException } from '../lib/errno';
+import { watchFolder } from '../lib/folder-watch';
+import { writeAtomic } from '../lib/shared-file';
 
 export interface DrainResult {
   applied: number;
@@ -25,19 +27,11 @@ export interface DrainResult {
    * rather than leave it invisible. */
   rejectedPermanently: string[];
   /**
-   * The tool calls this pass saw, reduced to what the process view needs: the
-   * command and the agent behind it, if any.
-   *
-   * Carried out of the drain rather than read again from the spool, because
-   * there is nowhere to read it from — the files are gone by then, and the
-   * session state the events reduce to has no room for something this
-   * short-lived. See process/agents.ts.
-   */
-  toolCalls: SpoolEvent[];
-  /**
    * The artifacts this pass saw published, each with the directory its
    * session ran in — what files a new artifact under that session's project
-   * (artifacts/publish.ts). Carried out for the same reason as `toolCalls`.
+   * (artifacts/publish.ts). Carried out of the drain rather than read again
+   * from the spool, because there is nowhere to read it from: the files are
+   * gone by then.
    */
   published: PublishedArtifact[];
 }
@@ -94,6 +88,25 @@ function eventTimestamp(name: string): number | undefined {
 }
 
 /**
+ * The events waiting in the spool, oldest first: the name starts with the
+ * moment it was dropped, so sorting the names follows time.
+ */
+async function waitingEvents(dirs: SpoolDirs): Promise<string[]> {
+  try {
+    return (await readdir(dirs.events)).filter((n) => n.endsWith('.json') && !n.startsWith('.')).sort();
+  } catch {
+    // The spool has disappeared (e.g. `rm -rf ~/.koh-vibe` while the
+    // extension is running): recreate it rather than staying silent until
+    // the next window reload — ensureDirs is idempotent, safe to call
+    // again here. The bridge, which exits silently when `events/` does not
+    // exist (guarded by `[[ -d "$DIR" ]]`), then drops normally again at
+    // the next hook.
+    await ensureDirs(dirs).catch(() => undefined);
+    return [];
+  }
+}
+
+/**
  * Consumes the whole spool once. Nothing here removes a session for
  * staying quiet: a tab left open for a whole day is still a conversation.
  * Only the user, closing or removing it, takes it off the list — and
@@ -137,49 +150,60 @@ export async function drain(
   // panel it opens, and drops it moments later — so its row goes, whatever
   // the policy, and the history never hears of it. Absent, every end counts.
   hasTranscript?: (s: Session) => Promise<boolean>,
-  // Whether a folder holds the conversation. Absent, nothing is filed.
-  filed?: IsFiled,
+  // Which conversations a folder holds. Absent, nothing is filed.
+  filed?: FiledNow,
 ): Promise<DrainResult> {
-  let names: string[] = [];
-  try {
-    names = await readdir(dirs.events);
-  } catch {
-    // The spool has disappeared (e.g. `rm -rf ~/.koh-vibe` while the
-    // extension is running): recreate it rather than staying silent until
-    // the next window reload — ensureDirs is idempotent, safe to call
-    // again here. The bridge, which exits silently when `events/` does not
-    // exist (guarded by `[[ -d "$DIR" ]]`), then drops normally again at
-    // the next hook.
-    await ensureDirs(dirs).catch(() => undefined);
-    names = [];
-  }
-
-  // The name starts with the timestamp: lexicographic sort follows time.
-  const files = names.filter((n) => n.endsWith('.json') && !n.startsWith('.')).sort();
   let applied = 0;
   let rejected = 0;
   let deferred = 0;
   let endedOne = false;
   const rejectedPermanently: string[] = [];
-  // Collected as they go by, for the process view's agent index: the files
-  // are unlinked moments later, so this pass is the only chance to see them.
-  const toolCalls: SpoolEvent[] = [];
   const published: PublishedArtifact[] = [];
+  const result = (): DrainResult => ({ applied, rejected, deferred, rejectedPermanently, published });
 
-  for (const name of files) {
+  // Nothing waiting, nothing to take: a lock that came and went at every
+  // look would wake every window that watches the spool, for nothing.
+  if ((await waitingEvents(dirs)).length === 0) return result();
+  // One window at a time (spool/lock.ts). Another one is draining: what
+  // waits is its to apply, and this window reads the state it writes.
+  const lock = await takeDrainLock(dirs, now, undefined, signal);
+  if (lock === undefined) return result();
+  try {
+    // Listed again once the spool is ours — the look above may be a drain
+    // old — and again after each pass: what lands meanwhile is this window's
+    // to drain too, since the others leave the spool alone as long as it
+    // holds it. Never the same file twice: one that failed stays for a later
+    // drain, not for this one to spin on.
+    const seen = new Set<string>();
+    for (let files = await waitingEvents(dirs); files.length > 0; files = (await waitingEvents(dirs)).filter((n) => !seen.has(n))) {
+      for (const name of files) {
+        seen.add(name);
+        if ((await applyEvent(name)) === 'abandoned') return result();
+      }
+    }
+    // Ended conversations are kept, up to a point: past MAX_ENDED the oldest
+    // unfiled one goes. Only worth a look when this pass ended one.
+    if (endedOne) await capEndedSessions(dirs, MAX_ENDED, filed);
+    return result();
+  } finally {
+    await lock.release();
+  }
+
+  /** Applies one event of the spool. `'abandoned'`: this execution was given up on, and must write nothing more. */
+  async function applyEvent(name: string): Promise<'done' | 'abandoned'> {
     const path = join(dirs.events, name);
     let raw: string;
     try {
       raw = await readFile(path, 'utf8');
     } catch {
-      continue; // consumed by another window between the readdir and the readFile
+      return 'done'; // consumed by another window between the readdir and the readFile
     }
 
     const ev = parseSpoolFile(raw);
     if (ev === undefined) {
       rejected += 1;
       await rename(path, join(dirs.rejected, name)).catch(() => undefined);
-      continue;
+      return 'done';
     }
 
     try {
@@ -194,23 +218,28 @@ export async function drain(
         // event stays in place, neither applied nor deleted, and will be
         // reprocessed. Nothing else can safely be done by this execution
         // any more: we stop the whole drain, not just this event.
-        return { applied, rejected, deferred, rejectedPermanently, toolCalls, published };
+        return 'abandoned';
       }
 
       // Archive BEFORE writing, for the same reason the state is written
       // before the event is removed: whatever fails here leaves the event in
       // place (it comes back through `deferred`, below), so nothing is lost.
       //
-      // `SessionEnd` only: it is the one event that means "this conversation
-      // is over". Archived under both policies: the history is what the
-      // "Recently closed" view shows once the setting is turned off.
-      const ended = ev.event === 'SessionEnd';
+      // An end only: nothing else means "this conversation is over".
+      // Archived under both policies: the history is what the "Recently
+      // closed" view shows once the setting is turned off.
+      // A `SessionEnd` is taken at its word. `Gone` is our own finding, and
+      // only counts when the reducer took it: a conversation that has spoken
+      // since is alive, and one already ended has been through here before.
+      const ended =
+        ev.event === 'SessionEnd' ||
+        (ev.event === 'Gone' && current !== undefined && current.endedAt === undefined && next?.endedAt !== undefined);
       const blank = ended && current !== undefined && hasTranscript !== undefined && !(await hasTranscript(current));
       // A folder is a keep: whatever the policy, a filed conversation stays in
       // the list, ended. Not one that never got a message — a folder's « + »
       // files the session before its first prompt, and one closed right away
       // never was a conversation to keep.
-      const kept = ended && !blank && filed !== undefined && (await filed(ev.sessionId));
+      const kept = ended && !blank && filed !== undefined && (await filed())(ev.sessionId);
       if (ended && current !== undefined && archive !== undefined && !blank) {
         await archive(current);
       }
@@ -220,7 +249,7 @@ export async function drain(
       // with the reading above gone stale — putting the conversation back to
       // ended over the prompt that had just woken it.
       if (signal?.abandoned) {
-        return { applied, rejected, deferred, rejectedPermanently, toolCalls, published };
+        return 'abandoned';
       }
       if (next === undefined || blank || (ended && endPolicy === 'remove' && !kept)) {
         // `'remove'` takes the end at face value, late or not: the policy is
@@ -247,7 +276,7 @@ export async function drain(
         // reason — rather than lose it.
         rejected += 1;
         rejectedPermanently.push(name);
-        const reason = `Échec à ${age} ms d'âge (> ${MAX_EVENT_AGE_MS} ms) : ${err instanceof Error ? err.message : String(err)}`;
+        const reason = `Still failing at ${age} ms old (> ${MAX_EVENT_AGE_MS} ms): ${err instanceof Error ? err.message : String(err)}`;
         await writeFile(join(dirs.rejected, `${name}.reason.txt`), reason, 'utf8').catch(() => undefined);
         await rename(path, join(dirs.rejected, name)).catch(() => undefined);
       } else {
@@ -257,14 +286,12 @@ export async function drain(
         // invalid data (it is not, yet).
         deferred += 1;
       }
-      continue;
+      return 'done';
     }
 
     applied += 1;
-    // Only the calls that leave a process behind, and only once applied:
-    // an event that failed to reduce will be retried, and counting it here
-    // would claim a command twice.
-    if (ev.toolName === 'Bash') toolCalls.push(ev);
+    // Only once applied: an event that failed to reduce will be retried, and
+    // counting it here would file an artifact twice.
     if (ev.artifactId !== undefined) published.push({ slug: ev.artifactId, cwd: ev.cwd });
     try {
       await unlink(path);
@@ -280,19 +307,20 @@ export async function drain(
         await rename(path, join(dirs.rejected, name)).catch(() => undefined);
       }
     }
+    return 'done';
   }
-
-  // Ended conversations are kept, up to a point: past MAX_ENDED the oldest
-  // unfiled one goes. Only worth a look when this pass ended one.
-  if (endedOne) await capEndedSessions(dirs, MAX_ENDED, filed);
-
-  return { applied, rejected, deferred, rejectedPermanently, toolCalls, published };
 }
 
 export interface LocalEventInput {
   event: LocalEvent;
   sessionId: string;
   cwd: string;
+  /**
+   * When the event is about, when that is not now: a finding about the past
+   * is dated then, so that whatever the conversation said later outranks it
+   * in the reducer. It also names the file, hence its place in the drain.
+   */
+  at?: number;
 }
 
 // `appendLocalEvent` runs in the extension's long-lived process: unlike the
@@ -314,7 +342,7 @@ function pad(pid: number): string {
 
 /** Drops a user action into the same spool as the hooks. */
 export async function appendLocalEvent(dirs: SpoolDirs, input: LocalEventInput): Promise<void> {
-  const at = Date.now();
+  const at = input.at ?? Date.now();
   const seq = (localEventSeq += 1);
   const pid = pad(process.pid);
   const body = JSON.stringify({
@@ -324,16 +352,13 @@ export async function appendLocalEvent(dirs: SpoolDirs, input: LocalEventInput):
     termProgram: 'vscode',
     payload: { session_id: input.sessionId, cwd: input.cwd },
   });
-  const name = `${at}-${pid}-${seq}-${input.event}.json`;
-  const tmp = join(dirs.events, `.tmp-${pid}-${seq}-${input.event}`);
-  await writeFile(tmp, body, 'utf8');
-  await rename(tmp, join(dirs.events, name));
+  // Staged then renamed, like the bridge's: a drain never reads half an event.
+  await writeAtomic(join(dirs.events, `${at}-${pid}-${seq}-${input.event}.json`), body);
 }
 
 /** Watches the spool and calls `onChange` after every drain that did something. */
 export class SpoolWatcher {
-  private watcher: FSWatcher | undefined;
-  private timer: NodeJS.Timeout | undefined;
+  private watching: { dispose(): void } | undefined;
   private readonly guard = new ReentrantGuard(GUARD_TIMEOUT_MS);
 
   constructor(
@@ -353,32 +378,22 @@ export class SpoolWatcher {
     private readonly endPolicy: () => EndPolicy,
     private readonly hasTranscript: (s: Session) => Promise<boolean>,
     // Read at every pass too: filing is done in any window, at any time.
-    private readonly filed: IsFiled,
+    private readonly filed: FiledNow,
   ) {}
 
   start(): void {
     void this.tick();
-    try {
-      this.watcher = watch(this.dirs.events, () => this.schedule());
-    } catch {
-      // The folder does not exist yet (e.g. first open before any hook).
-      // drain() already tolerates its absence; the 5s safety net below is
-      // enough to take over as soon as it appears.
-      this.watcher = undefined;
-    }
-    // Safety net: fs.watch can miss events on some volumes.
-    this.timer = setInterval(() => this.schedule(), 5_000);
+    // drain() tolerates a spool that is not there yet, and the watch sets
+    // itself once it is (lib/folder-watch.ts). An event being staged is not
+    // one yet: the rename that follows is what there is to drain.
+    this.watching = watchFolder(this.dirs.events, () => void this.tick(), {
+      relevant: (name) => name === null || !name.startsWith('.'),
+    });
   }
 
   stop(): void {
-    this.watcher?.close();
-    this.watcher = undefined;
-    if (this.timer !== undefined) clearInterval(this.timer);
-    this.timer = undefined;
-  }
-
-  private schedule(): void {
-    void this.tick();
+    this.watching?.dispose();
+    this.watching = undefined;
   }
 
   private tick(): Promise<void> {
@@ -391,7 +406,7 @@ export class SpoolWatcher {
         // silence.
         this.onError(
           new Error(
-            `${res.rejectedPermanently.length} événement(s) écarté(s) définitivement (échec persistant au-delà de ${MAX_EVENT_AGE_MS} ms)`,
+            `${res.rejectedPermanently.length} event(s) set aside for good (still failing past ${MAX_EVENT_AGE_MS} ms)`,
           ),
         );
       }

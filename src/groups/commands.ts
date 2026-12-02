@@ -1,4 +1,3 @@
-import type { ChimeEvent } from '../sound/model';
 import {
   assign,
   createGroup,
@@ -7,10 +6,9 @@ import {
   renameGroup,
   reorderGroups,
   setGroupColor,
-  setGroupSound,
   setSessionOrder,
-  setSessionSound,
   unassign,
+  setArtifactOrder,
   unfileArtifacts,
 } from './model';
 import type { GroupsState } from './model';
@@ -71,30 +69,6 @@ export async function colorGroupCommand(
 }
 
 /**
- * Sets or removes the sound of a folder, or of a conversation. Same
- * contract as `colorGroupCommand`: `undefined` is a choice — "fall back to
- * the level above" — and not a cancellation, which must be told apart
- * before reaching here.
- */
-export async function soundGroupCommand(
-  groupsFilePath: string,
-  id: string,
-  event: ChimeEvent,
-  sound: string | undefined,
-): Promise<GroupsState> {
-  return updateGroups(groupsFilePath, (s) => setGroupSound(s, id, event, sound));
-}
-
-export async function soundSessionCommand(
-  groupsFilePath: string,
-  sessionId: string,
-  event: ChimeEvent,
-  sound: string | undefined,
-): Promise<GroupsState> {
-  return updateGroups(groupsFilePath, (s) => setSessionSound(s, sessionId, event, sound));
-}
-
-/**
  * The actual wiring of drag-and-drop (see `SessionsTree.onDrop`, injected
  * into the constructor): assigns each dropped session to the targeted
  * folder, or removes it from any folder when the target is "No folder"
@@ -138,14 +112,6 @@ export async function reorderGroupsCommand(
 }
 
 /**
- * Runs a folder command and turns everything it throws into a message
- * displayed by `onError`, never into an unhandled rejection — this is the
- * only place that knows an empty name (among others) has to end up as a
- * message rather than a crash: none of the three commands above knows about
- * `vscode.window.showErrorMessage`, only the wiring point (extension.ts)
- * hooks it up to `onError`.
- */
-/**
  * Files artifacts in a folder of the Sessions view, or takes them out of
  * theirs with `groupId === undefined`. Same single write path as everything
  * else in the shared file.
@@ -165,6 +131,19 @@ export async function fileArtifactsCommand(
   );
 }
 
+/** Puts a folder's artifacts in the order they were dragged into (21/11). */
+export async function orderArtifactsCommand(groupsFilePath: string, groupId: string, slugs: readonly string[]): Promise<GroupsState> {
+  return updateGroups(groupsFilePath, (s) => setArtifactOrder(s, groupId, slugs));
+}
+
+/**
+ * Runs a folder command and turns everything it throws into a message
+ * displayed by `onError`, never into an unhandled rejection — this is the
+ * only place that knows an empty name (among others) has to end up as a
+ * message rather than a crash: none of the commands above knows about
+ * `vscode.window.showErrorMessage`, only the wiring point (extension.ts)
+ * hooks it up to `onError`.
+ */
 export async function runGroupAction(
   action: () => Promise<unknown>,
   onError: (message: string) => void,

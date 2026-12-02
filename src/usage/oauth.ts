@@ -3,12 +3,9 @@ import { send, type Send } from '../cloud/request';
 import { isRecord } from '../lib/json';
 
 /**
- * Usage, requested directly from Anthropic.
- *
- * Why this path rather than the statusline bridge: Claude Code only passes
- * `rate_limits` to the statusline, and the statusline never fires in a
- * session hosted by the editor — measured, the file stayed empty. This path
- * depends on no other application.
+ * Usage, requested directly from Anthropic — the one source. A wrapper around
+ * Claude Code's status line used to capture the same limits; Claude Code
+ * stopped passing them there, and the wrapper was retired in 2.0.
  *
  * The token is the one Claude Code has already deposited in the session's
  * keychain: we don't authenticate on its behalf, we reuse its

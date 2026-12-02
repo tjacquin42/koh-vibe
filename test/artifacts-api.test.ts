@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listArtifacts, renameArtifact, setArtifactPinned } from '../src/artifacts/api';
+import { deleteArtifact, listArtifacts, renameArtifact, setArtifactPinned } from '../src/artifacts/api';
 import type { CloudDeps, Credentials } from '../src/cloud/account';
 import type { CloudRequest, CloudResponse } from '../src/cloud/request';
 
@@ -119,5 +119,23 @@ describe('setArtifactPinned', () => {
     const unpin = fake({ status: 204, body: undefined });
     expect(await setArtifactPinned('ArtTest01', false, unpin.deps)).toBe(true);
     expect(unpin.sent[0]?.method).toBe('DELETE');
+  });
+});
+
+describe('deleteArtifact', () => {
+  it('deletes that page and no other, on the frame route, the slug kept in its place in the address', async () => {
+    const { deps, sent } = fake({ status: 204, body: undefined });
+    expect(await deleteArtifact('abc-123', deps)).toBe(true);
+    expect(sent).toEqual([{ method: 'DELETE', url: 'https://api.anthropic.com/api/frame/abc-123', headers: SIGNED_HEADERS }]);
+    await deleteArtifact('../../account', deps);
+    expect(sent[1]?.url).toBe('https://api.anthropic.com/api/frame/..%2F..%2Faccount');
+  });
+
+  it('says no when claude.ai refuses or does not answer, and sends nothing signed out', async () => {
+    expect(await deleteArtifact('abc-123', fake({ status: 404, body: undefined }).deps)).toBe(false);
+    expect(await deleteArtifact('abc-123', fake(undefined).deps)).toBe(false);
+    const signedOut = fake({ status: 204, body: undefined }, 'signed-out');
+    expect(await deleteArtifact('abc-123', signedOut.deps)).toBe(false);
+    expect(signedOut.sent).toEqual([]);
   });
 });

@@ -51,12 +51,14 @@ function fakeWebviewView(): {
   return self;
 }
 
+/** A deadline the way the API writes one: an ISO date, from seconds since the epoch. */
+const iso = (seconds: number | undefined): string | undefined => (seconds === undefined ? undefined : new Date(seconds * 1000).toISOString());
+
 const reading = (five: number, seven: number, resetsAt?: number, at = 0): UsageReading => ({
   usage: parseUsage({
-    five_hour: { used_percentage: five, resets_at: resetsAt },
-    seven_day: { used_percentage: seven },
+    five_hour: { utilization: five, resets_at: iso(resetsAt) },
+    seven_day: { utilization: seven },
   })!,
-  source: 'api',
   at,
 });
 
@@ -155,9 +157,8 @@ describe('usageHtml', () => {
     usage: parseUsage({
       five_hour: { utilization: 30 },
       seven_day: { utilization: 5 },
-      limits: [{ kind: 'weekly_scoped', percent, resets_at: resetsAt, scope: { model: { display_name: name } } }],
+      limits: [{ kind: 'weekly_scoped', percent, resets_at: iso(resetsAt), scope: { model: { display_name: name } } }],
     })!,
-    source: 'api',
     at: now,
   });
 
@@ -171,10 +172,9 @@ describe('usageHtml', () => {
 
   const bothDeadlines = (): UsageReading => ({
     usage: parseUsage({
-      five_hour: { utilization: 30, resets_at: Math.floor(now / 1000) + 7200 },
-      seven_day: { utilization: 5, resets_at: Math.floor(now / 1000) + 6 * 86_400 },
+      five_hour: { utilization: 30, resets_at: iso(Math.floor(now / 1000) + 7200) },
+      seven_day: { utilization: 5, resets_at: iso(Math.floor(now / 1000) + 6 * 86_400) },
     })!,
-    source: 'api',
     at: now,
   });
 
@@ -212,10 +212,9 @@ describe('usageHtml', () => {
       {
         usage: parseUsage({
           five_hour: { utilization: 30 },
-          seven_day: { utilization: 5, resets_at: sameDay },
-          limits: [{ kind: 'weekly_scoped', percent: 12, resets_at: sameDay, scope: { model: { display_name: 'Fable' } } }],
+          seven_day: { utilization: 5, resets_at: iso(sameDay) },
+          limits: [{ kind: 'weekly_scoped', percent: 12, resets_at: iso(sameDay), scope: { model: { display_name: 'Fable' } } }],
         })!,
-        source: 'api',
         at: now,
       },
       now,
@@ -230,17 +229,16 @@ describe('usageHtml', () => {
       {
         usage: parseUsage({
           five_hour: { utilization: 30 },
-          seven_day: { utilization: 5, resets_at: Math.floor(now / 1000) + 6 * 86_400 },
+          seven_day: { utilization: 5, resets_at: iso(Math.floor(now / 1000) + 6 * 86_400) },
           limits: [
             {
               kind: 'weekly_scoped',
               percent: 12,
-              resets_at: Math.floor(now / 1000) + 2 * 86_400,
+              resets_at: iso(Math.floor(now / 1000) + 2 * 86_400),
               scope: { model: { display_name: 'Fable' } },
             },
           ],
         })!,
-        source: 'api',
         at: now,
       },
       now,
@@ -309,8 +307,7 @@ describe('usageHtml', () => {
 
 describe('UsageView', () => {
   const aReading = (percent: number): UsageReading => ({
-    usage: parseUsage({ five_hour: { used_percentage: percent } })!,
-    source: 'api',
+    usage: parseUsage({ five_hour: { utilization: percent } })!,
     at: Date.now(),
   });
 

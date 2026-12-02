@@ -19,13 +19,16 @@ export function originOf(entrypoint: string, termProgram: string): Origin {
   }
 }
 
+/** The origins that live in an editor panel. */
+export type EditorOrigin = Extract<Origin, 'vscode' | 'desktop'>;
+
 /**
  * Whether a conversation lives in an editor panel — the only origins a tab
  * can be revealed, closed or put to sleep for. `unknown` rather than `Origin`
  * because two of the three callers read it off a request file another window
  * wrote, not off a `Session`.
  */
-export function isEditorOrigin(origin: unknown): origin is 'vscode' | 'desktop' {
+export function isEditorOrigin(origin: unknown): origin is EditorOrigin {
   return origin === 'vscode' || origin === 'desktop';
 }
 

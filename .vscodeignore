@@ -4,19 +4,20 @@
 # default, and only what the extension needs at runtime is brought back in.
 #
 # Every re-included entry must stay a pattern ending in a wildcard segment
-# (e.g. `out/**`) or an exact file (e.g. `bin/koh-vibe-bridge`), never a bare
-# folder name (`!scripts`): vsce automatically expands that to `scripts/**`
-# and then brings the whole folder back in, not just the targeted file —
-# which would have pulled bump-version.sh and capture-fixtures.sh into the
-# package.
+# (e.g. `resources/**`) or an exact file (e.g. `bin/koh-vibe-bridge`), never a
+# bare folder name (`!out`): vsce automatically expands that to `out/**` and
+# then brings the whole folder back in, not just the targeted files.
+#
+# What runs is two bundles and the built view (next/scripts/build.mjs): the
+# sources they are made from stay out.
 **
 
-!out/**
+!out/main.js
+!out/install-hooks.cjs
+!dist/view/**
 !resources/**
 !bin/koh-vibe-bridge
-!bin/koh-vibe-statusline
 !bin/koh-vibe-rules
-!scripts/install-hooks.cjs
 !build-info.json
 !l10n/**
 !package.nls.json

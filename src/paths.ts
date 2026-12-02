@@ -6,6 +6,13 @@ export interface SpoolDirs {
   requests: string;
   rejected: string;
   backups: string;
+  /**
+   * Where a window says it is the one draining (spool/lock.ts). A folder of
+   * its own, so that a lock taken and given back is not a change in any
+   * folder somebody watches: put in the spool, it woke the very watcher that
+   * had just drained.
+   */
+  locks: string;
 }
 
 /** The variable when it is set and not empty, else `<HOME>/<suffix>` — the one rule of the three roots below. */
@@ -39,17 +46,8 @@ export function spoolDirs(home: string): SpoolDirs {
     requests: join(home, 'requests'),
     rejected: join(events, 'rejected'),
     backups: join(home, 'backups'),
+    locks: join(home, 'locks'),
   };
-}
-
-/**
- * Latest snapshot of the statusline, dropped by the bridge. A single file
- * overwritten in place, never a spool: unlike hook events, only the most
- * recent value makes sense — a history of stale percentages would teach
- * nothing and would grow without end.
- */
-export function statusFile(home: string): string {
-  return join(home, 'status.json');
 }
 
 /**
@@ -64,10 +62,10 @@ export function usageFile(home: string): string {
 }
 
 /**
- * Sound settings, shared between editors.
+ * The settings, shared between editors.
  *
  * Same reason as the classification into folders: the same machine must not
- * announce two different chimes depending on which window is looking at it.
+ * behave in two ways depending on which window is looking at it.
  */
 export function settingsFile(home: string): string {
   return join(home, 'settings.json');
@@ -98,6 +96,14 @@ export function closedFile(home: string): string {
 }
 
 /**
+ * What the transcripts were read as, kept from one window to the next
+ * (transcript/cache.ts). A cache: deleting it costs one full read.
+ */
+export function transcriptStatsFile(home: string): string {
+  return join(home, 'transcripts.json');
+}
+
+/**
  * Claude Code's own configuration root — where it keeps `settings.json`, the
  * transcripts (`projects/`) and the registry of running sessions
  * (`sessions/`). Follows the variable Claude Code itself honours, so that a
@@ -108,9 +114,20 @@ export function claudeHome(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /**
+ * Claude Code's own settings — where its hooks are declared, and so the one
+ * file of its own that Koh-Vibe ever writes (hooks/cli.ts, hooks/upgrade.ts).
+ * Under the configuration root like everything else: a relocated root moves
+ * it too, and writing to `~/.claude` then would set hooks nobody reads.
+ */
+export function claudeSettingsFile(env: NodeJS.ProcessEnv = process.env): string {
+  return join(claudeHome(env), 'settings.json');
+}
+
+/**
  * The registry of running Claude Code processes: one `<pid>.json` per
- * interactive session, written by Claude Code 2.1.x and removed on a clean
- * exit. Read by `claude/registry.ts`; koh-vibe never writes here.
+ * session an editor hosts or a headless run starts, written by Claude Code
+ * 2.1.x and removed on a clean exit. Read by `claude/registry.ts`; koh-vibe
+ * never writes here.
  */
 export function claudeSessionsDir(home: string): string {
   return join(home, 'sessions');

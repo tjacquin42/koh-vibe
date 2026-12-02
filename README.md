@@ -46,10 +46,10 @@ Building the package yourself stays an option, [below](#from-source) — it is o
 Nothing appears until Claude Code starts dropping its events. Open the Koh-Vibe view and click
 *Hooks not installed*, or run **Koh-Vibe: Install hooks** from the palette.
 
-The script adds eight hooks to `~/.claude/settings.json`, **backs the file up before touching
-it**, and refuses to write if its fingerprint changed in the meantime. Hooks and a status line
-you already had are preserved: Koh-Vibe chains onto the end, it replaces nothing.
-**Koh-Vibe: Uninstall hooks** undoes exactly that.
+The script adds nine hooks to `~/.claude/settings.json`, **backs the file up before touching
+it**, and refuses to write if its fingerprint changed in the meantime. The hooks you already had
+are preserved — Koh-Vibe adds its own beside them and replaces nothing — and your status line is
+not touched. **Koh-Vibe: Uninstall hooks** undoes exactly that.
 
 The same gesture installs the **`koh-vibe` skill** in `~/.claude/skills/` (or
 `$CLAUDE_CONFIG_DIR/skills/`): what a Claude Code conversation needs to know to act on the
@@ -75,6 +75,30 @@ its terminal belongs to — VSCode, Cursor or Antigravity, whichever runs it. Th
 window (*Developer: Reload Window*). The number comes from the clock so that every install
 lands in a fresh directory: the one in `package.json` only moves at release time, and
 reinstalling under the same number leaves the editor serving what it already had.
+
+### Koh-Vibe 1, the classic interface
+
+Koh-Vibe 2.0 carries both interfaces in one extension: the new one by default, and Koh-Vibe 1's
+tree views one setting away — **Koh-Vibe › Interface**, or *Koh-Vibe: Switch between the new
+and the classic interface* in the palette. The hooks, the sounds and your folders are the same
+under both; switching takes a window reload.
+
+To install Koh-Vibe 1 itself, frozen at **1.5.0**:
+
+- from the editor: in the Extensions view, Koh-Vibe → *Install Specific Version…* → 1.5.0 —
+  then turn its automatic updates off, or 2.0 replaces it at the next one;
+- from source: the [`v1`](https://github.com/tjacquin42/koh-vibe/tree/v1) branch, then the
+  same steps as above:
+
+```bash
+git clone -b v1 https://github.com/tjacquin42/koh-vibe.git
+cd koh-vibe
+pnpm install
+sh install.sh
+```
+
+An editor holds one Koh-Vibe at a time: 1.5.0 and 2.0 share the same identifier, so installing
+one replaces the other.
 
 ## What it shows
 
@@ -171,23 +195,11 @@ started with the folder and the `koh-vibe` skill, asking which rule to add;
 *Open the rules* opens the file to write them by hand. This needs the hooks installed again
 once, for the rules hook to be added.
 
-**Chimes.** One when a session starts waiting for you, another when it finishes. Three levels,
-most specific first: a conversation's sound beats its folder's, which beats the global
-setting. "None" is a chosen silence rather than an absent choice, so it does not fall through
-to the level above.
-
-The macOS sounds are the baseline. Koh-Vibe offers to add a library of a hundred short
-interface sounds ([Kenney](https://kenney.nl/assets/interface-sounds), CC0), downloaded once
-and kept in its own folder — never in `~/Library/Sounds`, whose listing also feeds the system
-Sound panel. The *Sound library* row in the settings installs and removes it.
-
-Two of its sounds travel inside the package, renamed after what they announce: **Attente**,
-when a session starts waiting for you, and **Fin**, when it finishes. A fresh install starts
-on those two, so the dashboard chimes from the first launch, library or no library. They are
-a default, not a policy: a sound already chosen — a chosen silence included — stays as it is,
-and an update never puts them back.
-
-In the picker, the arrow keys play each sound; **→** replays the highlighted one.
+**Chimes.** One when a session starts waiting for you, another when it finishes: **Attente**
+and **Fin**, two short interface sounds ([Kenney](https://kenney.nl/assets/interface-sounds),
+CC0) that travel inside the package, named after what they announce. They are the only two,
+and the same for every folder and every conversation: the one thing to set is how loud they
+play. At 0 % nothing plays at all.
 
 **Removing.** Right-click a session → *Remove from the list*. Nothing is stopped: Claude Code
 runs in its own terminal, and a session still alive reappears on its next event.
@@ -227,9 +239,8 @@ after thirty seconds without it.
 ## Settings and commands
 
 Koh-Vibe's settings live in its own **Settings** view, at the bottom of the panel, not in the
-editor's settings: two checkboxes — *Persistent sessions* and *Temporary sessions* — the
-global chime for each event, the volume, and the sound library. Folders and conversations
-override the chimes from their own right-click menu.
+editor's settings: three checkboxes — *Persistent sessions*, *Temporary sessions* and
+*Animated status dots* — the editor's tab bar, and the volume of the chimes.
 
 From the command palette, under **Koh-Vibe**:
 
@@ -239,14 +250,12 @@ From the command palette, under **Koh-Vibe**:
 | *Refresh* | re-reads Claude Code's registry and brings back every live conversation the list lost |
 | *New session* | opens a new Claude Code tab, filed in the current window's folder |
 | *New folder* | creates a folder |
-| *Sound for an event* · *Chime volume* | the global chimes |
-| *Install the sound library* / *Remove the sound library* | the hundred Kenney sounds |
+| *Chime volume* | how loud the two chimes play |
 | *Refresh usage* | forces a usage reading, which is otherwise cached for five minutes |
 | *Refresh routines* · *Refresh artifacts* | reads the list again from claude.ai, which is otherwise cached for five minutes |
 
-The rest — reopening, closing, renaming, colouring, per-folder and per-conversation sounds,
-running or pausing a routine, renaming, pinning or filing an artifact — is on the right-click menu of
-the row it applies to.
+The rest — reopening, closing, renaming, colouring, running or pausing a routine, renaming,
+pinning or filing an artifact — is on the right-click menu of the row it applies to.
 
 ## Your data, and what leaves the machine
 
@@ -263,26 +272,26 @@ Everything else sits under `~/.koh-vibe/`:
 
 | | |
 |---|---|
-| `bin/` | the bridge, the status-line wrapper and the folder rules hook, copied when the hooks are installed |
-| `events/` | the spool: one file per event, consumed then deleted |
-| `events/rejected/` | what could not be read, kept rather than dropped |
+| `bin/` | the bridge and the folder rules hook, copied when the hooks are installed |
+| `events/` | the spool: one file per event, consumed then deleted — and trimmed to the most recent ones when no editor is open to consume them |
+| `events/rejected/` | what could not be read, kept two weeks rather than dropped |
 | `sessions/` | the reduced state, one file per session |
 | `requests/` | focus, reopen and close requests, from one window to another |
+| `locks/` | which window is draining the spool right now |
 | `backups/` | copies of `settings.json` taken before each hook install |
-| `groups.json` | folders, their colours, the chosen order and the sounds |
+| `groups.json` | folders, their colours and the chosen order |
 | `rules/` | each folder's rules, one file per folder |
 | `rules-seen/` | which version of its folder's rules each conversation was given |
 | `closed.json` | the ten most recently closed conversations |
-| `settings.json` | global sounds, volume, and the two list settings |
+| `settings.json` | the chime volume and the list settings |
 | `usage.json` | the last usage reading, cached |
+| `transcripts.json` | what each transcript was last read as — names, counters — so that a window that opens reads only what was added since |
 | `routines.json` | the last list of routines read from claude.ai, cached |
 | `artifacts.json` | the last list of artifacts read from claude.ai, cached |
 | `artifact-projects.json` | which project each artifact is filed under |
-| `status.json` | the last status-line snapshot |
-| `sounds/` | the library, if you installed it |
 
 These files are **shared across every window and every editor** on the machine: a folder made
-on one side shows up on the other, and a sound chosen once applies everywhere. Uninstalling
+on one side shows up on the other, and a setting changed once applies everywhere. Uninstalling
 the extension does not erase them; deleting the directory is enough to start over.
 
 ## How it works
@@ -292,9 +301,14 @@ into the spool, never writes to standard output, and always exits successfully. 
 parsed JSON could fail, and a failing hook disturbs the session it observes — the only
 acceptable behaviour is to break nothing, even at the cost of losing an event.
 
-Each window watches the spool on its own, reduces the events into state, and displays it. No
-locks: shared files are merged three ways (the state read, ours, and the freshest one re-read
-just before writing), so two windows filing at the same time do not erase each other.
+Every window watches the spool, and **one at a time drains it**: it reduces the events into
+state, and all of them display the state it wrote. The turn is a small file naming the window
+that holds it; a window that dies holding it is taken over from at once. Each event is thus
+applied once, in order, however many windows and editors are open. The files you edit yourself
+— folders, settings — need no turn: they are merged three ways (the state read, ours, and the
+freshest one re-read just before writing), so two windows filing at the same time do not erase
+each other. An editor still running Koh-Vibe 1.5 takes no turn: it drains on its own, as every
+window did before.
 
 A conversation leaves the list when it ends, when you close it, or when you remove it —
 never because it went quiet: a tab you left open for a day is still a conversation.

@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { descendantsOf, parseElapsed, parsePs, tableOf } from '../src/process/scan';
+import type { ChildProcess } from 'node:child_process';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { descendantsOf, parseElapsed, parsePs, snapshot, tableOf } from '../src/process/scan';
+
+// Replaced outright: no test here wants the real `ps`.
+const { execFileMock } = vi.hoisted(() => ({ execFileMock: vi.fn() }));
+vi.mock('node:child_process', () => ({ execFile: execFileMock }));
 
 const PS = [
   '  501     1     02:13:07    4200 /sbin/launchd',
@@ -136,5 +141,43 @@ describe('descendantsOf', () => {
   it('does not loop forever on a cycle between two processes', () => {
     const rows = parsePs(['10 11 5 100 a', '11 10 5 100 b'].join('\n'));
     expect(descendantsOf(tableOf(rows), 10).map((p) => p.pid)).toEqual([11]);
+  });
+});
+
+describe('snapshot', () => {
+  type Done = (err: Error | null, stdout: string, stderr: string) => void;
+  const psAnswers = (err: Error | null, stdout: string): void => {
+    execFileMock.mockImplementation((_command: string, _args: readonly string[], _options: unknown, done: Done) => {
+      done(err, stdout, '');
+      return {} as ChildProcess;
+    });
+  };
+  afterEach(() => {
+    execFileMock.mockReset();
+  });
+
+  it('asks ps for the five columns, command last and no headers, with the timeout it is given', async () => {
+    psAnswers(null, '');
+    await snapshot(750);
+    expect(execFileMock.mock.calls[0]?.slice(0, 3)).toEqual([
+      'ps',
+      ['-axo', 'pid=,ppid=,etime=,rss=,command='],
+      expect.objectContaining({ timeout: 750 }),
+    ]);
+  });
+
+  it('tables what ps printed', async () => {
+    psAnswers(null, '100 1 10 1000 /path/to/claude\n');
+    expect((await snapshot()).byPid.get(100)?.command).toBe('/path/to/claude');
+  });
+
+  it('is an empty table, never a rejection, when ps fails and printed nothing', async () => {
+    psAnswers(new Error('spawn ps ENOENT'), '');
+    expect((await snapshot()).rows).toEqual([]);
+  });
+
+  it('keeps what ps printed before it failed — killed at the timeout, or exiting non-zero', async () => {
+    psAnswers(new Error('timed out'), '100 1 10 1000 /path/to/claude\n200 100 10 1000 node vite\n');
+    expect((await snapshot()).rows.map((r) => r.pid)).toEqual([100, 200]);
   });
 });

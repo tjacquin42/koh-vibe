@@ -52,10 +52,10 @@ Rien ne s'affiche tant que Claude Code ne dépose pas ses événements. Ouvrez l
 et cliquez sur *Hooks non installés*, ou lancez **Koh-Vibe: Installer les hooks** depuis la
 palette.
 
-Le script ajoute huit hooks à `~/.claude/settings.json`, **sauvegarde le fichier avant d'y
-toucher**, et refuse d'écrire si son empreinte a changé entre-temps. Les hooks et la
-statusline que vous aviez déjà sont préservés : Koh-Vibe s'enchaîne au bout, il ne remplace
-rien. **Koh-Vibe: Désinstaller les hooks** défait exactement cela.
+Le script ajoute neuf hooks à `~/.claude/settings.json`, **sauvegarde le fichier avant d'y
+toucher**, et refuse d'écrire si son empreinte a changé entre-temps. Les hooks que vous aviez
+déjà sont préservés — Koh-Vibe pose les siens à côté et ne remplace rien — et votre statusline
+n'est pas touchée. **Koh-Vibe: Désinstaller les hooks** défait exactement cela.
 
 Le même geste installe le **skill `koh-vibe`** dans `~/.claude/skills/` (ou
 `$CLAUDE_CONFIG_DIR/skills/`) : ce qu'une conversation Claude Code doit savoir pour agir sur le
@@ -81,6 +81,30 @@ auquel son terminal appartient — VSCode, Cursor ou Antigravity, celui qui le l
 ensuite la fenêtre (*Developer: Reload Window*). Le numéro vient de l'horloge pour que chaque
 installation tombe dans un dossier neuf : celui de `package.json` ne bouge qu'à la livraison,
 et réinstaller sous le même numéro laisse l'éditeur servir ce qu'il avait déjà.
+
+### Koh-Vibe 1, l'interface classique
+
+Koh-Vibe 2.0 réunit les deux interfaces dans une seule extension : la nouvelle par défaut, et
+les vues en arbre de Koh-Vibe 1 à un réglage près — **Koh-Vibe › Interface**, ou *Koh-Vibe :
+Passer de la nouvelle interface à la classique, ou l'inverse* dans la palette. Les hooks, les
+sons et vos dossiers sont les mêmes dans les deux ; changer demande de recharger la fenêtre.
+
+Pour installer Koh-Vibe 1 elle-même, figée en **1.5.0** :
+
+- depuis l'éditeur : dans la vue Extensions, Koh-Vibe → *Installer une version spécifique…* →
+  1.5.0 — puis coupez ses mises à jour automatiques, sinon la 2.0 la remplace à la suivante ;
+- depuis les sources : la branche [`v1`](https://github.com/tjacquin42/koh-vibe/tree/v1), puis
+  les mêmes étapes que ci-dessus :
+
+```bash
+git clone -b v1 https://github.com/tjacquin42/koh-vibe.git
+cd koh-vibe
+pnpm install
+sh install.sh
+```
+
+Un éditeur n'accueille qu'un Koh-Vibe à la fois : la 1.5.0 et la 2.0 ont le même identifiant,
+installer l'une remplace l'autre.
 
 ## Ce que ça affiche
 
@@ -187,22 +211,10 @@ pour les écrire à la main. Il faut réinstaller les hooks une fois, pour que c
 soit ajouté.
 
 **Sonner.** Un carillon quand une session se met à vous attendre, un autre quand elle vient
-de finir. Trois niveaux, du plus précis au plus général : le son d'une conversation l'emporte
-sur celui de son dossier, qui l'emporte sur le réglage global. « Aucun » est un choix de
-silence, pas une absence de choix — il ne remonte donc pas d'un cran.
-
-Les sons de macOS servent de base. Koh-Vibe propose d'y ajouter une bibliothèque de cent sons
-d'interface courts ([Kenney](https://kenney.nl/assets/interface-sounds), CC0), téléchargée une
-seule fois et rangée chez lui — jamais dans `~/Library/Sounds`, dont la liste sert aussi au
-panneau Son du système. La ligne *Bibliothèque de sons* des réglages l'installe et la retire.
-
-Deux de ses sons voyagent dans le paquet, renommés d'après ce qu'ils annoncent : **Attente**,
-quand une session se met à vous attendre, et **Fin**, quand elle vient de finir. Une
-installation neuve démarre sur ces deux-là : le tableau de bord carillonne donc dès le premier
-lancement, bibliothèque ou pas. C'est un défaut, pas une règle : un son déjà choisi, silence
-compris, reste en place, et une mise à jour ne le remet jamais.
-
-Dans la liste de choix, les flèches font entendre chaque son ; **→** rejoue le son survolé.
+de finir : **Attente** et **Fin**, deux sons d'interface courts
+([Kenney](https://kenney.nl/assets/interface-sounds), CC0) qui voyagent dans le paquet, nommés
+d'après ce qu'ils annoncent. Ce sont les deux seuls, les mêmes pour tous les dossiers et toutes
+les conversations : la seule chose à régler est leur volume. À 0 %, rien n'est joué.
 
 **Retirer.** Clic droit sur une session → *Retirer de la liste*. Rien n'est arrêté : Claude
 Code tourne dans son terminal, et une session encore vivante réapparaîtra à son prochain
@@ -245,9 +257,9 @@ est de nouveau ouverte, ou après trente secondes sans elle.
 ## Réglages et commandes
 
 Les réglages de Koh-Vibe vivent dans sa propre vue **Réglages**, en bas du panneau, et non
-dans ceux de l'éditeur : deux cases à cocher — *Sessions persistantes* et *Sessions
-temporaires* — le carillon global de chaque événement, le volume, et la bibliothèque de sons.
-Les dossiers et les conversations redéfinissent les carillons depuis leur propre clic droit.
+dans ceux de l'éditeur : trois cases à cocher — *Sessions persistantes*, *Sessions
+temporaires* et *Pastilles animées* — la barre d'onglets de l'éditeur, et le volume des
+carillons.
 
 Depuis la palette de commandes, sous **Koh-Vibe** :
 
@@ -257,14 +269,12 @@ Depuis la palette de commandes, sous **Koh-Vibe** :
 | *Rafraîchir* | relit le registre de Claude Code et ramène toute conversation vivante que la liste a perdue |
 | *Nouvelle session* | ouvre un onglet Claude Code, rangé dans le dossier de la fenêtre |
 | *Nouveau dossier* | crée un dossier |
-| *Son d'un événement* · *Volume des carillons* | les carillons globaux |
-| *Installer la bibliothèque de sons* / *Retirer la bibliothèque de sons* | les cent sons Kenney |
+| *Volume des carillons* | le volume des deux carillons |
 | *Rafraîchir la consommation* | force un relevé, sinon mis en cache cinq minutes |
 | *Rafraîchir les routines* · *Rafraîchir les artifacts* | relit la liste sur claude.ai, sinon mise en cache cinq minutes |
 
-Le reste — rouvrir, fermer, renommer, colorer, sons par dossier et par conversation, lancer ou
-mettre en pause une routine, renommer, épingler ou ranger un artifact — est sur le clic droit de la ligne
-concernée.
+Le reste — rouvrir, fermer, renommer, colorer, lancer ou mettre en pause une routine, renommer,
+épingler ou ranger un artifact — est sur le clic droit de la ligne concernée.
 
 ## Vos données, et ce qui quitte la machine
 
@@ -282,26 +292,26 @@ Tout le reste tient dans `~/.koh-vibe/` :
 
 | | |
 |---|---|
-| `bin/` | le pont, l'enrobage de statusline et le hook des règles de dossier, copiés à l'installation des hooks |
-| `events/` | le spool : un fichier par événement, consommé puis effacé |
-| `events/rejected/` | ce qui n'a pas pu être lu, gardé plutôt que jeté |
+| `bin/` | le pont et le hook des règles de dossier, copiés à l'installation des hooks |
+| `events/` | le spool : un fichier par événement, consommé puis effacé — et réduit aux plus récents quand aucun éditeur n'est ouvert pour les consommer |
+| `events/rejected/` | ce qui n'a pas pu être lu, gardé deux semaines plutôt que jeté |
 | `sessions/` | l'état réduit, un fichier par session |
 | `requests/` | les demandes de mise au premier plan, de réouverture et de fermeture, d'une fenêtre à l'autre |
+| `locks/` | quelle fenêtre est en train de vider le spool |
 | `backups/` | les copies de `settings.json` prises avant chaque pose de hooks |
-| `groups.json` | les dossiers, leurs couleurs, l'ordre choisi et les sons |
+| `groups.json` | les dossiers, leurs couleurs et l'ordre choisi |
 | `rules/` | les règles de chaque dossier, un fichier par dossier |
 | `rules-seen/` | la version des règles de son dossier que chaque conversation a reçue |
 | `closed.json` | les dix conversations fermées le plus récemment |
-| `settings.json` | les sons globaux, le volume, et les deux réglages de la liste |
+| `settings.json` | le volume des carillons et les réglages de la liste |
 | `usage.json` | le dernier relevé de consommation, mis en cache |
+| `transcripts.json` | ce que chaque transcript a donné à sa dernière lecture — noms, compteurs — pour qu'une fenêtre qui s'ouvre ne lise que ce qui s'y est ajouté depuis |
 | `routines.json` | la dernière liste de routines lue sur claude.ai, en cache |
 | `artifacts.json` | la dernière liste d'artifacts lue sur claude.ai, en cache |
 | `artifact-projects.json` | le projet sous lequel chaque artifact est rangé |
-| `status.json` | le dernier instantané de la statusline |
-| `sounds/` | la bibliothèque, si vous l'avez installée |
 
 Ces fichiers sont **partagés entre toutes les fenêtres et tous les éditeurs** de la machine :
-un dossier créé d'un côté apparaît de l'autre, et un son choisi une fois vaut partout.
+un dossier créé d'un côté apparaît de l'autre, et un réglage changé une fois vaut partout.
 Désinstaller l'extension ne les efface pas ; supprimer le dossier suffit à repartir de zéro.
 
 ## Comment ça marche
@@ -312,10 +322,15 @@ succès. Un pont qui analyserait le JSON pourrait échouer, et un hook qui écho
 session qu'il observe — le seul comportement acceptable est de ne rien casser, quitte à
 perdre un événement.
 
-Chaque fenêtre surveille le spool de son côté, réduit les événements en état, et l'affiche.
-Aucun verrou : les fichiers partagés sont fusionnés à trois voies (l'état lu, le nôtre, et
-le plus frais relu juste avant d'écrire), pour que deux fenêtres qui rangent en même temps ne
-s'effacent pas l'une l'autre.
+Toutes les fenêtres surveillent le spool, et **une seule à la fois le vide** : elle réduit les
+événements en état, et toutes affichent l'état qu'elle a écrit. Ce tour est un petit fichier
+qui nomme la fenêtre qui le tient ; si elle disparaît en le tenant, une autre le reprend
+aussitôt. Chaque événement est ainsi appliqué une fois, dans l'ordre, quel que soit le nombre
+de fenêtres et d'éditeurs ouverts. Les fichiers que vous modifiez vous-même — dossiers,
+réglages — n'ont pas besoin de tour : ils sont fusionnés à trois voies (l'état lu, le nôtre,
+et le plus frais relu juste avant d'écrire), pour que deux fenêtres qui rangent en même temps
+ne s'effacent pas l'une l'autre. Un éditeur resté sur Koh-Vibe 1.5 ne prend pas de tour : il
+vide le spool de son côté, comme le faisait chaque fenêtre jusque-là.
 
 Une conversation quitte la liste quand elle se termine, quand vous la fermez, ou quand vous
 la retirez — jamais parce qu'elle s'est tue : un onglet laissé ouvert une journée reste une

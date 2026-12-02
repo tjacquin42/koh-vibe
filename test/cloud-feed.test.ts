@@ -1,8 +1,8 @@
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { Feed, FEED_REFRESH_AFTER_MS, type Fetched } from '../src/cloud/feed';
+import { Feed, REFRESH_AFTER_MS, type Fetched } from '../src/cloud/feed';
 
 type Item = { n: number };
 
@@ -55,7 +55,7 @@ describe('a cloud feed', () => {
     const { feed, calls } = scripted(await fileIn(), [ok(1)], clock);
     await feed.refresh(false);
     await feed.refresh(false);
-    clock.now += FEED_REFRESH_AFTER_MS - 1;
+    clock.now += REFRESH_AFTER_MS - 1;
     await feed.refresh(false);
     expect(calls()).toBe(1);
     clock.now += 1;
@@ -74,7 +74,7 @@ describe('a cloud feed', () => {
     const clock = { now: 1_000 };
     const { feed, calls } = scripted(await fileIn(), [ok(1), { kind: 'signed-out' }], clock);
     await feed.refresh(false);
-    clock.now += FEED_REFRESH_AFTER_MS;
+    clock.now += REFRESH_AFTER_MS;
     await feed.refresh(false);
     expect(calls()).toBe(2);
     expect(await feed.read()).toEqual({ kind: 'ready', snapshot: { at: 1_000, items: [{ n: 1 }], truncated: false } });
@@ -106,6 +106,63 @@ describe('a cloud feed', () => {
     answer(ok(1));
     await Promise.all([first, second]);
     expect(calls).toBe(1);
+  });
+
+  it('queues the forced refreshes behind the request in flight, one after the other', async () => {
+    // Two of them waiting on the same request both woke when it ended, and
+    // each sent its own at once.
+    const answers: Array<(v: Fetched<Item>) => void> = [];
+    let inFlight = 0;
+    let most = 0;
+    const feed = new Feed<Item>(await fileIn(), isItem, {
+      fetch: () => {
+        inFlight += 1;
+        most = Math.max(most, inFlight);
+        return new Promise<Fetched<Item>>((resolve) => {
+          answers.push((v) => {
+            inFlight -= 1;
+            resolve(v);
+          });
+        });
+      },
+      now: () => 1_000,
+    });
+    const asked = async (n: number): Promise<void> => {
+      for (let turn = 0; answers.length < n && turn < 200; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    };
+
+    const all = Promise.all([feed.refresh(false), feed.refresh(true), feed.refresh(true)]);
+    for (let n = 1; n <= 3; n += 1) {
+      await asked(n);
+      // Left a moment to the others: a request sent too soon shows here.
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(answers).toHaveLength(n);
+      answers[n - 1]!(ok(n));
+    }
+    await all;
+
+    expect(most).toBe(1);
+    expect(await feed.read()).toMatchObject({ snapshot: { items: [{ n: 3 }] } });
+  });
+
+  it('takes a list another window just read as its own attempt: the file is not read again before the next one is due', async () => {
+    const file = await fileIn();
+    const clock = { now: 1_000 };
+    await scripted(file, [ok(7)], clock).feed.refresh(false);
+    const other = scripted(file, [ok(99)], clock);
+    clock.now += 60_000;
+    await other.feed.refresh(false);
+
+    // Gone from the disk, the list would be asked for again if the file were read.
+    await rm(file);
+    clock.now += 60_000;
+    await other.feed.refresh(false);
+    expect(other.calls()).toBe(0);
+
+    // Due five minutes after THAT reading.
+    clock.now = 1_000 + REFRESH_AFTER_MS;
+    await other.feed.refresh(false);
+    expect(other.calls()).toBe(1);
   });
 
   it('reads a fetch that throws as unavailable, never as an exception', async () => {

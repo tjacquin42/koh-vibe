@@ -260,6 +260,9 @@ export function reattachDetached(
   return { processes: claimed ? out : processes, adrift: left };
 }
 
+/** What lsof is asked for: the processes themselves, whose start time tells a recycled pid from the one seen before. */
+export type FilesReader = (rows: readonly ProcRow[], timeoutMs: number) => Promise<Map<number, ProcFiles>>;
+
 /**
  * The unattached development processes working under one of `roots`, ready to
  * display.
@@ -270,6 +273,9 @@ export function reattachDetached(
  * directory for every process on the machine — several hundred — on every tick
  * the panel is open.
  *
+ * `read` is `lsof` itself unless a caller brings one that remembers: nothing
+ * is remembered here, so a test calls this with a clean slate.
+ *
  * Never rejects, like `snapshot`: an `lsof` that is missing or slow costs this
  * section, never the dashboard.
  */
@@ -277,21 +283,67 @@ export async function findOrphans(
   table: ProcTable,
   roots: readonly string[],
   timeoutMs = 3_000,
+  read: FilesReader = (rows, timeout) => readFiles(rows.map((r) => r.pid), timeout),
 ): Promise<Orphan[]> {
   if (roots.length === 0) return [];
   // The cheap filter, applied to the SUBTREE rather than to the adopted
   // process: an adopted `zsh` holding a dev server is the shape that matters,
-  // and testing the root alone let it through unseen. The walk itself is in
-  // memory and costs nothing next to the reading that follows.
+  // and testing the root alone let it through unseen. Only the commands are
+  // walked — the labels and kinds `subtreeOf` builds are for what is shown,
+  // and `orphansUnder` builds them for the few that survive.
   const candidates = unattached(table).filter((row) =>
-    subtreeOf(table, row.pid).some((p) => looksLikeDevRuntime(p.command)),
+    [row, ...descendantsOf(table, row.pid)].some((p) => looksLikeDevRuntime(p.command)),
   );
   if (candidates.length === 0) return [];
-  const files = await readFiles(
-    candidates.map((c) => c.pid),
-    timeoutMs,
-  );
-  return orphansUnder(table, files, roots);
+  return orphansUnder(table, await read(candidates, timeoutMs), roots);
+}
+
+/** A start time is read off an age counted in whole seconds, at a moment of our own: this much of drift is the same process. */
+const SAME_START_MS = 3_000;
+
+/**
+ * An `lsof` that remembers what it was told. The directory a process works in
+ * and the files its output goes to hardly change over its life, while the
+ * Processes view looks every couple of seconds: asking again each time is a
+ * process spawned and a few hundred descriptors read for the same answer.
+ *
+ * Keyed by pid AND start time, since pids are handed out again: a process
+ * that began after the one remembered is another one and is asked for. Only
+ * what `lsof` actually answered is kept — a silence (missing, slow, not
+ * permitted) is asked again — and only for the processes of the last look, so
+ * the memory follows the machine rather than growing with it.
+ *
+ * One of these belongs to one watch, never to the module: see `systemReaders`.
+ */
+export function rememberingReader(now: () => number = Date.now): FilesReader {
+  let known = new Map<number, { startedAt: number; files: ProcFiles }>();
+  return async (rows, timeoutMs) => {
+    const at = now();
+    const startOf = (row: ProcRow): number => at - row.elapsed * 1_000;
+    const files = new Map<number, ProcFiles>();
+    const kept = new Map<number, { startedAt: number; files: ProcFiles }>();
+    const unseen: ProcRow[] = [];
+    for (const row of rows) {
+      const seen = known.get(row.pid);
+      if (seen !== undefined && Math.abs(seen.startedAt - startOf(row)) <= SAME_START_MS) {
+        files.set(row.pid, seen.files);
+        kept.set(row.pid, seen);
+      } else {
+        unseen.push(row);
+      }
+    }
+    if (unseen.length > 0) {
+      const told = await readFiles(unseen.map((r) => r.pid), timeoutMs);
+      for (const row of unseen) {
+        const answer = told.get(row.pid);
+        if (answer === undefined) continue;
+        files.set(row.pid, answer);
+        kept.set(row.pid, { startedAt: startOf(row), files: answer });
+      }
+    }
+    known = kept;
+    return files;
+  };
 }
 
 function readFiles(pids: readonly number[], timeoutMs: number): Promise<Map<number, ProcFiles>> {

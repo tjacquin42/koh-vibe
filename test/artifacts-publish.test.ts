@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -64,6 +64,12 @@ describe('repositoryOf', () => {
     repo('DEV', 'projet');
     const sub = linked('../../.git/modules/vendor', 'DEV', 'projet', 'vendor');
     expect(await repositoryOf(sub, home)).toBe('vendor');
+  });
+
+  it('leaves a checkout its own name when its .git file cannot be read', async () => {
+    const unreadable = linked(join(repo('DEV', 'projet'), '.git', 'worktrees', 'x'), 'DEV', 'worktrees', 'projet', 'x');
+    chmodSync(join(unreadable, '.git'), 0o000);
+    expect(await repositoryOf(unreadable, home)).toBe('x');
   });
 
   it('names nothing outside a repository — the folder holding the projects included', async () => {

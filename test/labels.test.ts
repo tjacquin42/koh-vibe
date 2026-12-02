@@ -22,7 +22,7 @@ const s: Session = {
 };
 
 describe('labels', () => {
-  it('names the five statuses', () => {
+  it('names every status', () => {
     expect(statusLabel('running')).toBe('running');
     expect(statusLabel('waiting')).toBe('waiting for you');
     expect(statusLabel('done_unseen')).toBe('done');
@@ -96,6 +96,15 @@ describe('labels', () => {
       const d = sessionDescription({ ...s, status, currentAction: undefined }, 0);
       expect(d).not.toContain(statusLabel(status));
     }
+  });
+
+  it('says a tab nobody has woken is one to bring forward, rather than counting an age that means nothing', () => {
+    // Dated zero (claude/dormant.ts): an age would count from 1970.
+    const dormant: Session = { id: 's', cwd: '/Users/dev/projet', project: 'projet', origin: 'vscode', status: 'idle', toolCount: 0, lastEventAt: 0, title: 'Telegram Alert', dormant: true };
+    const now = 1_700_000_000_000;
+    expect(sessionDescription(dormant, now)).toBe('projet');
+    expect(sessionTooltip(dormant, now)).toContain('click to bring it to the front');
+    expect(sessionTooltip(dormant, now)).not.toMatch(/\d+ (h|d)\b/);
   });
 
   it('keeps the status spelled out in full in the tooltip', () => {

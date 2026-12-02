@@ -4,6 +4,8 @@ import type { SessionProcess } from '../process/classify';
 import type { Orphan } from '../process/orphans';
 import { childrenOf, glyphOf, hasChildren, mcpOf, processDescription, processItem } from './process-labels';
 import { formatAge, formatAgeCoarse, sessionLabel } from './labels';
+import { isRecord } from '../lib/json';
+import { heldBy, pidOf } from './node';
 
 /**
  * A row of the Processes view: what runs on the machine that no single
@@ -48,12 +50,10 @@ export function processNodeId(node: ProcessNode): string {
  * `kill`.
  */
 export function orphanOfNode(node: unknown): number | undefined {
-  if (typeof node !== 'object' || node === null) return undefined;
-  const candidate = node as { kind?: unknown; orphan?: { root?: { pid?: unknown } }; proc?: { pid?: unknown } };
   // Both row kinds of the section answer here: a menu acts on the row it was
   // opened over, and a child of an orphan is as killable as its root.
-  const pid = candidate.kind === 'orphan' ? candidate.orphan?.root?.pid : candidate.kind === 'orphanChild' ? candidate.proc?.pid : undefined;
-  return typeof pid === 'number' && Number.isInteger(pid) && pid > 0 ? pid : undefined;
+  const root = heldBy(node, 'orphan', 'orphan')?.['root'];
+  return pidOf(isRecord(root) ? root['pid'] : heldBy(node, 'orphanChild', 'proc')?.['pid']);
 }
 
 /**
@@ -80,6 +80,10 @@ export class ProcessesTree implements vscode.TreeDataProvider<ProcessNode> {
   setOrphans(orphans: readonly Orphan[]): void {
     this.orphans = orphans;
     this.refresh();
+  }
+
+  dispose(): void {
+    this.emitter.dispose();
   }
 
   /** The servers of every session, in one list, each tied to its own. */

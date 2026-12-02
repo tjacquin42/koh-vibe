@@ -3,6 +3,7 @@ import type { Session } from '../events/types';
 import { isValidSessionId } from '../events/parse';
 import { isRecord } from '../lib/json';
 import { blankSession } from '../store/blank';
+import { resumed } from '../store/open';
 import { CLAUDE_PANEL_VIEW_TYPE } from './panel';
 
 /** A Claude Code panel as the editor persisted it: which conversation, under which title. */
@@ -138,10 +139,28 @@ export function shownSession(onDisk: Session | undefined, restored: Session | un
   if (restored === undefined) return onDisk;
   if (onDisk === undefined) return restored;
   if (onDisk.endedAt === undefined) return onDisk;
-  const { endedAt: _over, ...rest } = onDisk;
-  const next: Session = { ...rest, status: 'idle', dormant: true };
+  const next: Session = { ...resumed(onDisk), dormant: true };
   if (next.title === undefined && restored.title !== undefined) next.title = restored.title;
   return next;
+}
+
+/**
+ * The conversation a gesture on its TAB acts on — the moon, the trash.
+ *
+ * The row's rule first, because it says whether the tab is still dormant: an
+ * open state file wins over this window's memory of a restored tab, which is
+ * only as fresh as the last stock taken — and nothing takes one when a tab
+ * merely starts working. Read first, that memory closed a conversation at
+ * work without the question asked of every other one.
+ *
+ * While the tab IS dormant, the restored tab itself answers, not the row.
+ * The row wears the status the file ended on, and nothing runs behind a tab
+ * nobody has woken: there is nothing to confirm. And the tab sits in this
+ * window, wherever the file says the conversation last worked.
+ */
+export function tabSession(onDisk: Session | undefined, restored: Session | undefined): Session | undefined {
+  const row = shownSession(onDisk, restored);
+  return row?.dormant === true ? restored : row;
 }
 
 /**

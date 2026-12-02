@@ -22,7 +22,7 @@ export function updateArtifactProjects(
   fn: (s: ArtifactProjects) => ArtifactProjects,
 ): Promise<ArtifactProjects> {
   return withFileQueue(file, () =>
-    commitMerged(file, 'artifact-projects', (latestRaw) => fn(toState(latestRaw)), serializeArtifactProjects),
+    commitMerged(file, (latestRaw) => fn(toState(latestRaw)), serializeArtifactProjects),
   );
 }
 

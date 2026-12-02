@@ -3,6 +3,9 @@ import type { Session, Status } from '../events/types';
 import { sessionDescription, sessionLabel, sessionTooltip, statusLabel } from './labels';
 import { artifactsOfGroup, emptyGroups, groupIdOf, reorder, sessionOrderOf, type Group, type GroupsState } from '../groups/model';
 import { isSlug } from '../artifacts/model';
+import { isRecord } from '../lib/json';
+import { ARTIFACTS_MIME } from './artifacts-tree';
+import { heldBy, pidOf, textOfNode } from './node';
 import { shownColor, themeColorOf, type ColorPreview } from './colors';
 import { decorationUriParts } from './decorations';
 import { statusIconPath } from './status-icon';
@@ -15,12 +18,6 @@ export interface FolderArtifact {
   slug: string;
   title: string;
 }
-
-/**
- * The type the Artifacts view drags its pages under. Accepted here too: a page
- * dropped on a folder of this view is filed in it.
- */
-export const ARTIFACTS_MIME = 'application/vnd.code.tree.kohvibe.artifacts';
 
 export type TreeNode =
   // `group: undefined` names « Unfiled », the leftover of sessions not
@@ -42,48 +39,22 @@ export type TreeNode =
   // therefore carries no command, no contextValue, no identifier —
   // nothing that would make it clickable or a target for a drop.
   | { kind: 'spacer'; after: string }
-  // The usage measured by Claude Code, at the head of the view. Absent as
-  // long as the statusline bridge is not installed — in which case the row
-  // does not exist, rather than showing zero and suggesting a null usage.
-  // `action` distinguishes « the hooks need installing », clickable, from
-  // « nothing to show », which must trigger nothing.
+  // The row that stands in for an empty list. `action` distinguishes « the
+  // hooks need installing », clickable, from « nothing to show », which must
+  // trigger nothing.
   | { kind: 'empty'; message: string; action?: 'install' };
-
-/**
- * Each status's dot is a disc, identical for all five: only the colour tells
- * them apart.
- *
- * The shape is deliberately the same everywhere. Different glyphs — `check`,
- * `question`, `circle-outline`, `circle-slash` — did not land at the same spot
- * in the row, and the label that follows them inherited the offset: the
- * conversations did not line up. A single disc makes the alignment true by
- * construction, and no longer by luck — and with the five statuses now going
- * through the same rendering path (an image), nothing shifts them any more.
- *
- * What is lost — the shape of the triangle, of the check mark — is recovered
- * in the tooltip and in the accessibility label, which name the status.
- *
- * The choice of the image over the coloured codicon is explained in
- * ./status-icon.
- */
 
 const ORDER: Record<Status, number> = { waiting: 0, running: 1, done_unseen: 2, idle: 3 };
 
 /**
- * Three tiers before any status: what runs, then the tabs nobody has woken,
- * then what ended — the most recently ended first. Within the first tier the
- * status decides, then recency, as the dashboard always sorted.
+ * What is open before what ended, the most recently ended first. Among the
+ * open ones the status decides, then recency, as the dashboard always sorted.
+ * A tab nobody has woken is an OPEN session to the user — it is right there
+ * in the tab bar — and sorts with them, as the idle one it reads as.
  */
-function tierOf(s: Session): number {
-  // A restored tab is an OPEN session to the user — it is right there in the
-  // tab bar — so it sorts with the open ones, as the idle one it reads as.
-  if (s.endedAt !== undefined) return 2;
-  return 0;
-}
-
 export function compareSessions(a: Session, b: Session): number {
   return (
-    tierOf(a) - tierOf(b) ||
+    Number(a.endedAt !== undefined) - Number(b.endedAt !== undefined) ||
     (b.endedAt ?? 0) - (a.endedAt ?? 0) ||
     ORDER[a.status] - ORDER[b.status] ||
     b.lastEventAt - a.lastEventAt
@@ -143,45 +114,30 @@ function isSessionNode(node: TreeNode): node is Extract<TreeNode, { kind: 'sessi
 }
 
 /**
- * The session id a context menu targets. The same caution as
- * `groupIdOfNode`: VSCode passes the element as-is, so anything at all from
- * the type system's point of view.
+ * The session id a context menu targets — or a row the new views forged,
+ * which is why this shape is a contract (ui/node.ts).
  */
 export function sessionIdOfNode(node: unknown): string | undefined {
-  if (typeof node !== 'object' || node === null) return undefined;
-  const candidate = node as { kind?: unknown; session?: { id?: unknown } };
-  if (candidate.kind !== 'session' || candidate.session === undefined) return undefined;
-  return typeof candidate.session.id === 'string' ? candidate.session.id : undefined;
+  return textOfNode(node, 'session', 'session', 'id');
 }
 
 /**
- * The session and the pid a process row stands for, validated field by field
- * like the two above — a context-menu argument arrives as `unknown`, and the
- * pid ends up in a `kill`.
+ * The session and the pid a process row stands for: the pid ends up in a `kill`.
  */
 export function processOfNode(node: unknown): { sessionId: string; pid: number } | undefined {
-  if (typeof node !== 'object' || node === null) return undefined;
-  const candidate = node as { kind?: unknown; sessionId?: unknown; proc?: { pid?: unknown } };
-  if (candidate.kind !== 'process' || typeof candidate.sessionId !== 'string') return undefined;
-  const pid = candidate.proc?.pid;
-  return typeof pid === 'number' && Number.isInteger(pid) && pid > 0 ? { sessionId: candidate.sessionId, pid } : undefined;
+  const pid = pidOf(heldBy(node, 'process', 'proc')?.['pid']);
+  const sessionId = isRecord(node) ? node['sessionId'] : undefined;
+  return pid === undefined || typeof sessionId !== 'string' ? undefined : { sessionId, pid };
 }
 
 /**
- * Recovers the id of the folder a context menu targets
- * (kohVibe.renameGroup, kohVibe.deleteGroup): for a `view/item/context`
- * command, VSCode passes the tree element as-is — never a `TreeItem` — so
- * potentially anything at all from the type system's point of view. Validated
- * without a cast, like `handleDrop`: only a NAMED folder node carries an
- * identifier; « Unfiled » (`group: undefined`) is already excluded by the
- * menu's `when` (`viewItem == group`), but guarded against here all the same
- * rather than assumed.
+ * The id of the folder a context menu targets. Only a NAMED folder carries
+ * one: « Unfiled » (`group: undefined`) is already excluded by the menu's
+ * `when` (`viewItem == group`), but guarded against here all the same rather
+ * than assumed.
  */
 export function groupIdOfNode(node: unknown): string | undefined {
-  if (typeof node !== 'object' || node === null) return undefined;
-  const candidate = node as { kind?: unknown; group?: { id?: unknown } };
-  if (candidate.kind !== 'group' || candidate.group === undefined) return undefined;
-  return typeof candidate.group.id === 'string' ? candidate.group.id : undefined;
+  return textOfNode(node, 'group', 'group', 'id');
 }
 
 /**
@@ -249,11 +205,9 @@ async function idsUnder(data: vscode.DataTransfer, mime: string): Promise<string
 
 /** The slug and the folder an artifact row of this view stands for. */
 export function folderArtifactOfNode(node: unknown): { slug: string; groupId: string } | undefined {
-  if (typeof node !== 'object' || node === null) return undefined;
-  const candidate = node as { kind?: unknown; groupId?: unknown; artifact?: { slug?: unknown } };
-  if (candidate.kind !== 'artifact' || typeof candidate.groupId !== 'string') return undefined;
-  const slug = candidate.artifact?.slug;
-  return isSlug(slug) ? { slug, groupId: candidate.groupId } : undefined;
+  const slug = heldBy(node, 'artifact', 'artifact')?.['slug'];
+  const groupId = isRecord(node) ? node['groupId'] : undefined;
+  return isSlug(slug) && typeof groupId === 'string' ? { slug, groupId } : undefined;
 }
 
 export class SessionsTree implements vscode.TreeDataProvider<TreeNode>, vscode.TreeDragAndDropController<TreeNode> {
@@ -527,18 +481,38 @@ export class SessionsTree implements vscode.TreeDataProvider<TreeNode>, vscode.T
 
   /**
    * The folder where a session actually shows up. An assignment that names a
-   * deleted folder does not count: the session is then « Unfiled », exactly
-   * as in getChildren — the two must never diverge.
+   * deleted folder does not count: the session is then « Unfiled » — the rule
+   * of `byFolder`, for one session.
    */
   private groupOfSession(sessionId: string): string | undefined {
     const id = groupIdOf(this.groups, sessionId);
     return id !== undefined && this.groups.groups.some((g) => g.id === id) ? id : undefined;
   }
 
-  /** A folder's visible order, as it is displayed at this instant. */
-  private visibleOrder(groupId: string | undefined): string[] {
-    const sessions = this.sessions.filter((s) => this.groupOfSession(s.id) === groupId);
-    return this.ordered(sessions, groupId).map((s) => s.id);
+  /**
+   * The listed sessions by the folder each actually shows in — `undefined` for
+   * « Unfiled », where an assignment naming a deleted folder lands too. The
+   * one place that says which sessions a folder holds: its node, its visible
+   * order and the parent of its rows all read it.
+   */
+  private byFolder(): Map<string | undefined, Session[]> {
+    const known = new Set(this.groups.groups.map((g) => g.id));
+    const out = new Map<string | undefined, Session[]>();
+    for (const s of this.sessions) {
+      const filed = groupIdOf(this.groups, s.id);
+      const folder = filed !== undefined && known.has(filed) ? filed : undefined;
+      const held = out.get(folder);
+      if (held === undefined) out.set(folder, [s]);
+      else held.push(s);
+    }
+    return out;
+  }
+
+  /** A folder's node, with its sessions in the order it shows them. */
+  private groupNode(id: string | undefined, byFolder: ReadonlyMap<string | undefined, Session[]> = this.byFolder()): Extract<TreeNode, { kind: 'group' }> {
+    const sessions = this.ordered(byFolder.get(id) ?? [], id);
+    if (id === undefined) return { kind: 'group', group: undefined, sessions };
+    return { kind: 'group', group: this.groups.groups.find((g) => g.id === id), sessions, artifacts: this.folderArtifacts(id) };
   }
 
   /**
@@ -548,23 +522,11 @@ export class SessionsTree implements vscode.TreeDataProvider<TreeNode>, vscode.T
    * The folder is rebuilt with ITS sessions, not rendered as an empty shell:
    * VSCode can ask again for the children of the parent it is given, and a
    * folder with no content would fold the view back instead of opening it.
-   * The filtering and the sorting are exactly those of `getChildren` — the
-   * two must never diverge.
    */
   getParent(node: TreeNode): TreeNode | undefined {
     if (node.kind === 'artifact') return this.groupNode(node.groupId);
     if (node.kind !== 'session') return undefined;
     return this.groupNode(this.groupOfSession(node.session.id));
-  }
-
-  /** A folder's node, built exactly as `getChildren` builds it. */
-  private groupNode(id: string | undefined): TreeNode {
-    const group = id === undefined ? undefined : this.groups.groups.find((g) => g.id === id);
-    const sessions = this.ordered(
-      this.sessions.filter((s) => this.groupOfSession(s.id) === id),
-      id,
-    );
-    return { kind: 'group', group, sessions, artifacts: this.folderArtifacts(id) };
   }
 
   /** An artifact's row in its folder, for the search to reveal. */
@@ -595,31 +557,13 @@ export class SessionsTree implements vscode.TreeDataProvider<TreeNode>, vscode.T
             : { kind: 'empty', message: vscode.l10n.t('Hooks not installed — click to install them'), action: 'install' },
         ];
       }
-      const knownIds = new Set(this.groups.groups.map((g) => g.id));
-      const byGroup = new Map<string, Session[]>();
-      const unfiled: Session[] = [];
-      for (const s of this.sessions) {
-        const groupId = groupIdOf(this.groups, s.id);
-        if (groupId !== undefined && knownIds.has(groupId)) {
-          const list = byGroup.get(groupId) ?? [];
-          list.push(s);
-          byGroup.set(groupId, list);
-        } else {
-          unfiled.push(s);
-        }
-      }
       // Every folder shows up, even an empty one — it is a drop target;
       // « Unfiled » only if it has content, otherwise this leftover has
       // nothing to show, and always comes last.
-      const nodes: TreeNode[] = this.groups.groups.map((group) => ({
-        kind: 'group',
-        group,
-        sessions: this.ordered(byGroup.get(group.id) ?? [], group.id),
-        artifacts: this.folderArtifacts(group.id),
-      }));
-      if (unfiled.length > 0) {
-        nodes.push({ kind: 'group', group: undefined, sessions: this.ordered(unfiled, undefined) });
-      }
+      const byFolder = this.byFolder();
+      const nodes: TreeNode[] = this.groups.groups.map((group) => this.groupNode(group.id, byFolder));
+      const unfiled = this.groupNode(undefined, byFolder);
+      if (unfiled.sessions.length > 0) nodes.push(unfiled);
       return withSpacers(nodes);
     }
     if (node.kind === 'group') {
@@ -759,8 +703,8 @@ export class SessionsTree implements vscode.TreeDataProvider<TreeNode>, vscode.T
     // CAME FROM AN EDITOR — `closePlan` (close/plan.ts) only recognises a tab
     // for `vscode`. A greyed row has no tab any more, a terminal conversation
     // never had one: neither must show a button that would do nothing. The
-    // shared prefix lets the shared menus — sounds, remove, trash, copy the
-    // ID — target all three with a single `=~`.
+    // shared prefix lets the shared menus — remove, trash, copy the ID —
+    // target all three with a single `=~`.
     item.contextValue =
       s.endedAt !== undefined ? 'sessionAsleep' : s.origin === 'vscode' ? 'session' : 'sessionNoTab';
     item.accessibilityInformation = { label: `${sessionLabel(s)}, ${statusLabel(s.status)}` };
@@ -856,7 +800,8 @@ export class SessionsTree implements vscode.TreeDataProvider<TreeNode>, vscode.T
     // The order passed on is the folder's AFTER the drop, computed on what
     // is displayed right now. Freezing it entirely is the point: a session
     // placed by hand must no longer move when its status changes.
-    await this.onDrop(sessionIds, groupId, reorder(this.visibleOrder(groupId), sessionIds, before));
+    const shown = this.groupNode(groupId).sessions.map((s) => s.id);
+    await this.onDrop(sessionIds, groupId, reorder(shown, sessionIds, before));
   }
 
   dispose(): void {
