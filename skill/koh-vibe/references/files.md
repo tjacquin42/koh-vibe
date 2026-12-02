@@ -58,9 +58,12 @@ prompt hook never sends it to a conversation.
 
 - `sessions/<conversation id>.json` — the state of each conversation as the hooks report it
   (status, project, last activity, whether it ended).
-- `events/` — the hooks' spool, drained continuously.
+- `events/` — the hooks' spool, drained continuously — by one window at a time, which
+  `locks/drain` names.
 - `closed.json` — *Recently closed*.
 - `usage.json` — the usage limits, as last read from Anthropic.
+- `transcripts.json` — what each transcript was last read as (names, counters): a cache, safe to
+  delete.
 - `routines.json`, `artifacts.json` — what was last read from claude.ai.
 - `settings.json` — the extension's settings, changed by the user in its Settings view.
 - `bin/` — the hooks themselves, put there by **Koh-Vibe: Install hooks**.

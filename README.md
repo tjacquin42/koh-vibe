@@ -277,6 +277,7 @@ Everything else sits under `~/.koh-vibe/`:
 | `events/rejected/` | what could not be read, kept two weeks rather than dropped |
 | `sessions/` | the reduced state, one file per session |
 | `requests/` | focus, reopen and close requests, from one window to another |
+| `locks/` | which window is draining the spool right now |
 | `backups/` | copies of `settings.json` taken before each hook install |
 | `groups.json` | folders, their colours and the chosen order |
 | `rules/` | each folder's rules, one file per folder |
@@ -284,6 +285,7 @@ Everything else sits under `~/.koh-vibe/`:
 | `closed.json` | the ten most recently closed conversations |
 | `settings.json` | the chime volume and the list settings |
 | `usage.json` | the last usage reading, cached |
+| `transcripts.json` | what each transcript was last read as — names, counters — so that a window that opens reads only what was added since |
 | `routines.json` | the last list of routines read from claude.ai, cached |
 | `artifacts.json` | the last list of artifacts read from claude.ai, cached |
 | `artifact-projects.json` | which project each artifact is filed under |
@@ -299,9 +301,14 @@ into the spool, never writes to standard output, and always exits successfully. 
 parsed JSON could fail, and a failing hook disturbs the session it observes — the only
 acceptable behaviour is to break nothing, even at the cost of losing an event.
 
-Each window watches the spool on its own, reduces the events into state, and displays it. No
-locks: shared files are merged three ways (the state read, ours, and the freshest one re-read
-just before writing), so two windows filing at the same time do not erase each other.
+Every window watches the spool, and **one at a time drains it**: it reduces the events into
+state, and all of them display the state it wrote. The turn is a small file naming the window
+that holds it; a window that dies holding it is taken over from at once. Each event is thus
+applied once, in order, however many windows and editors are open. The files you edit yourself
+— folders, settings — need no turn: they are merged three ways (the state read, ours, and the
+freshest one re-read just before writing), so two windows filing at the same time do not erase
+each other. An editor still running Koh-Vibe 1.5 takes no turn: it drains on its own, as every
+window did before.
 
 A conversation leaves the list when it ends, when you close it, or when you remove it —
 never because it went quiet: a tab you left open for a day is still a conversation.

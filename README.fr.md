@@ -297,6 +297,7 @@ Tout le reste tient dans `~/.koh-vibe/` :
 | `events/rejected/` | ce qui n'a pas pu être lu, gardé deux semaines plutôt que jeté |
 | `sessions/` | l'état réduit, un fichier par session |
 | `requests/` | les demandes de mise au premier plan, de réouverture et de fermeture, d'une fenêtre à l'autre |
+| `locks/` | quelle fenêtre est en train de vider le spool |
 | `backups/` | les copies de `settings.json` prises avant chaque pose de hooks |
 | `groups.json` | les dossiers, leurs couleurs et l'ordre choisi |
 | `rules/` | les règles de chaque dossier, un fichier par dossier |
@@ -304,6 +305,7 @@ Tout le reste tient dans `~/.koh-vibe/` :
 | `closed.json` | les dix conversations fermées le plus récemment |
 | `settings.json` | le volume des carillons et les réglages de la liste |
 | `usage.json` | le dernier relevé de consommation, mis en cache |
+| `transcripts.json` | ce que chaque transcript a donné à sa dernière lecture — noms, compteurs — pour qu'une fenêtre qui s'ouvre ne lise que ce qui s'y est ajouté depuis |
 | `routines.json` | la dernière liste de routines lue sur claude.ai, en cache |
 | `artifacts.json` | la dernière liste d'artifacts lue sur claude.ai, en cache |
 | `artifact-projects.json` | le projet sous lequel chaque artifact est rangé |
@@ -320,10 +322,15 @@ succès. Un pont qui analyserait le JSON pourrait échouer, et un hook qui écho
 session qu'il observe — le seul comportement acceptable est de ne rien casser, quitte à
 perdre un événement.
 
-Chaque fenêtre surveille le spool de son côté, réduit les événements en état, et l'affiche.
-Aucun verrou : les fichiers partagés sont fusionnés à trois voies (l'état lu, le nôtre, et
-le plus frais relu juste avant d'écrire), pour que deux fenêtres qui rangent en même temps ne
-s'effacent pas l'une l'autre.
+Toutes les fenêtres surveillent le spool, et **une seule à la fois le vide** : elle réduit les
+événements en état, et toutes affichent l'état qu'elle a écrit. Ce tour est un petit fichier
+qui nomme la fenêtre qui le tient ; si elle disparaît en le tenant, une autre le reprend
+aussitôt. Chaque événement est ainsi appliqué une fois, dans l'ordre, quel que soit le nombre
+de fenêtres et d'éditeurs ouverts. Les fichiers que vous modifiez vous-même — dossiers,
+réglages — n'ont pas besoin de tour : ils sont fusionnés à trois voies (l'état lu, le nôtre,
+et le plus frais relu juste avant d'écrire), pour que deux fenêtres qui rangent en même temps
+ne s'effacent pas l'une l'autre. Un éditeur resté sur Koh-Vibe 1.5 ne prend pas de tour : il
+vide le spool de son côté, comme le faisait chaque fenêtre jusque-là.
 
 Une conversation quitte la liste quand elle se termine, quand vous la fermez, ou quand vous
 la retirez — jamais parce qu'elle s'est tue : un onglet laissé ouvert une journée reste une
