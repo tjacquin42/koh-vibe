@@ -11,7 +11,7 @@
  */
 import { isSpent } from '../../../src/routines/schedule';
 import { readFile } from 'node:fs/promises';
-import type { Session, Status } from '../../../src/events/types';
+import type { Session } from '../../../src/events/types';
 import { readClosed } from '../../../src/closed/store';
 import type { TranscriptStats } from '../../../src/transcript/reader';
 import { withTokens } from '../../../src/transcript/tokens';
@@ -35,21 +35,20 @@ import { TEMPORARY_TTL_MS } from '../../../src/store/temporary';
 import type { KnownSession } from './activity/view';
 import { isRecord } from '../../../src/lib/json';
 import type { AgentCallsOf } from './processes';
-import type {
-  ActivityView,
-  ArtifactView,
-  FolderView,
-  ProcessesView,
-  RoutineView,
-  SessionSheetView,
-  SessionView,
-  SettingsView,
-  Snapshot,
-  UsageView,
-  UsageWindowView,
+import {
+  STATUS_RANK,
+  type ActivityView,
+  type ArtifactView,
+  type FolderView,
+  type ProcessesView,
+  type RoutineView,
+  type SessionSheetView,
+  type SessionView,
+  type SettingsView,
+  type Snapshot,
+  type UsageView,
+  type UsageWindowView,
 } from '../shared/protocol';
-
-const STATUS_ORDER: Record<Status, number> = { waiting: 0, running: 1, done_unseen: 2, idle: 3 };
 
 /**
  * The classic list's order (ui/tree.ts `compareSessions`), restated here rather
@@ -63,7 +62,7 @@ const STATUS_ORDER: Record<Status, number> = { waiting: 0, running: 1, done_unse
  */
 export function compareSessions(a: SessionView, b: SessionView): number {
   const tier = (s: SessionView): number => (s.endedAt === undefined ? 0 : 1);
-  const head = tier(a) - tier(b) || (b.endedAt ?? 0) - (a.endedAt ?? 0) || STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
+  const head = tier(a) - tier(b) || (b.endedAt ?? 0) - (a.endedAt ?? 0) || STATUS_RANK[a.status] - STATUS_RANK[b.status];
   if (head !== 0) return head;
   if (a.status === 'running' && a.endedAt === undefined) return (b.startedAt ?? 0) - (a.startedAt ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   return b.lastEventAt - a.lastEventAt;

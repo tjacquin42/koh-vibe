@@ -14,7 +14,10 @@ import { isMenuId } from './menus';
 import type { ArtifactOpen } from './actions';
 import { isRecord } from './record';
 
-export type SessionStatus = 'running' | 'waiting' | 'done_unseen' | 'idle';
+type SessionStatus = 'running' | 'waiting' | 'done_unseen' | 'idle';
+
+/** How the lists order conversations by status: the one that needs the user first, the idle one last. */
+export const STATUS_RANK: Record<SessionStatus, number> = { waiting: 0, running: 1, done_unseen: 2, idle: 3 };
 export type SessionOrigin = 'vscode' | 'terminal' | 'desktop' | 'sdk' | 'unknown';
 
 export interface SessionView {
