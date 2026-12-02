@@ -158,7 +158,7 @@ function connect(
   };
 }
 
-export interface SurfacesDeps {
+interface SurfacesDeps {
   context: vscode.ExtensionContext;
   prefs: Preferences;
   hub: Hub;

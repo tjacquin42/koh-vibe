@@ -7,7 +7,7 @@ export interface Client {
   post(message: HostMessage): void;
 }
 
-export interface HubDeps {
+interface HubDeps {
   build(): Promise<Snapshot>;
   watch(onChange: () => void): Disposable;
   /** Where build failures go: the view keeps its last good snapshot. */

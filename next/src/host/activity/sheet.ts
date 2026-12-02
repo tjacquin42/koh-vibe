@@ -20,7 +20,7 @@ export const SHEET_TOOLS = 150;
 /** The calls that change a file: what « files touched » counts. Reads are not changes. */
 const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
-export interface AgentMeta {
+interface AgentMeta {
   description?: string;
   agentType?: string;
   model?: string;

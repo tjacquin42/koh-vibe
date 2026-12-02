@@ -51,7 +51,7 @@ function sessionOfPath(path: string): { sessionId: string; subagent: boolean } {
   return { sessionId: basename(path, '.jsonl'), subagent: false };
 }
 
-export interface RecentTranscript {
+interface RecentTranscript {
   path: string;
   /** The conversation it counts towards: its own id, or its parent's for a subagent. */
   sessionId: string;

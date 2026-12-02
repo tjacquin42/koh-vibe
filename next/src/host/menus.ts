@@ -23,7 +23,7 @@ export function hostTranslator(bundle: Readonly<Record<string, string>> | undefi
 }
 
 /** What a row put in its `data-kv-menu`, checked field by field: it comes from a web page. */
-export interface MenuTarget {
+interface MenuTarget {
   section: Section;
   sessionId?: string;
   folderId?: string;

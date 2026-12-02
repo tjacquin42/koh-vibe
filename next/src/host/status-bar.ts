@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import type { Snapshot } from '../shared/protocol';
 import { SIDEBAR_VIEW } from './ids';
 
-export interface StatusText {
+interface StatusText {
   text: string;
   waiting: number;
   total: number;

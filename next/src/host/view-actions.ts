@@ -11,7 +11,7 @@ import type { Surface } from '../shared/protocol';
 import type { ViewActions } from './surfaces';
 import type { ViewState } from './view-state';
 
-export interface ViewActionsDeps {
+interface ViewActionsDeps {
   view: ViewState;
   hub: Pick<Hub, 'refresh'>;
   cloud: Pick<CloudActions, 'refresh'>;

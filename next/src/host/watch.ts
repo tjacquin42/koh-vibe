@@ -5,7 +5,7 @@ export interface Disposable {
   dispose(): void;
 }
 
-export interface WatchOptions {
+interface WatchOptions {
   /** Quiet time before a burst of changes triggers one rebuild. */
   debounceMs?: number;
   /**

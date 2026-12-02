@@ -16,7 +16,7 @@ import * as vscode from 'vscode';
 import { activate as activateClassic } from '../../../src/extension';
 import { activate as activateNew } from './extension';
 
-export type Interface = 'new' | 'classic';
+type Interface = 'new' | 'classic';
 
 export function interfaceOf(config: { get(key: string): unknown }): Interface {
   return config.get('interface') === 'classic' ? 'classic' : 'new';

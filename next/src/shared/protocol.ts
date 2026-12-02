@@ -74,7 +74,7 @@ export interface UsageWindowView {
   resetsAt?: number;
 }
 
-export interface ModelWindowView extends UsageWindowView {
+interface ModelWindowView extends UsageWindowView {
   /** The model the weekly window counts, e.g. "Opus". */
   name: string;
 }

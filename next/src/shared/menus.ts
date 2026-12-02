@@ -13,7 +13,7 @@ export const SECTIONS = ['kvnSession', 'kvnClosed', 'kvnFolder', 'kvnUnfiled', '
 export type Section = (typeof SECTIONS)[number];
 
 /** The icons a menu line may carry: all in the view's set (atoms/Icon.tsx) — the compiler checks it there. */
-export type MenuIcon = 'chat' | 'sheet' | 'moon' | 'close' | 'unread' | 'copy' | 'resume' | 'plus' | 'doc' | 'edit' | 'palette' | 'trash' | 'external' | 'pin' | 'play' | 'pause' | 'term';
+type MenuIcon = 'chat' | 'sheet' | 'moon' | 'close' | 'unread' | 'copy' | 'resume' | 'plus' | 'doc' | 'edit' | 'palette' | 'trash' | 'external' | 'pin' | 'play' | 'pause' | 'term';
 
 export interface MenuItem {
   /** What the host runs (host/menus.ts `runMenu`). */

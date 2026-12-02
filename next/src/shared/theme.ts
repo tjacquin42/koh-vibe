@@ -28,7 +28,7 @@ export interface ThemeTune {
 }
 
 export const GROUNDS = ['koh', 'ide'] as const;
-export type Ground = (typeof GROUNDS)[number];
+type Ground = (typeof GROUNDS)[number];
 
 /** Fine patterns on a transparent ground, light and dark strokes alike: they do not change the brightness. */
 export const TEXTURES = ['grain', 'lines', 'diagonal', 'dots', 'grid'] as const;
@@ -131,7 +131,7 @@ export function sameTune(a: ThemeTune, b: ThemeTune): boolean {
 
 /** The background tokens the tuning colours — nothing that sits on them (15/11). */
 export const GROUND_TOKENS = ['bg', 'surface', 'raised', 'line'] as const;
-export type GroundToken = (typeof GROUND_TOKENS)[number];
+type GroundToken = (typeof GROUND_TOKENS)[number];
 
 /** Koh-Vibe's background under a tuning, token by token. */
 export function groundColours(t: ThemeTune): Record<GroundToken, string> {

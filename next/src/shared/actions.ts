@@ -153,7 +153,7 @@ export type Action =
  * merge drops the change, as it does between two windows.
  */
 export const ACTION_ERRORS = ['engine', 'cloud', 'stale', 'failed'] as const;
-export type ActionError = (typeof ACTION_ERRORS)[number];
+type ActionError = (typeof ACTION_ERRORS)[number];
 
 /** `count`: how many things an action changed, when it says (the tidying agent's moves). */
 export type ActionResult = { ok: true; count?: number } | { ok: false; error: ActionError };

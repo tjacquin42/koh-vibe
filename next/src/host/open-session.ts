@@ -2,7 +2,7 @@ import type { ClosedEntry } from '../../../src/closed/model';
 import type { ReopenOutcome } from '../shared/protocol';
 
 /** The engine's row click by id (src/extension.ts): acknowledge, then bring the tab forward. */
-export const FOCUS_COMMAND = 'kohVibe.focusSessionById';
+const FOCUS_COMMAND = 'kohVibe.focusSessionById';
 
 export interface OpenSessionDeps {
   /** Whether the engine started: its commands exist only then (engine.ts). */
@@ -38,7 +38,7 @@ export async function openSession(sessionId: string, deps: OpenSessionDeps): Pro
 }
 
 /** The engine's click on a « Recently closed » row (src/extension.ts). */
-export const REOPEN_COMMAND = 'kohVibe.reopenSession';
+const REOPEN_COMMAND = 'kohVibe.reopenSession';
 
 export interface ReopenDeps {
   /** The entry as closed.json holds it — the command takes its own type. */

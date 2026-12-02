@@ -11,20 +11,20 @@
  */
 import { randomBytes } from 'node:crypto';
 
-export interface HtmlSource {
+interface HtmlSource {
   /** `webview.cspSource`: the origin VSCode serves local resources from. */
   cspSource: string;
   /** A fresh random value per render, required on every inline or module script. */
   nonce: string;
 }
 
-export interface DevSource extends HtmlSource {
+interface DevSource extends HtmlSource {
   kind: 'dev';
   /** The Vite server, e.g. `http://localhost:5199`. No trailing slash. */
   devUrl: string;
 }
 
-export interface BuiltSource extends HtmlSource {
+interface BuiltSource extends HtmlSource {
   kind: 'built';
   /** `asWebviewUri` of `dist/view/assets/main.js` and `…/main.css`. */
   scriptUri: string;

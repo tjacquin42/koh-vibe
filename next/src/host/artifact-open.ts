@@ -14,7 +14,7 @@ import { ARTIFACT_OPENS, type ArtifactOpen } from '../shared/actions';
 /** The command that opens the editor's integrated browser on a page. */
 export const INTEGRATED_BROWSER = 'workbench.action.browser.open';
 
-export interface ArtifactOpenDeps {
+interface ArtifactOpenDeps {
   /** What the editor's state holds for the choice — anything, it is read as untrusted. */
   kept(): unknown;
   /** Every command the editor knows. */

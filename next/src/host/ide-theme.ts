@@ -15,7 +15,7 @@
 import { KV_PALETTE, tuneHex, type ThemeTune } from '../shared/theme';
 import { isRecord } from '../../../src/lib/json';
 
-export type ColorMap = Record<string, string>;
+type ColorMap = Record<string, string>;
 /** The whole setting: colours, and per-theme blocks under « [Theme name] » keys. */
 export type Customizations = Record<string, string | ColorMap>;
 
@@ -98,7 +98,7 @@ export function asCustomizations(v: unknown): Customizations | null {
 }
 
 /** The editor's side of « Adapt the theme to the IDE »: the user's `workbench` settings, and the backup kept for them. */
-export interface IdeThemeDeps {
+interface IdeThemeDeps {
   /** The user's own `workbench.colorCustomizations`, as the editor holds them (every window, every workspace). */
   customizations(): unknown;
   /** The theme the editor wears now. */
