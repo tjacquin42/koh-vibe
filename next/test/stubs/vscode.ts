@@ -115,6 +115,14 @@ export class FakeWebviewView {
 export class FakePanel extends FakeWebviewView {
   iconPath: unknown;
   revealed = 0;
+  visible = true;
+  private readonly viewState = new FakeEmitter<{ webviewPanel: FakePanel }>();
+  readonly onDidChangeViewState = this.viewState.event;
+  /** The tab goes behind another, or comes back in front. */
+  async setVisible(visible: boolean): Promise<void> {
+    this.visible = visible;
+    await this.viewState.fire({ webviewPanel: this });
+  }
   constructor(readonly viewType: string, readonly title: string) {
     super();
   }

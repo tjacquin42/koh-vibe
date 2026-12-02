@@ -243,9 +243,17 @@ export class Surfaces {
     this.reloaders.push(reload);
     this.cockpit = panel;
     view.cockpitOpen = true;
+    view.cockpitHidden = !panel.visible;
     // The cockpit needs the activity the sidebar never asks for: build it now.
     void hub.refresh();
+    // Seen again: what was not read while it was hidden is read now.
+    const shown = panel.onDidChangeViewState(() => {
+      if (this.cockpit !== panel) return;
+      view.cockpitHidden = !panel.visible;
+      if (panel.visible) void hub.refresh();
+    });
     panel.onDidDispose(() => {
+      shown.dispose();
       link.dispose();
       this.forget(reload);
       // Only if it is still the one: a restored tab may have replaced it.

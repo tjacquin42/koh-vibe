@@ -113,7 +113,7 @@ export class SnapshotSource {
           return undefined;
         }
         this.activity ??= new ActivityIndex(deps.transcriptsDir);
-        await this.activity.refresh(Date.now());
+        if (!deps.view.cockpitHidden) await this.activity.refresh(Date.now());
         return toActivityView(this.activity.states, known);
       },
       sheet: async () => {

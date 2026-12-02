@@ -548,6 +548,32 @@ describe('activate', () => {
     );
   });
 
+  it('does not read the transcripts for a cockpit that is behind another tab, and reads them when it is back in front', async () => {
+    start(ExtensionMode.Production);
+    const view = sidebar();
+    await view.webview.receive({ type: 'openCockpit' });
+    const panel = recorded.panels[0];
+    if (panel === undefined) throw new Error('no cockpit');
+    await panel.webview.receive({ type: 'ready' });
+    const activeIds = (): string[] | undefined => {
+      const last = (panel.webview.posted as HostMessage[]).filter((m) => m.type === 'snapshot' || m.type === 'init').at(-1);
+      const snap = last?.type === 'snapshot' || last?.type === 'init' ? last.snapshot : undefined;
+      return snap?.activity?.sessions.map((s) => s.id);
+    };
+    await vi.waitFor(() => expect(activeIds()).toEqual([]), { timeout: 2_000, interval: 20 });
+
+    await panel.setVisible(false);
+    const dir = join(home, 'no-transcripts', 'proj');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'b.jsonl'), `${JSON.stringify({ type: 'user', timestamp: new Date().toISOString(), cwd: '/work/b', message: { content: 'Fix it' } })}\n`);
+    await recorded.windowState.fire({ focused: false });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(activeIds()).toEqual([]);
+
+    await panel.setVisible(true);
+    await vi.waitFor(() => expect(activeIds()).toEqual(['b']), { timeout: 2_000, interval: 20 });
+  });
+
   it('opens the cockpit on a conversation\'s sheet, once the cockpit can hear it', async () => {
     start(ExtensionMode.Production);
     const view = sidebar();

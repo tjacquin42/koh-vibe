@@ -10,6 +10,11 @@ export class ViewState {
   private readonly tabs = new Map<object, SidebarTab>();
   /** Whether a cockpit tab is open: the transcripts are read only then. */
   cockpitOpen = false;
+  /**
+   * The cockpit is open but not in front (its page is kept alive while hidden):
+   * the transcripts are not read again for a page nobody sees, until it shows.
+   */
+  cockpitHidden = false;
   /** The conversation whose sheet the cockpit shows. */
   sheetFor: string | undefined;
   /** A sheet asked for before the cockpit was ready to hear it. */
@@ -28,6 +33,7 @@ export class ViewState {
   /** The last cockpit is gone: its sheet goes with it. */
   closeCockpit(): void {
     this.cockpitOpen = false;
+    this.cockpitHidden = false;
     this.sheetFor = undefined;
     this.pendingSheet = undefined;
   }

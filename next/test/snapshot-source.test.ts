@@ -105,6 +105,29 @@ describe('the transcripts are read only while a cockpit is open', () => {
   });
 });
 
+describe('a cockpit that is hidden', () => {
+  it('keeps what it showed, reads nothing new, and reads again the moment it is seen', async () => {
+    const dir = join(home, 'no-transcripts', 'proj');
+    await mkdir(dir, { recursive: true });
+    const file = join(dir, 'b.jsonl');
+    const at = new Date().toISOString();
+    const line = (text: string): string => `${JSON.stringify({ type: 'user', timestamp: at, cwd: '/work/b', message: { content: text } })}\n`;
+    await writeFile(file, line('First'));
+    const s = source();
+    view.cockpitOpen = true;
+    const prompts = async (): Promise<number | undefined> => (await s.build()).activity?.sessions.find((x) => x.id === 'b')?.tail.length;
+    expect(await prompts()).toBe(1);
+
+    view.cockpitHidden = true;
+    await writeFile(file, line('First') + line('Second'));
+    // Still shown, as it was: the page is not on screen, and the transcripts are not read for it.
+    expect(await prompts()).toBe(1);
+
+    view.cockpitHidden = false;
+    expect(await prompts()).toBe(2);
+  });
+});
+
 describe('the readings of a build', () => {
   it('are asked together, the two reads of the memento kept in one chain', async () => {
     const log: string[] = [];
