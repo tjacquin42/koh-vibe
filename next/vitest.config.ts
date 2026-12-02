@@ -7,7 +7,7 @@ export default defineConfig({
     include: ['test/**/*.test.ts', 'view/test/**/*.test.{ts,tsx}'],
     environment: 'node',
     setupFiles: ['view/test/setup.ts'],
-    // `pnpm test:coverage`: the V2's own code, host and view — not the V1 modules it reads through.
+    // `pnpm test:coverage`: the new views' own code, host and view — not the engine's modules they read through.
     coverage: {
       provider: 'v8',
       include: ['src/**', 'view/src/**'],
@@ -20,8 +20,8 @@ export default defineConfig({
   },
   esbuild: { jsx: 'automatic' },
   resolve: {
-    // `vscode` only exists inside the extension host. The V1 modules the host
-    // reads through (groups/model) import it too, so the alias covers them.
+    // `vscode` only exists inside the extension host. The engine's modules the
+    // host reads through (groups/model) import it too, so the alias covers them.
     alias: { vscode: fileURLToPath(new URL('./test/stubs/vscode.ts', import.meta.url)) },
   },
 });

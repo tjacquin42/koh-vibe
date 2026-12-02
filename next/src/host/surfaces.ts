@@ -264,6 +264,8 @@ export class Surfaces {
   }
 
   private forget(reload: () => void): void {
-    this.reloaders.splice(this.reloaders.indexOf(reload), 1);
+    const at = this.reloaders.indexOf(reload);
+    // `splice(-1, 1)` would drop the LAST view's instead of none.
+    if (at >= 0) this.reloaders.splice(at, 1);
   }
 }

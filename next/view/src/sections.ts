@@ -14,6 +14,7 @@ import type {
   UsageView,
   UsageWindowView,
 } from '../../src/shared/protocol';
+import { STATUS_RANK } from '../../src/shared/protocol';
 import { folderIndex, UNFILED } from './format';
 import { moveBefore } from './order';
 import type { Translate } from './i18n';
@@ -218,9 +219,6 @@ export function dropOrder(list: readonly string[], moved: readonly string[], bef
 /** How a folder's conversations are ordered (14/11 — the triage's open request). */
 export const SESSION_SORTS = ['manual', 'recent', 'status'] as const;
 export type SessionSort = (typeof SESSION_SORTS)[number];
-
-/** What waits for you first, then what works, then what finished unread, then the rest. */
-const STATUS_RANK: Record<SessionView['status'], number> = { waiting: 0, running: 1, done_unseen: 2, idle: 3 };
 
 /**
  * A folder's conversations in the order picked: `manual` keeps the order the
