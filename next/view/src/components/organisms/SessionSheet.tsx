@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { SessionSheetView, SheetAgentView } from '../../../../src/shared/protocol';
 import type { ViewCtx } from '../../context';
 import { formatAge, formatTokens, formatWhen, isQuietTool, sessionDetail, sessionTitle, toneOf, toolLabel } from '../../format';
+import { uniqueKeys } from '../../lib/keys';
 import { countTokens } from '../../sections';
 import { Dot, Icon } from '../atoms/Icon';
 import { SessionName } from '../atoms/SessionName';
@@ -25,6 +26,7 @@ export function SessionSheet({ ctx, id, onClose }: { ctx: ViewCtx; id: string; o
   const title = s !== undefined ? sessionTitle(s, t) : (row?.title ?? row?.project ?? id);
   const agentLabel = new Map((sheet?.agents ?? []).map((a) => [a.id, a.label]));
   const tools = sheet === undefined ? [] : allTools ? sheet.tools : sheet.tools.slice(0, FIRST_TOOLS);
+  const toolKeys = uniqueKeys(tools.map((c) => `${c.at}|${c.tool}|${c.target ?? ''}|${c.agent ?? ''}`));
   const ownFresh = sheet === undefined ? 0 : countTokens(sheet.tokens, 'fresh');
   const subFresh = sheet === undefined ? 0 : countTokens(sheet.subagentTokens, 'fresh');
   const all = sheet === undefined ? 0 : countTokens(sheet.tokens, 'all') + countTokens(sheet.subagentTokens, 'all');
@@ -75,7 +77,7 @@ export function SessionSheet({ ctx, id, onClose }: { ctx: ViewCtx; id: string; o
               {tools.length === 0 && <p className="hint">{t('sheet.none')}</p>}
               <ol className="sheet-tools">
                 {tools.map((c, i) => (
-                  <li key={`${c.at}-${i}`}>
+                  <li key={toolKeys[i]}>
                     <span className="tm mono">{formatWhen(c.at, now, language)}</span>
                     <span className="tool mono" title={isQuietTool(c.tool) ? undefined : c.tool}>
                       {toolLabel(c.tool)}
