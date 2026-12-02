@@ -10,9 +10,8 @@ import { killAll } from '../../../src/process/kill';
 import { hostSay } from './say';
 import { applyMoves, readTidyRules, runClaude, tidyRulesFile, tidyRunner } from './tidy';
 import { cloudActions } from './cloud';
-import { readCredentials, type CloudDeps } from '../../../src/cloud/account';
-import { logged } from '../../../src/cloud/log';
-import { send } from '../../../src/cloud/request';
+import type { CloudDeps } from '../../../src/cloud/account';
+import { loggedCloud } from '../../../src/cloud/feeds';
 import { Hub } from './hub';
 import { COCKPIT_PANEL, SIDEBAR_VIEW } from './ids';
 import { systemProcessDeps, type ProcessDeps } from './processes';
@@ -59,7 +58,7 @@ export function activate(context: vscode.ExtensionContext, overrides: Overrides 
   void prefs.moveOldTidyRules(rulesFile, (line) => output.appendLine(line));
   // claude.ai, as the engine calls it: a failed call is written to the output channel
   // (the engine's cloud/log.ts) — never the token, never the body.
-  const cloud = cloudActions(home, overrides.cloud ?? { send: logged(send, (line) => output.appendLine(line)), credentials: () => readCredentials() });
+  const cloud = cloudActions(home, overrides.cloud ?? loggedCloud((line) => output.appendLine(line)));
   const view = new ViewState();
   // The engine's commands exist once it has started, and only if it did.
   const engineRuns = async (): Promise<boolean> => (await engineStarted) !== undefined;

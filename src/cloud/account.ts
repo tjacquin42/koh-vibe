@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { isRecord, nonEmptyString } from '../lib/json';
 import { claudeConfigFile } from '../paths';
 import { readAccessToken } from '../usage/oauth';
-import { send, type Send } from './request';
+import type { Send } from './request';
 
 /**
  * Who Koh-Vibe talks to claude.ai as: the token Claude Code keeps in the
@@ -61,5 +61,3 @@ export interface CloudDeps {
   send: Send;
   credentials: () => Promise<Credentials | undefined>;
 }
-
-export const CLOUD: CloudDeps = { send, credentials: () => readCredentials() };

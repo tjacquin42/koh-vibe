@@ -310,14 +310,22 @@ function titleNames(s: ArtifactProjects): Map<string, string> {
  * « Other ». A title only points to a project that already exists: it never
  * opens one.
  */
-export function projectOfArtifact(
-  a: Artifact,
-  s: ArtifactProjects,
-  names: ReadonlyMap<string, string> = titleNames(s),
-): string | undefined {
-  if (Object.hasOwn(s.filed, a.slug)) return s.filed[a.slug] ?? undefined;
-  const name = titleProject(a.title, [...names.keys()]);
-  return name === undefined ? undefined : names.get(name);
+export function projectOfArtifact(a: Artifact, s: ArtifactProjects): string | undefined {
+  return projectFinder(s)(a);
+}
+
+/**
+ * `projectOfArtifact` for a whole list: what a title may name is worked out
+ * once, not once per page.
+ */
+export function projectFinder(s: ArtifactProjects): (a: Artifact) => string | undefined {
+  const names = titleNames(s);
+  const candidates = [...names.keys()];
+  return (a) => {
+    if (Object.hasOwn(s.filed, a.slug)) return s.filed[a.slug] ?? undefined;
+    const name = titleProject(a.title, candidates);
+    return name === undefined ? undefined : names.get(name);
+  };
 }
 
 /**
@@ -326,11 +334,11 @@ export function projectOfArtifact(
  * nothing left in it is not shown.
  */
 export function groupByProject(list: readonly Artifact[], s: ArtifactProjects): ProjectGroup[] {
-  const names = titleNames(s);
+  const projectOf = projectFinder(s);
   const named = new Map<string, Artifact[]>();
   const other: Artifact[] = [];
   for (const a of list) {
-    const project = projectOfArtifact(a, s, names);
+    const project = projectOf(a);
     if (project === undefined) other.push(a);
     else {
       const held = named.get(project);

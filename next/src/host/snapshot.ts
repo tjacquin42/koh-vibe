@@ -10,7 +10,6 @@
  * the directory untouched.
  */
 import { isSpent } from '../../../src/routines/schedule';
-import { readFile } from 'node:fs/promises';
 import type { Session } from '../../../src/events/types';
 import { readClosed } from '../../../src/closed/store';
 import type { TranscriptStats } from '../../../src/transcript/reader';
@@ -27,13 +26,13 @@ import type { UsageWindow } from '../../../src/usage/model';
 import { isRoutine, type Routine } from '../../../src/routines/model';
 import { groupOf } from '../../../src/routines/schedule';
 import { isArtifact, sortArtifacts, type Artifact } from '../../../src/artifacts/model';
-import { projectOfArtifact, type ArtifactProjects } from '../../../src/artifacts/projects';
+import { projectFinder, type ArtifactProjects } from '../../../src/artifacts/projects';
+import { readFeedCache } from '../../../src/cloud/feed';
 import { readArtifactProjects } from '../../../src/artifacts/projects-store';
 import { readSettings } from '../../../src/settings/store';
 import type { AppSettings } from '../../../src/settings/model';
 import { TEMPORARY_TTL_MS } from '../../../src/store/temporary';
 import type { KnownSession } from './activity/view';
-import { isRecord } from '../../../src/lib/json';
 import type { AgentCallsOf } from './processes';
 import {
   STATUS_RANK,
@@ -163,27 +162,12 @@ function toSettingsView(s: AppSettings): SettingsView {
   };
 }
 
-/** Same reading as the engine's `Feed.cached`, without the refresh that writes the file. */
-async function readCache<T>(file: string, isItem: (v: unknown) => v is T): Promise<{ at: number; items: T[] } | undefined> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(await readFile(file, 'utf8'));
-  } catch {
-    return undefined;
-  }
-  if (!isRecord(parsed)) return undefined;
-  const at = parsed['at'];
-  const items = parsed['items'];
-  if (parsed['version'] !== 1 || typeof at !== 'number' || !Number.isFinite(at) || !Array.isArray(items)) return undefined;
-  const list: unknown[] = items;
-  return { at, items: list.filter(isItem) };
-}
-
 function toArtifactViews(list: readonly Artifact[], filing: ArtifactProjects): ArtifactView[] {
+  const projectOf = projectFinder(filing);
   return sortArtifacts(list).map((a) => {
     const v: ArtifactView = { slug: a.slug, title: a.title, pinned: a.pinned };
     if (a.updatedAt !== undefined) v.updatedAt = a.updatedAt;
-    const project = projectOfArtifact(a, filing);
+    const project = projectOf(a);
     if (project !== undefined) v.project = project;
     return v;
   });
@@ -214,7 +198,7 @@ function withExpiry(sessions: readonly SessionView[], unfiled: readonly string[]
 
 /** The artifacts as the views list them, for what needs no more of a snapshot than that (the tidying agent). */
 export async function readArtifactViews(home: string): Promise<ArtifactView[]> {
-  const [cached, filing] = await Promise.all([readCache(artifactsFile(home), isArtifact), readArtifactProjects(artifactProjectsFile(home))]);
+  const [cached, filing] = await Promise.all([readFeedCache(artifactsFile(home), isArtifact), readArtifactProjects(artifactProjectsFile(home))]);
   return cached === undefined ? [] : toArtifactViews(cached.items, filing);
 }
 
@@ -274,9 +258,9 @@ export async function buildSnapshot(home: string, now: number, extras: SnapshotE
     readGroups(groupsFile(home)),
     readClosed(closedFile(home)),
     readUsage(home),
-    readCache(artifactsFile(home), isArtifact),
+    readFeedCache(artifactsFile(home), isArtifact),
     readArtifactProjects(artifactProjectsFile(home)),
-    readCache(routinesFile(home), isRoutine),
+    readFeedCache(routinesFile(home), isRoutine),
     readSettings(settingsFile(home)),
   ]);
   // Read only: the engine's own reader, which opens each transcript and writes nothing.

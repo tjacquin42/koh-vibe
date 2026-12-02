@@ -7,39 +7,11 @@
  * most one request every five minutes whichever window asks, and only while
  * a view shows them (`cloud-cache-5min`, kept in the triage).
  */
-import { listArtifacts, renameArtifact, setArtifactPinned } from '../../../src/artifacts/api';
-import { isArtifact, type Artifact } from '../../../src/artifacts/model';
-import type { CloudDeps, Credentials } from '../../../src/cloud/account';
-import { Feed } from '../../../src/cloud/feed';
-import { API_ORIGIN } from '../../../src/cloud/request';
-import { artifactsFile, routinesFile } from '../../../src/paths';
-import { listRoutines, runRoutine, setRoutineEnabled } from '../../../src/routines/api';
-import { isRoutine, type Routine } from '../../../src/routines/model';
-
-/**
- * Deletes a page on claude.ai, for good. The classic interface never had it, hence not in the engine's
- * api.ts: the endpoint is the one Claude Code's Artifact tool calls
- * (`DELETE /api/frame/<slug>`, read in the 2.1.3xx bundle). Claude Code sends
- * it through its relay; the direct call was checked on a throwaway page on
- * 14/11 — 204, and the page gone from the listing. Headers as the engine's
- * artifacts/api.ts sends them, which keeps them private: written again here.
- */
-export async function deleteArtifact(slug: string, deps: CloudDeps): Promise<boolean> {
-  const c = await deps.credentials();
-  if (c === undefined) return false;
-  const res = await deps.send({ method: 'DELETE', url: `${API_ORIGIN}/api/frame/${encodeURIComponent(slug)}`, headers: frameHeaders(c) });
-  return res !== undefined && res.status >= 200 && res.status < 300;
-}
-
-function frameHeaders(c: Credentials): Record<string, string> {
-  return {
-    authorization: `Bearer ${c.token}`,
-    'anthropic-beta': 'oauth-2025-04-20',
-    'x-frame-cp': 'go',
-    'x-frame-surface': 'code',
-    ...(c.organization === undefined ? {} : { 'x-organization-uuid': c.organization }),
-  };
-}
+import { deleteArtifact, renameArtifact, setArtifactPinned } from '../../../src/artifacts/api';
+import type { CloudDeps } from '../../../src/cloud/account';
+import { cloudFeeds } from '../../../src/cloud/feeds';
+import { runRoutine, setRoutineEnabled } from '../../../src/routines/api';
+import type { Routine } from '../../../src/routines/model';
 
 /** What actions.ts needs of claude.ai — an interface, so its tests need no network. */
 export interface CloudActions {
@@ -53,9 +25,8 @@ export interface CloudActions {
   refresh(what: 'artifacts' | 'routines', force: boolean): Promise<void>;
 }
 
-export function cloudActions(home: string, cloud: CloudDeps, now: () => number = () => Date.now()): CloudActions {
-  const routines = new Feed<Routine>(routinesFile(home), isRoutine, { fetch: () => listRoutines(cloud), now });
-  const artifacts = new Feed<Artifact>(artifactsFile(home), isArtifact, { fetch: () => listArtifacts(cloud), now });
+export function cloudActions(home: string, cloud: CloudDeps, now: () => number = Date.now): CloudActions {
+  const { routines, artifacts } = cloudFeeds(home, cloud, now);
   return {
     renameArtifact: (slug, title) => renameArtifact(slug, title, cloud),
     pinArtifact: (slug, pinned) => setArtifactPinned(slug, pinned, cloud),

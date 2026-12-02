@@ -137,21 +137,8 @@ export class Feed<T> {
     return fromFile.at >= this.memory.at ? fromFile : this.memory;
   }
 
-  private async cached(): Promise<Snapshot<T> | undefined> {
-    const raw = await readRaw(this.file);
-    if (raw === undefined) return undefined;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      return undefined;
-    }
-    if (!isRecord(parsed) || parsed['version'] !== CACHE_VERSION) return undefined;
-    const at = parsed['at'];
-    const items = parsed['items'];
-    if (typeof at !== 'number' || !Number.isFinite(at) || !Array.isArray(items)) return undefined;
-    const list: unknown[] = items;
-    return { at, truncated: parsed['truncated'] === true, items: list.filter((v): v is T => this.isItem(v)) };
+  private cached(): Promise<Snapshot<T> | undefined> {
+    return readFeedCache(this.file, this.isItem);
   }
 
   /** Atomic, like every shared file here: another window may be reading while we write. */
@@ -159,4 +146,26 @@ export class Feed<T> {
     // A list that could not be kept is still shown by this window (`memory`).
     await writeAtomic(this.file, JSON.stringify({ version: CACHE_VERSION, ...snapshot })).catch(() => undefined);
   }
+}
+
+/**
+ * A list as its cache file holds it — what any window last read from
+ * claude.ai — or nothing: no file, another version of it, a shape that is not
+ * ours. For whoever only shows the list and never asks for it again.
+ */
+export async function readFeedCache<T>(file: string, isItem: (v: unknown) => v is T): Promise<Snapshot<T> | undefined> {
+  const raw = await readRaw(file);
+  if (raw === undefined) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(parsed) || parsed['version'] !== CACHE_VERSION) return undefined;
+  const at = parsed['at'];
+  const items = parsed['items'];
+  if (typeof at !== 'number' || !Number.isFinite(at) || !Array.isArray(items)) return undefined;
+  const list: unknown[] = items;
+  return { at, truncated: parsed['truncated'] === true, items: list.filter(isItem) };
 }
