@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseUsage } from '../src/usage/model';
 import { REFRESH_AFTER_MS } from '../src/cloud/feed';
 import { readUsage, UsageRefresh, type UsageDeps } from '../src/usage/reader';
-import { accessTokenOf } from '../src/usage/oauth';
 
 // How often the cached reading is read: the render asks every two seconds
 // whether a refresh is due, and inside the delay that must cost nothing.
@@ -170,22 +169,6 @@ describe('readUsage', () => {
     expect(await readUsage(h)).toBeUndefined();
   });
 });
-
-describe('accessTokenOf', () => {
-  it('extracts the token from the keychain JSON', () => {
-    expect(accessTokenOf(JSON.stringify({ claudeAiOauth: { accessToken: 'abc' } }))).toBe('abc');
-  });
-
-  it('returns undefined on anything that is not the expected shape', () => {
-    expect(accessTokenOf('pas du JSON')).toBeUndefined();
-    expect(accessTokenOf('{}')).toBeUndefined();
-    expect(accessTokenOf(JSON.stringify({ claudeAiOauth: {} }))).toBeUndefined();
-    expect(accessTokenOf(JSON.stringify({ claudeAiOauth: { accessToken: '' } }))).toBeUndefined();
-    expect(accessTokenOf(JSON.stringify({ claudeAiOauth: { accessToken: 42 } }))).toBeUndefined();
-    expect(accessTokenOf('[]')).toBeUndefined();
-  });
-});
-
 
 describe('the usage reading — its pace', () => {
   const home = (): Promise<string> => mkdtemp(join(tmpdir(), 'koh-usage-'));

@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import type { ChildProcess } from 'node:child_process';
 import type { ClientRequest, IncomingMessage } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchUsage, readAccessToken } from '../src/usage/oauth';
+import { accessTokenOf, fetchUsage, readAccessToken } from '../src/usage/oauth';
 
 // Both native calls are replaced outright, with no passthrough to the real
 // implementation (unlike the `node:fs/promises` mock in watcher.test.ts):
@@ -70,7 +70,7 @@ describe('readAccessToken', () => {
     await expect(readAccessToken()).resolves.toBeUndefined();
   });
 
-  it('resolves to undefined when the keychain answers with something unusable', async () => {
+  it('resolves to undefined when the keychain answers with something that is not JSON', async () => {
     execFileMock.mockImplementation((_command: string, _args: readonly string[], callback: ExecFileCallback) => {
       callback(null, 'not the expected JSON', '');
       return {} as ChildProcess;
@@ -79,12 +79,24 @@ describe('readAccessToken', () => {
   });
 });
 
+describe('accessTokenOf', () => {
+  it('returns undefined on anything that is not the expected shape', () => {
+    expect(accessTokenOf('{}')).toBeUndefined();
+    expect(accessTokenOf(JSON.stringify({ claudeAiOauth: {} }))).toBeUndefined();
+    expect(accessTokenOf(JSON.stringify({ claudeAiOauth: { accessToken: '' } }))).toBeUndefined();
+    expect(accessTokenOf(JSON.stringify({ claudeAiOauth: { accessToken: 42 } }))).toBeUndefined();
+    expect(accessTokenOf('[]')).toBeUndefined();
+  });
+});
+
+// What the client does with a response — chunks, errors, timeouts — is tested on a real server
+// in cloud-request.test.ts; only what `fetchUsage` itself sends is pinned here.
 describe('fetchUsage', () => {
   afterEach(() => {
     requestMock.mockReset();
   });
 
-  it('sends the bearer token and the beta header, to the default usage URL', async () => {
+  it('sends the bearer token and the beta header, to the usage URL', async () => {
     requestMock.mockImplementation((url: URL, options: unknown, onResponse: (res: IncomingMessage) => void) => {
       expect(String(url)).toBe('https://api.anthropic.com/api/oauth/usage');
       expect(options).toMatchObject({
@@ -105,99 +117,5 @@ describe('fetchUsage', () => {
       return req as unknown as ClientRequest;
     });
     await expect(fetchUsage('le-jeton')).resolves.toEqual({ five_hour: {} });
-  });
-
-  it('reassembles a body delivered in several chunks', async () => {
-    requestMock.mockImplementation((_url: string, _options: unknown, onResponse: (res: IncomingMessage) => void) => {
-      const req = fakeClientRequest();
-      const res = fakeIncomingMessage(200);
-      queueMicrotask(() => {
-        onResponse(res as unknown as IncomingMessage);
-        res.emit('data', Buffer.from('{"five_h'));
-        res.emit('data', Buffer.from('our":{"utilization":7}}'));
-        res.emit('end');
-      });
-      return req as unknown as ClientRequest;
-    });
-    await expect(fetchUsage('le-jeton')).resolves.toEqual({ five_hour: { utilization: 7 } });
-  });
-
-  it('queries a custom URL when one is given, rather than the default', async () => {
-    requestMock.mockImplementation((url: URL, _options: unknown, onResponse: (res: IncomingMessage) => void) => {
-      expect(String(url)).toBe('https://example.test/usage');
-      const req = fakeClientRequest();
-      const res = fakeIncomingMessage(200);
-      queueMicrotask(() => {
-        onResponse(res as unknown as IncomingMessage);
-        res.emit('data', Buffer.from('{}'));
-        res.emit('end');
-      });
-      return req as unknown as ClientRequest;
-    });
-    await fetchUsage('le-jeton', 'https://example.test/usage');
-  });
-
-  it('drains and discards a non-200 response, rather than parsing its body', async () => {
-    requestMock.mockImplementation((_url: string, _options: unknown, onResponse: (res: IncomingMessage) => void) => {
-      const req = fakeClientRequest();
-      const res = fakeIncomingMessage(401);
-      queueMicrotask(() => {
-        onResponse(res as unknown as IncomingMessage);
-        res.emit('data', Buffer.from('{"error":"expired"}'));
-        res.emit('end');
-      });
-      return req as unknown as ClientRequest;
-    });
-    await expect(fetchUsage('jeton-expire')).resolves.toBeUndefined();
-  });
-
-  it('resolves to undefined on a body that is not valid JSON', async () => {
-    requestMock.mockImplementation((_url: string, _options: unknown, onResponse: (res: IncomingMessage) => void) => {
-      const req = fakeClientRequest();
-      const res = fakeIncomingMessage(200);
-      queueMicrotask(() => {
-        onResponse(res as unknown as IncomingMessage);
-        res.emit('data', Buffer.from('this is not JSON'));
-        res.emit('end');
-      });
-      return req as unknown as ClientRequest;
-    });
-    await expect(fetchUsage('le-jeton')).resolves.toBeUndefined();
-  });
-
-  it('resolves to undefined on a network error, without the response ever answering', async () => {
-    requestMock.mockImplementation(() => {
-      const req = fakeClientRequest();
-      queueMicrotask(() => req.emit('error', new Error('getaddrinfo ENOTFOUND')));
-      return req as unknown as ClientRequest;
-    });
-    await expect(fetchUsage('le-jeton')).resolves.toBeUndefined();
-  });
-
-  it('destroys the request and resolves to undefined on a timeout', async () => {
-    let req!: ReturnType<typeof fakeClientRequest>;
-    requestMock.mockImplementation(() => {
-      req = fakeClientRequest();
-      queueMicrotask(() => req.emit('timeout'));
-      return req as unknown as ClientRequest;
-    });
-    await expect(fetchUsage('le-jeton')).resolves.toBeUndefined();
-    expect(req.destroy).toHaveBeenCalled();
-  });
-
-  it('always ends the request it opened', async () => {
-    let req!: ReturnType<typeof fakeClientRequest>;
-    requestMock.mockImplementation((_url: string, _options: unknown, onResponse: (res: IncomingMessage) => void) => {
-      req = fakeClientRequest();
-      const res = fakeIncomingMessage(200);
-      queueMicrotask(() => {
-        onResponse(res as unknown as IncomingMessage);
-        res.emit('data', Buffer.from('{}'));
-        res.emit('end');
-      });
-      return req as unknown as ClientRequest;
-    });
-    await fetchUsage('le-jeton');
-    expect(req.end).toHaveBeenCalled();
   });
 });
