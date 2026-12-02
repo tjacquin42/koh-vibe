@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { SessionView } from '../../../../src/shared/protocol';
 import type { ViewCtx } from '../../context';
-import { formatAge, formatTokens, formatWhen, isFiled, isQuietTool, toneOf, toolLabel } from '../../format';
+import { actionLabel, formatAge, formatTokens, formatWhen, isFiled, isQuietTool, toneOf } from '../../format';
 import { cx } from '../../lib/cx';
 import { menuContext } from '../../lib/menu-context';
 import { Dot, Icon } from '../atoms/Icon';
@@ -78,9 +78,7 @@ function SessionInfo({ ctx, s }: { ctx: ViewCtx; s: SessionView }) {
   const rows: [string, string][] = [[t('info.project'), s.project]];
   if (s.branch !== undefined) rows.push([t('info.branch'), s.branch]);
   rows.push([t('info.where'), t(`origin.${s.origin}`)]);
-  if (s.currentAction !== undefined && s.status === 'running' && !isQuietTool(s.currentAction.tool)) {
-    rows.push([t('info.doing'), s.currentAction.target !== undefined ? `${toolLabel(s.currentAction.tool)} ${s.currentAction.target}` : toolLabel(s.currentAction.tool)]);
-  }
+  if (s.currentAction !== undefined && s.status === 'running' && !isQuietTool(s.currentAction.tool)) rows.push([t('info.doing'), actionLabel(s.currentAction)]);
   if (s.tokens !== undefined) rows.push([t('info.tokens'), t('info.tokensValue', { in: formatTokens(s.tokens.input), out: formatTokens(s.tokens.output) })]);
   rows.push([t('info.tools'), String(s.toolCount)]);
   if (s.endedAt !== undefined) rows.push([t('info.ended'), formatWhen(s.endedAt, now, language)]);

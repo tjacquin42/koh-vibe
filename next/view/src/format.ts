@@ -40,15 +40,36 @@ export function isQuietTool(name: string): boolean {
   return QUIET_TOOLS.has(name);
 }
 
+/** A tool and what it acts on, as one line: « Edit src/a.ts ». */
+export function actionLabel(action: { tool: string; target?: string }): string {
+  return action.target !== undefined ? `${toolLabel(action.tool)} ${action.target}` : toolLabel(action.tool);
+}
+
 /** The second line: what it is doing now, else where it lives. */
 export function sessionDetail(s: SessionView): string {
   // A quiet tool's wait or action says nothing: the conversation's place instead.
   if (s.pendingPermission !== undefined && !isQuietTool(s.pendingPermission.tool)) return `${toolLabel(s.pendingPermission.tool)} · ${s.pendingPermission.summary}`;
-  if (s.status === 'running' && s.currentAction !== undefined && !isQuietTool(s.currentAction.tool)) {
-    const target = s.currentAction.target;
-    return target !== undefined ? `${toolLabel(s.currentAction.tool)} ${target}` : toolLabel(s.currentAction.tool);
-  }
+  if (s.status === 'running' && s.currentAction !== undefined && !isQuietTool(s.currentAction.tool)) return actionLabel(s.currentAction);
   return s.branch !== undefined ? `${s.project} · ${s.branch}` : s.project;
+}
+
+const FORMATS = {
+  time: { hour: '2-digit', minute: '2-digit' },
+  weekday: { weekday: 'short' },
+  date: { day: 'numeric', month: 'short' },
+} as const satisfies Record<string, Intl.DateTimeFormatOptions>;
+
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/** Building a formatter is far dearer than using one, and every row of a list asks for the same: one per language and kind. */
+function formatter(language: string, kind: keyof typeof FORMATS): Intl.DateTimeFormat {
+  const key = `${language}|${kind}`;
+  let f = formatters.get(key);
+  if (f === undefined) {
+    f = new Intl.DateTimeFormat(language, FORMATS[kind]);
+    formatters.set(key, f);
+  }
+  return f;
 }
 
 /**
@@ -56,7 +77,7 @@ export function sessionDetail(s: SessionView): string {
  * "14:30" today, "Thu 14:30" within the week, "14 Nov 14:30" beyond.
  */
 export function formatWhen(at: number, now: number, language: string): string {
-  const time = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' }).format(at);
+  const time = formatter(language, 'time').format(at);
   const startOfDay = (ms: number): number => {
     const d = new Date(ms);
     d.setHours(0, 0, 0, 0);
@@ -64,8 +85,8 @@ export function formatWhen(at: number, now: number, language: string): string {
   };
   const days = Math.round((startOfDay(at) - startOfDay(now)) / DAY);
   if (days === 0) return time;
-  if (days > 0 && days < 7) return `${new Intl.DateTimeFormat(language, { weekday: 'short' }).format(at)} ${time}`;
-  return `${new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short' }).format(at)} ${time}`;
+  if (days > 0 && days < 7) return `${formatter(language, 'weekday').format(at)} ${time}`;
+  return `${formatter(language, 'date').format(at)} ${time}`;
 }
 
 /** Resident memory in whole megabytes; under one, one. */

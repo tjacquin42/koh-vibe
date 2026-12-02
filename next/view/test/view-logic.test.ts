@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SIDEBAR_TABS, type ArtifactView, type RoutineView } from '../../src/shared/protocol';
 import { moveBefore, normalizeOrder } from '../src/order';
 import { sampleSnapshot } from '../src/fixture';
@@ -173,6 +173,19 @@ describe('formatWhen and megabytes', () => {
     expect(formatWhen(at(14, 16, 5), at(14, 9), 'fr')).toBe('16:05');
     expect(formatWhen(at(16, 8), at(14, 9), 'fr')).toMatch(/^lun\.? 08:00$/);
     expect(formatWhen(at(28, 8), at(14, 9), 'fr')).toMatch(/^28 nov\.? 08:00$/);
+  });
+
+  it('builds its formatters once per language, not once per call — a list asks for hundreds', () => {
+    const built = vi.spyOn(Intl, 'DateTimeFormat');
+    try {
+      for (let i = 0; i < 20; i += 1) formatWhen(at(14, 16, i), at(14, 9), 'sv');
+      for (let i = 0; i < 20; i += 1) formatWhen(at(16, 8, i), at(14, 9), 'sv');
+      for (let i = 0; i < 20; i += 1) formatWhen(at(28, 8, i), at(14, 9), 'sv');
+      // The time, the weekday, the date: three kinds, however many moments.
+      expect(built).toHaveBeenCalledTimes(3);
+    } finally {
+      built.mockRestore();
+    }
   });
 
   it('rounds memory to whole megabytes, never zero', () => {
