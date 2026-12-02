@@ -53,7 +53,7 @@ export interface KnownSession {
  * project win over the transcript's, so the cockpit names things as the
  * sidebar does.
  */
-export function toActivityView(states: readonly FileState[], now: number, since: number, known: ReadonlyMap<string, KnownSession>): ActivityView {
+export function toActivityView(states: readonly FileState[], known: ReadonlyMap<string, KnownSession>): ActivityView {
   interface Acc {
     row: ActivitySessionView;
     stamps: number[];
@@ -106,5 +106,5 @@ export function toActivityView(states: readonly FileState[], now: number, since:
   }
   sessions.sort((a, b) => b.lastAt - a.lastAt);
   feed.sort((a, b) => b.at - a.at);
-  return { at: now, since, sessions, feed: feed.slice(0, FEED_LINES) };
+  return { sessions, feed: feed.slice(0, FEED_LINES) };
 }

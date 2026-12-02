@@ -18,7 +18,7 @@ import { diskFiles, recentTranscripts, type TranscriptFiles } from '../transcrip
 import { lineTime, parseLine, type Entry, type Usage } from './transcript';
 
 /** The rolling window the cockpit looks over. */
-export const WINDOW_MS = 24 * 60 * 60 * 1000;
+const WINDOW_MS = 24 * 60 * 60 * 1000;
 /** How many feed items a transcript keeps — the feed shows the latest few hundred across all of them. */
 const MAX_ITEMS = 300;
 const CHUNK = 1 << 20;

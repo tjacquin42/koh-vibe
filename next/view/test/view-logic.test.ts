@@ -220,7 +220,7 @@ describe('cockpit sections', () => {
     const H = 3_600_000;
     const now = 10 * H;
     const lane = (id: string, busy: [number, number][]) => ({ id, project: 'p', tokens: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 }, subagentTokens: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 }, subagents: 0, busy, tail: [], lastAt: 0 });
-    const lanes = timelineLanes({ at: now, since: 0, feed: [], sessions: [lane('in', [[5 * H, 7 * H], [9 * H, 11 * H]]), lane('out', [[0, H]])] }, now, 4 * H);
+    const lanes = timelineLanes({ feed: [], sessions: [lane('in', [[5 * H, 7 * H], [9 * H, 11 * H]]), lane('out', [[0, H]])] }, now, 4 * H);
     expect(lanes.map((l) => l.session.id)).toEqual(['in']);
     // The span is 6 h → 10 h: the first stretch (5 h → 7 h) is cut to its last hour.
     expect(lanes[0]?.bars).toEqual([

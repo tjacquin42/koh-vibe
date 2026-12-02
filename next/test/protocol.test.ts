@@ -14,7 +14,6 @@ describe('parseViewMessage', () => {
 
   it('accepts the known messages', () => {
     expect(parseViewMessage({ type: 'ready' })).toEqual({ type: 'ready' });
-    expect(parseViewMessage({ type: 'reload' })).toEqual({ type: 'reload' });
     expect(parseViewMessage({ type: 'openCockpit' })).toEqual({ type: 'openCockpit' });
     expect(parseViewMessage({ type: 'openCockpit', sessionId: 'abc' })).toEqual({ type: 'openCockpit', sessionId: 'abc' });
     expect(parseViewMessage({ type: 'tab', tab: 'processes' })).toEqual({ type: 'tab', tab: 'processes' });

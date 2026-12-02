@@ -128,7 +128,7 @@ export function rankSpend(files: Iterable<FileSpend>, now: number, top: number =
         return v.title === undefined ? entry : { ...entry, title: v.title };
       });
   }
-  return { at: now, windows };
+  return { windows };
 }
 
 /** The transcripts on disk, and their reading — kept between passes. */

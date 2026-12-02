@@ -24,7 +24,7 @@ import { readCredentials, type CloudDeps } from '../../../src/cloud/account';
 import { logged } from '../../../src/cloud/log';
 import { send } from '../../../src/cloud/request';
 import { killAll } from '../../../src/process/kill';
-import { ActivityIndex, WINDOW_MS } from './activity/index';
+import { ActivityIndex } from './activity/index';
 import { toActivityView } from './activity/view';
 import { buildSheet, readAgentMetas } from './activity/sheet';
 import { homedir } from 'node:os';
@@ -124,7 +124,8 @@ interface ViewActions {
   /** Once the view has its first message: the cockpit is told which sheet to open, if one waits. */
   ready(post: (m: HostMessage) => void): void;
   act(action: Action): Promise<ActionResult>;
-  showTab(tab: SidebarTab | undefined): void;
+  /** Settled once what only that tab shows has been read, when it had to be. */
+  showTab(tab: SidebarTab | undefined): Promise<void>;
   openArtifact(slug: string): void;
   /** A right-click item, on the row it was opened on (menus.ts). */
   menu(item: string, context: Record<string, unknown>): Promise<void>;
@@ -226,14 +227,11 @@ function connect(
       case 'sheet':
         actions.sheet(msg.sessionId);
         return;
-      case 'reload':
-        await hub.refresh();
-        return;
       case 'openCockpit':
         actions.openCockpit(msg.sessionId);
         return;
       case 'tab':
-        actions.showTab(msg.tab);
+        await actions.showTab(msg.tab);
         return;
       case 'openSession':
         actions.openSession(msg.sessionId);
@@ -262,7 +260,7 @@ function connect(
   });
   return {
     dispose(): void {
-      actions.showTab(undefined);
+      void actions.showTab(undefined);
       client?.dispose();
       sub.dispose();
     },
@@ -412,16 +410,14 @@ export function activate(context: vscode.ExtensionContext): void {
             return undefined;
           }
           activity ??= new ActivityIndex(transcripts);
-          const now = Date.now();
-          await activity.refresh(now);
-          return toActivityView(activity.states, now, now - WINDOW_MS, known);
+          await activity.refresh(Date.now());
+          return toActivityView(activity.states, known);
         },
         sheet: async () => {
           if (cockpit === undefined || activity === undefined || sheetFor === undefined) return undefined;
           const id = sheetFor;
           const states = activity.states.filter((s) => s.sessionId === id);
-          const now = Date.now();
-          return buildSheet(states, id, now - WINDOW_MS, await readAgentMetas(states), homedir());
+          return buildSheet(states, id, await readAgentMetas(states), homedir());
         },
       });
     },
@@ -650,16 +646,16 @@ export function activate(context: vscode.ExtensionContext): void {
       reopenClosed: reopen,
       openArtifact: (slug) => void artifacts.open(slug),
       menu: (item, ctx) => runMenu(item, ctx, menuDeps),
-      showTab(tab) {
+      async showTab(tab) {
         const shown = tab !== undefined && showing(tab);
         if (tab === undefined) tabs.delete(key);
         else tabs.set(key, tab);
-        // A tab no view showed yet, with a reading of its own: the processes,
-        // the conversations' spending (spend.ts) — read now, not at the next build.
-        if ((tab === 'usage' || tab === 'processes') && !shown) void hub.refresh();
         // A cloud tab just shown: its list may be stale; refresh(false) asks
         // claude.ai only if the shared cache is older than five minutes.
         if (tab === 'artifacts' || tab === 'routines') void cloud.refresh(tab, false);
+        // A tab no view showed yet, with a reading of its own: the processes,
+        // the conversations' spending (spend.ts) — read now, not at the next build.
+        if ((tab === 'usage' || tab === 'processes') && !shown) await hub.refresh();
       },
     };
   };

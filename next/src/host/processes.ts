@@ -44,7 +44,6 @@ export async function scanProcesses(deps: ProcessDeps, now: number, callsOf: Age
   const [table, live] = await Promise.all([deps.table(), deps.live()]);
   const bySession = withAgents(processesBySession(table, live), callsOf, now);
   return {
-    at: now,
     bySession: Object.fromEntries([...bySession].map(([id, procs]) => [id, procs.map(toProcessView)])),
   };
 }

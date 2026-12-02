@@ -296,7 +296,6 @@ export async function buildSnapshot(home: string, now: number, extras: SnapshotE
     extras.transcripts !== undefined && s.status === 'idle' && s.title === undefined && s.toolCount === 0 && s.endedAt === undefined ? { ...s, fresh: true as const } : s,
   );
   const snap: Snapshot = {
-    at: now,
     sessions,
     folders,
     unfiled,

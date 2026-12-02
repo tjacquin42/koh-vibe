@@ -86,7 +86,6 @@ function add(into: TokenCount, u: TokenCount): void {
 export function buildSheet(
   states: readonly FileState[],
   sessionId: string,
-  since: number,
   metas: ReadonlyMap<string, AgentMeta>,
   home: string,
 ): SessionSheetView | undefined {
@@ -142,7 +141,6 @@ export function buildSheet(
         label: meta.description ?? firstPrompt ?? agentId,
         tokens: stTokens,
         tools: toolCalls,
-        firstAt: Math.min(...stamps),
         lastAt: Math.max(...stamps),
       };
       if (meta.agentType !== undefined) a.type = meta.agentType;
@@ -155,7 +153,6 @@ export function buildSheet(
   agents.sort((a, b) => b.lastAt - a.lastAt);
   const sheet: SessionSheetView = {
     id: sessionId,
-    since,
     tools: tools.slice(0, SHEET_TOOLS),
     toolCount: tools.length,
     agents,

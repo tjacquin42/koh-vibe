@@ -8,7 +8,6 @@ export function sampleSnapshot(now: number): Snapshot {
   const ago = (min: number): number => now - min * 60_000;
   const later = (min: number): number => now + min * 60_000;
   return {
-    at: now,
     sessions: [
       {
         id: 's1',
@@ -57,7 +56,6 @@ export function sampleSnapshot(now: number): Snapshot {
     // As in Antigravity: no integrated browser, so artifacts open in the browser only.
     editor: { name: 'Antigravity IDE', integratedBrowser: false },
     spend: {
-      at: ago(1),
       windows: {
         '5h': [
           { sessionId: 's1', share: 0.46 },
@@ -100,8 +98,6 @@ export function sampleSnapshot(now: number): Snapshot {
     // The tab in front: « Write the release notes » (sections.ts activeSessionId).
     activeTab: { label: 'Write the release notes', sessionId: 's3' },
     activity: {
-      at: now,
-      since: now - 24 * 60 * 60_000,
       sessions: [
         {
           id: 's2',
@@ -159,7 +155,6 @@ export function sampleSnapshot(now: number): Snapshot {
       ],
     },
     processes: {
-      at: now,
       bySession: {
         s2: [
           { pid: 4120, label: 'node mcp-server.js', kind: 'mcp', elapsed: 1080, rss: 82_000, depth: 0 },
@@ -179,7 +174,6 @@ export function sampleSheet(id: string, now: number): SessionSheetView {
   const tok = (input: number, output: number, cacheRead: number) => ({ input, output, cacheWrite: Math.round(input / 4), cacheRead });
   return {
     id,
-    since: now - 24 * 60 * 60_000,
     toolCount: 9,
     tools: [
       { at: ago(0.5), tool: 'Bash', target: 'pnpm test src/dates.test.ts' },
@@ -193,7 +187,7 @@ export function sampleSheet(id: string, now: number): SessionSheetView {
       { at: ago(11), tool: 'Read', target: 'dates.ts' },
     ],
     agents: [
-      { id: 'a1', label: 'Find every date parsed in UTC', type: 'Explore', model: 'haiku', tokens: tok(4_200, 900, 61_000), tools: 2, firstAt: ago(4), lastAt: ago(2), finished: true },
+      { id: 'a1', label: 'Find every date parsed in UTC', type: 'Explore', model: 'haiku', tokens: tok(4_200, 900, 61_000), tools: 2, lastAt: ago(2), finished: true },
     ],
     files: [
       { path: 'src/dates.ts', writes: 2, lastAt: ago(1) },

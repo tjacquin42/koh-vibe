@@ -102,7 +102,7 @@ describe('ActivityIndex', () => {
 
     const index = new ActivityIndex(root);
     await index.refresh(now);
-    let view = toActivityView(index.states, now, now - 86_400_000, new Map());
+    let view = toActivityView(index.states, new Map());
     expect(view.sessions).toHaveLength(1);
     const s = view.sessions[0];
     expect(s?.title).toBe('Shop work');
@@ -116,7 +116,7 @@ describe('ActivityIndex', () => {
     await appendFile(join(proj, 's1.jsonl'), `${assistant(now - 60_000, 'm2', [{ type: 'text', text: 'Fixed' }])}\n{"type":"user","half`);
     await touch(join(proj, 's1.jsonl'), now - 30_000);
     await index.refresh(now);
-    view = toActivityView(index.states, now, now - 86_400_000, new Map([['s1', { title: 'From another window', project: 'shop-front' }]]));
+    view = toActivityView(index.states, new Map([['s1', { title: 'From another window', project: 'shop-front' }]]));
     expect(view.sessions[0]?.tokens.input).toBe(4);
     expect(view.sessions[0]?.tail.at(-1)?.text).toBe('Fixed');
     expect(view.sessions[0]?.title).toBe('From another window');
@@ -129,9 +129,9 @@ describe('ActivityIndex', () => {
     await touch(join(proj, 's1.jsonl'), T0 + 600_000);
     const index = new ActivityIndex(root, nodeFs, 3_600_000);
     await index.refresh(now);
-    expect(toActivityView(index.states, now, now - 3_600_000, new Map()).sessions).toHaveLength(1);
+    expect(toActivityView(index.states, new Map()).sessions).toHaveLength(1);
     await index.refresh(now + 3_000_000);
-    expect(toActivityView(index.states, now + 3_000_000, now, new Map()).sessions).toHaveLength(0);
+    expect(toActivityView(index.states, new Map()).sessions).toHaveLength(0);
   });
 
   it('does not throw on a directory that does not exist', async () => {

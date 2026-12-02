@@ -227,9 +227,8 @@ describe('activate', () => {
     const view = sidebar();
     await view.webview.receive({ type: 'ready' });
     await view.webview.receive({ type: 'ready' });
-    const reload = recorded.commands.get('kohVibeNext.reload');
-    await view.webview.receive({ type: 'reload' });
-    expect(reload).toBeDefined();
+    // A tab with a reading of its own, shown for the first time: one more build.
+    await view.webview.receive({ type: 'tab', tab: 'usage' });
     const all = messages(view);
     const types = all.map((m) => m.type);
     expect(types.filter((t) => t === 'init')).toHaveLength(2);
@@ -246,19 +245,18 @@ describe('activate', () => {
     start(ExtensionMode.Production);
     const view = sidebar();
     await view.webview.receive({ type: 'ready' });
-    await view.webview.receive({ type: 'reload' });
+    // Another build, for a tab that reads something else.
+    await view.webview.receive({ type: 'tab', tab: 'usage' });
     const init = messages(view)[0];
     // Nobody looks at the processes: no `ps`, however many builds.
     expect(init?.type === 'init' && init.snapshot.processes).toBeUndefined();
     expect(fakeProcs.scans).toBe(0);
     await view.webview.receive({ type: 'tab', tab: 'processes' });
-    await view.webview.receive({ type: 'reload' });
     const last = messages(view).filter((m) => m.type === 'snapshot').at(-1);
     expect(last?.type === 'snapshot' && last.snapshot.processes?.bySession['a']?.map((p) => p.label)).toEqual(['node mcp.js']);
     // Back on another tab: read no more, and gone from what the views are sent.
     const scans = fakeProcs.scans;
-    await view.webview.receive({ type: 'tab', tab: 'sessions' });
-    await view.webview.receive({ type: 'reload' });
+    await view.webview.receive({ type: 'tab', tab: 'usage' });
     expect(fakeProcs.scans).toBe(scans);
     const after = messages(view).filter((m) => m.type === 'snapshot').at(-1);
     expect(after?.type === 'snapshot' && after.snapshot.processes).toBeUndefined();

@@ -14,18 +14,9 @@ export interface HubDeps {
   log(message: string): void;
 }
 
-/**
- * What a snapshot says, but for the moments its parts were read at: two
- * builds that read the same thing compare equal. No view shows those moments.
- */
+/** What a snapshot says: two builds that read the same thing compare equal. */
 export function contentKey(snap: Snapshot): string {
-  return JSON.stringify({
-    ...snap,
-    at: 0,
-    ...(snap.activity === undefined ? {} : { activity: { ...snap.activity, at: 0, since: 0 } }),
-    ...(snap.processes === undefined ? {} : { processes: { ...snap.processes, at: 0 } }),
-    ...(snap.sheet === undefined ? {} : { sheet: { ...snap.sheet, since: 0 } }),
-  });
+  return JSON.stringify(snap);
 }
 
 /**

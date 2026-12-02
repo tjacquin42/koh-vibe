@@ -28,7 +28,7 @@ const other = state(`/p/s2.jsonl`, 's2', false, [{ kind: 'tool', at: T, tool: 'R
 
 describe('session sheet', () => {
   it('gathers one conversation and its subagents, and nothing else', () => {
-    const sheet = buildSheet([own, sub, other], 's1', T - 1, new Map(), HOME);
+    const sheet = buildSheet([own, sub, other], 's1', new Map(), HOME);
     expect(sheet?.toolCount).toBe(4);
     expect(sheet?.tools.map((t) => t.tool)).toEqual(['Write', 'Edit', 'Bash', 'Edit']);
     expect(sheet?.tools[0]?.agent).toBe('abc');
@@ -38,7 +38,7 @@ describe('session sheet', () => {
   });
 
   it('lists the files written, relative to the conversation or under ~, never the full home', () => {
-    const sheet = buildSheet([own, sub], 's1', T - 1, new Map(), HOME);
+    const sheet = buildSheet([own, sub], 's1', new Map(), HOME);
     expect(sheet?.files).toEqual([
       { path: '~/notes.md', writes: 1, lastAt: T + 6 },
       { path: 'src/dates.ts', writes: 2, lastAt: T + 4 },
@@ -47,22 +47,22 @@ describe('session sheet', () => {
   });
 
   it('names a subagent by its meta, else by its prompt', () => {
-    const named = buildSheet([own, sub], 's1', T - 1, new Map([['abc', { description: 'Review task 3', agentType: 'Explore', model: 'sonnet', finished: true }]]), HOME);
+    const named = buildSheet([own, sub], 's1', new Map([['abc', { description: 'Review task 3', agentType: 'Explore', model: 'sonnet', finished: true }]]), HOME);
     expect(named?.agents).toEqual([
-      { id: 'abc', label: 'Review task 3', type: 'Explore', model: 'sonnet', finished: true, tokens: { input: 40, output: 0, cacheWrite: 0, cacheRead: 0 }, tools: 1, firstAt: T, lastAt: T + 6 },
+      { id: 'abc', label: 'Review task 3', type: 'Explore', model: 'sonnet', finished: true, tokens: { input: 40, output: 0, cacheWrite: 0, cacheRead: 0 }, tools: 1, lastAt: T + 6 },
     ]);
-    expect(buildSheet([own, sub], 's1', T - 1, new Map(), HOME)?.agents[0]?.label).toBe('Review the change carefully');
+    expect(buildSheet([own, sub], 's1', new Map(), HOME)?.agents[0]?.label).toBe('Review the change carefully');
   });
 
   it('caps the calls listed but keeps the count', () => {
     const many: Item[] = Array.from({ length: SHEET_TOOLS + 20 }, (_, i) => ({ kind: 'tool', at: T + i, tool: 'Read' }));
-    const sheet = buildSheet([state('/p/s3.jsonl', 's3', false, many)], 's3', T - 1, new Map(), HOME);
+    const sheet = buildSheet([state('/p/s3.jsonl', 's3', false, many)], 's3', new Map(), HOME);
     expect(sheet?.tools).toHaveLength(SHEET_TOOLS);
     expect(sheet?.toolCount).toBe(SHEET_TOOLS + 20);
   });
 
   it('has no sheet for a conversation with nothing in the window', () => {
-    expect(buildSheet([own], 'nope', T - 1, new Map(), HOME)).toBeUndefined();
+    expect(buildSheet([own], 'nope', new Map(), HOME)).toBeUndefined();
   });
 });
 

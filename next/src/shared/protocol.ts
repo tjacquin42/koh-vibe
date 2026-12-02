@@ -89,7 +89,6 @@ export interface SpendEntryView {
 
 /** Which conversations spent the most (host spend.ts). */
 export interface SpendView {
-  at: number;
   windows: Record<SpendWindow, SpendEntryView[]>;
 }
 
@@ -151,7 +150,6 @@ export interface ProcessView {
 }
 
 export interface ProcessesView {
-  at: number;
   /** What each live conversation is running, keyed by session id. Absent = nothing. */
   bySession: Record<string, ProcessView[]>;
 }
@@ -201,9 +199,6 @@ export interface ActivitySessionView {
  * views ask for.
  */
 export interface ActivityView {
-  at: number;
-  /** Start of the window. */
-  since: number;
   /** Most recently active first. */
   sessions: ActivitySessionView[];
   /** Newest first, across every conversation. */
@@ -229,7 +224,6 @@ export interface SheetAgentView {
   model?: string;
   tokens: TokenCount;
   tools: number;
-  firstAt: number;
   lastAt: number;
   /** From its meta file; absent when Claude Code did not say. */
   finished?: boolean;
@@ -251,7 +245,6 @@ export interface SheetFileView {
  */
 export interface SessionSheetView {
   id: string;
-  since: number;
   /** Newest first, capped. */
   tools: SheetToolView[];
   toolCount: number;
@@ -285,9 +278,12 @@ export interface ClosedView {
   resumable: boolean;
 }
 
+/**
+ * What the views show. Nothing in it says when it was built: two builds that
+ * read the same thing are the same snapshot, and are not sent twice (host
+ * hub.ts).
+ */
 export interface Snapshot {
-  /** When the host built it. */
-  at: number;
   sessions: SessionView[];
   folders: FolderView[];
   /** Ids of the sessions in no folder, in display order. */
@@ -392,7 +388,6 @@ export type HostMessage =
 export type ViewMessage =
   | { type: 'ready' }
   | { type: 'openCockpit'; sessionId?: string }
-  | { type: 'reload' }
   /** The tab the view now shows: the host reads only behind it what only it shows — the processes, the spending, the cloud lists. */
   | { type: 'tab'; tab: SidebarTab }
   /**
@@ -428,8 +423,6 @@ export function parseViewMessage(raw: unknown): ViewMessage | undefined {
   switch (raw['type']) {
     case 'ready':
       return { type: 'ready' };
-    case 'reload':
-      return { type: 'reload' };
     case 'openSession': {
       const id = raw['sessionId'];
       return typeof id === 'string' && id.length > 0 ? { type: 'openSession', sessionId: id } : undefined;

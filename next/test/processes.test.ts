@@ -26,7 +26,6 @@ function deps(): ProcessDeps {
 describe('scanProcesses', () => {
   it('lists each live conversation’s processes by kind, and leaves out the ones running nothing', async () => {
     const v = await scanProcesses(deps(), 5);
-    expect(v.at).toBe(5);
     expect(Object.keys(v.bySession)).toEqual(['a']);
     expect(v.bySession['a']?.map((p) => [p.pid, p.kind, p.depth])).toEqual([
       [11, 'mcp', 0],
