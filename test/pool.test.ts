@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { forEachLimit } from '../src/lib/pool';
+import { forEachLimit, mapLimit } from '../src/lib/pool';
 
 /** A task that stays in flight until `release()` — so that what runs at once is driven, not timed. */
 function gate(): { task: (item: number) => Promise<void>; started: number[]; inFlight: () => number; release: () => void } {
@@ -65,5 +65,25 @@ describe('forEachLimit', () => {
     });
     await expect(run).rejects.toThrow('boom');
     expect(started).toEqual([1, 2]);
+  });
+});
+
+describe('mapLimit', () => {
+  it('gives back what each task returned, in the order of the items — not the order they finished in', async () => {
+    const waits = [30, 0, 10];
+    const out = await mapLimit(waits, 3, (ms) => new Promise<string>((resolve) => setTimeout(() => resolve(`after ${ms}`), ms)));
+    expect(out).toEqual(['after 30', 'after 0', 'after 10']);
+  });
+
+  it('runs no more than the limit at once', async () => {
+    let inFlight = 0;
+    let most = 0;
+    await mapLimit([1, 2, 3, 4, 5, 6], 2, async () => {
+      inFlight += 1;
+      most = Math.max(most, inFlight);
+      await settle();
+      inFlight -= 1;
+    });
+    expect(most).toBe(2);
   });
 });

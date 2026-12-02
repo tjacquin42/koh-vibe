@@ -25,3 +25,12 @@ export async function forEachLimit<T>(items: Iterable<T>, limit: number, task: (
   };
   await Promise.all(Array.from({ length: Math.max(1, limit) }, worker));
 }
+
+/** The same, keeping what each task returns — in the order of the items, whatever order they finish in. */
+export async function mapLimit<T, R>(items: readonly T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  await forEachLimit(items.entries(), limit, async ([index, item]) => {
+    out[index] = await task(item);
+  });
+  return out;
+}

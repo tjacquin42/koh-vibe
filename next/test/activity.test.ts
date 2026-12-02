@@ -2,7 +2,7 @@ import { appendFile, mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ActivityIndex, nodeFs, sessionOfPath, startOffset, type FsDeps } from '../src/host/activity/index';
+import { ActivityIndex, nodeFs, startOffset, type FsDeps } from '../src/host/activity/index';
 import { firstLine, lineTime, parseLine, toolTarget } from '../src/host/activity/transcript';
 import { busyStretches, toActivityView } from '../src/host/activity/view';
 
@@ -47,13 +47,6 @@ describe('parseLine', () => {
     expect(toolTarget(undefined)).toBeUndefined();
     expect(firstLine('  ')).toBeUndefined();
     expect(lineTime(user(T0, 'x'))).toBe(T0);
-  });
-});
-
-describe('sessionOfPath', () => {
-  it('ties a subagent transcript to its parent conversation', () => {
-    expect(sessionOfPath('/p/proj/abc.jsonl')).toEqual({ sessionId: 'abc', subagent: false });
-    expect(sessionOfPath('/p/proj/abc/subagents/agent-1.jsonl')).toEqual({ sessionId: 'abc', subagent: true });
   });
 });
 

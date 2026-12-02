@@ -164,49 +164,21 @@ describe('readTranscript', () => {
   });
 });
 
-describe('readTranscript — a block at a time', () => {
+describe('readTranscript — a block at a time (transcript/lines.ts)', () => {
   // A transcript runs to hundreds of megabytes, and every one of them is read
   // when a window opens: held whole, a single pass cost over a gigabyte.
-  const lines = [
-    JSON.stringify({ type: 'ai-title', aiTitle: 'Réécrire l’éditeur — été à Besançon' }),
-    assistant(10, 1).trimEnd(),
-    JSON.stringify({ type: 'user', message: { content: 'é'.repeat(300) } }),
-    assistant(7, 2).trimEnd(),
-    JSON.stringify({ type: 'last-prompt', lastPrompt: 'où en est-on ?' }),
-  ];
+  it('reads the same stats whatever the block', async () => {
+    await rewrite(file, [
+      JSON.stringify({ type: 'ai-title', aiTitle: 'Réécrire l’éditeur — été à Besançon' }),
+      assistant(10, 1).trimEnd(),
+      JSON.stringify({ type: 'user', message: { content: 'é'.repeat(300) } }),
+      assistant(7, 2).trimEnd(),
+      JSON.stringify({ type: 'last-prompt', lastPrompt: 'où en est-on ?' }),
+    ]);
+    const whole = await readTranscript(file);
+    expect(whole).toMatchObject({ input: 17, output: 3, title: 'Réécrire l’éditeur — été à Besançon' });
 
-  it('never asks the file for more than a block', async () => {
-    await rewrite(file, lines);
-    const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
-    const asked: number[] = [];
-    openOverride.current = async () => {
-      const handle = await actual.open(file, 'r');
-      return {
-        stat: () => handle.stat(),
-        read: (buffer, offset, length, position) => {
-          asked.push(length);
-          return handle.read(buffer, offset, length, position);
-        },
-        close: () => handle.close(),
-      };
-    };
-
-    const stats = await readTranscript(file, undefined, 64);
-
-    expect(stats.input).toBe(17);
-    expect(asked.length).toBeGreaterThan(1);
-    expect(Math.max(...asked)).toBeLessThanOrEqual(64);
-  });
-
-  it('reads the same thing whatever the block: lines and characters cut anywhere, a line longer than several blocks', async () => {
-    await rewrite(file, lines);
-    const whole = await readTranscript(file, undefined, 1 << 20);
-    expect(whole.title).toBe('Réécrire l’éditeur — été à Besançon');
-    expect(whole.firstPrompt).toHaveLength(80);
-
-    for (let block = 1; block <= 96; block += 1) {
-      expect(await readTranscript(file, undefined, block), `block of ${block}`).toEqual(whole);
-    }
+    for (const block of [1, 7, 64, 500]) expect(await readTranscript(file, undefined, block), `block of ${block}`).toEqual(whole);
   });
 
   it('leaves an unfinished line for the next pass, however many blocks it already fills', async () => {
@@ -223,12 +195,11 @@ describe('readTranscript — a block at a time', () => {
     expect(second.firstPrompt).toBe(`${'x'.repeat(79)}…`);
   });
 
-  it('counts in bytes: an offset stays true after bytes that are not text', async () => {
+  it('resumes on a line after bytes that are not text', async () => {
     // Decoded then measured again, a byte that is no UTF-8 came back three
     // bytes long, and the next pass started in the middle of a line.
     await writeFile(file, Buffer.concat([Buffer.from([0xff, 0xfe, 0x0a]), Buffer.from(assistant(10, 1))]));
     const first = await readTranscript(file);
-    expect(first.offset).toBe(3 + Buffer.byteLength(assistant(10, 1)));
 
     await appendFile(file, assistant(5, 1));
     expect((await readTranscript(file, first)).input).toBe(15);

@@ -13,8 +13,8 @@
  * after that only what was appended is read. Lines are tested with a cheap
  * pattern before any `JSON.parse` (transcript.ts).
  */
-import { open, readdir, stat } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { open } from 'node:fs/promises';
+import { diskFiles, recentTranscripts, type TranscriptFiles } from '../transcripts';
 import { lineTime, parseLine, type Entry, type Usage } from './transcript';
 
 /** The rolling window the cockpit looks over. */
@@ -47,37 +47,12 @@ export interface FileState {
   items: Item[];
 }
 
-export interface FsDeps {
-  listProjectDirs(root: string): Promise<string[]>;
-  listJsonl(dir: string): Promise<string[]>;
-  stat(path: string): Promise<{ size: number; mtimeMs: number } | undefined>;
+export interface FsDeps extends TranscriptFiles {
   read(path: string, start: number, length: number): Promise<Buffer>;
 }
 
 export const nodeFs: FsDeps = {
-  async listProjectDirs(root) {
-    try {
-      const names = await readdir(root, { withFileTypes: true });
-      return names.filter((d) => d.isDirectory()).map((d) => join(root, d.name));
-    } catch {
-      return [];
-    }
-  },
-  async listJsonl(dir) {
-    try {
-      return (await readdir(dir)).filter((n) => n.endsWith('.jsonl')).map((n) => join(dir, n));
-    } catch {
-      return [];
-    }
-  },
-  async stat(path) {
-    try {
-      const s = await stat(path);
-      return { size: s.size, mtimeMs: s.mtimeMs };
-    } catch {
-      return undefined;
-    }
-  },
+  ...diskFiles,
   async read(path, start, length) {
     const handle = await open(path, 'r');
     try {
@@ -89,13 +64,6 @@ export const nodeFs: FsDeps = {
     }
   },
 };
-
-/** `<project>/<id>.jsonl` is a conversation; `<project>/<id>/subagents/agent-*.jsonl` belongs to `<id>`. */
-export function sessionOfPath(path: string): { sessionId: string; subagent: boolean } {
-  const dir = dirname(path);
-  if (basename(dir) === 'subagents') return { sessionId: basename(dirname(dir)), subagent: true };
-  return { sessionId: basename(path, '.jsonl'), subagent: false };
-}
 
 /**
  * The byte offset of the first line at or after `since`, reading from the end.
@@ -192,31 +160,14 @@ export class ActivityIndex {
   /** Every transcript touched within the window, read up to its current end. */
   async refresh(now: number): Promise<void> {
     const since = now - this.windowMs;
-    const dirs = await this.fs.listProjectDirs(this.projectsDir);
-    const recent: { path: string; size: number; mtimeMs: number }[] = [];
-    const statRecent = async (path: string): Promise<boolean> => {
-      const s = await this.fs.stat(path);
-      if (s === undefined || s.mtimeMs < since) return false;
-      recent.push({ path, ...s });
-      return true;
-    };
-    for (const dir of dirs) {
-      for (const p of await this.fs.listJsonl(dir)) {
-        // Subagents live under the parent's id, and a parent writes when it
-        // starts one: only a parent touched within the window is searched.
-        if (!(await statRecent(p))) continue;
-        for (const sub of await this.fs.listJsonl(join(dir, basename(p, '.jsonl'), 'subagents'))) await statRecent(sub);
-      }
-    }
     const seen = new Set<string>();
-    for (const s of recent) {
+    for (const s of await recentTranscripts(this.projectsDir, since, this.fs)) {
       const path = s.path;
       seen.add(path);
       let state = this.files.get(path);
       if (state !== undefined && (s.size < state.offset || s.size < state.size)) state = undefined; // replaced or truncated
       if (state === undefined) {
-        const who = sessionOfPath(path);
-        state = { path, ...who, offset: await startOffset(this.fs, path, s.size, since), size: s.size, mtimeMs: s.mtimeMs, usage: new Map(), items: [] };
+        state = { path, sessionId: s.sessionId, subagent: s.subagent, offset: await startOffset(this.fs, path, s.size, since), size: s.size, mtimeMs: s.mtimeMs, usage: new Map(), items: [] };
         // The title and cwd sit wherever Claude Code last wrote them, often before the window.
         await this.readHeader(state);
         this.files.set(path, state);

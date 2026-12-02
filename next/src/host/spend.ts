@@ -13,9 +13,10 @@
  * touched within the week, and what is older than the week dropped. A
  * conversation's subagents (`<id>/subagents/*.jsonl`) count towards it.
  */
-import { open, readdir, stat } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { open } from 'node:fs/promises';
+import { readLines } from '../../../src/transcript/lines';
 import type { SpendEntryView, SpendView, SpendWindow } from '../shared/protocol';
+import { recentTranscripts } from './transcripts';
 
 const HOUR = 3_600_000;
 export const SPEND_WINDOWS: Record<SpendWindow, number> = { '5h': 5 * HOUR, '24h': 24 * HOUR, '7d': 7 * 24 * HOUR };
@@ -154,45 +155,28 @@ export class Spend {
 
   private async pass(now: number): Promise<SpendView> {
     const since = now - WEEK;
-    for (const [path, sessionId] of await this.transcripts(since)) {
+    const moved = new Set<string>();
+    for (const { path, sessionId } of await recentTranscripts(this.projectsDir, since)) {
+      // A conversation's transcript and its subagents', nothing else that ends in .jsonl.
+      if (!ID.test(sessionId)) continue;
+      moved.add(path);
       const file = this.files.get(path) ?? { sessionId, offset: 0, seen: new Set<string>(), points: [] };
       this.files.set(path, file);
       await this.readFrom(path, file, since);
     }
     for (const [path, f] of this.files) {
       f.points = f.points.filter((p) => p.at >= since);
-      if (f.points.length === 0 && f.offset > 0 && !(await touchedSince(path, since))) this.files.delete(path);
+      if (f.points.length === 0 && f.offset > 0 && !moved.has(path)) this.files.delete(path);
     }
     this.last = rankSpend(this.files.values(), now);
     return this.last;
   }
 
-  /** Every transcript touched within the week, with the conversation it counts towards. */
-  private async transcripts(since: number): Promise<Map<string, string>> {
-    const out = new Map<string, string>();
-    const projects = await readdir(this.projectsDir).catch(() => [] as string[]);
-    for (const project of projects) {
-      const dir = join(this.projectsDir, project);
-      const names = await readdir(dir).catch(() => [] as string[]);
-      for (const name of names) {
-        const id = name.endsWith('.jsonl') ? basename(name, '.jsonl') : name;
-        if (!ID.test(id)) continue;
-        if (name.endsWith('.jsonl')) {
-          const path = join(dir, name);
-          if (await touchedSince(path, since)) out.set(path, id);
-          continue;
-        }
-        const agents = join(dir, name, 'subagents');
-        for (const a of await readdir(agents).catch(() => [] as string[])) {
-          const path = join(agents, a);
-          if (a.endsWith('.jsonl') && (await touchedSince(path, since))) out.set(path, id);
-        }
-      }
-    }
-    return out;
-  }
-
-  /** Reads the whole lines added since the last pass; a line still being written waits for the next. */
+  /**
+   * Reads the whole lines added since the last pass, a block at a time — the
+   * first pass reads a week of transcripts from their first byte; a line
+   * still being written waits for the next.
+   */
   private async readFrom(path: string, file: FileSpend, since: number): Promise<void> {
     const handle = await open(path, 'r').catch(() => undefined);
     if (handle === undefined) return;
@@ -204,21 +188,9 @@ export class Spend {
         file.seen.clear();
         file.points = [];
       }
-      if (size === file.offset) return;
-      const buffer = Buffer.allocUnsafe(size - file.offset);
-      const { bytesRead } = await handle.read(buffer, 0, buffer.length, file.offset);
-      const chunk = buffer.subarray(0, bytesRead);
-      const lastBreak = chunk.lastIndexOf(0x0a);
-      if (lastBreak < 0) return;
-      takeLines(file, chunk.subarray(0, lastBreak).toString('utf8').split('\n'), since);
-      file.offset += lastBreak + 1;
+      file.offset = await readLines(handle, file.offset, size, (lines) => takeLines(file, lines, since));
     } finally {
       await handle.close();
     }
   }
-}
-
-async function touchedSince(path: string, since: number): Promise<boolean> {
-  const s = await stat(path).catch(() => undefined);
-  return s !== undefined && s.mtimeMs >= since;
 }

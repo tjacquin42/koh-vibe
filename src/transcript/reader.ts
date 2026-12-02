@@ -1,5 +1,6 @@
 import { open } from 'node:fs/promises';
 import { isRecord } from '../lib/json';
+import { BLOCK_BYTES, readLines } from './lines';
 
 export interface TranscriptStats {
   offset: number;
@@ -144,22 +145,10 @@ function absorb(stats: TranscriptStats, line: string): void {
 }
 
 /**
- * How much of a transcript is held at a time. A transcript runs to hundreds
- * of megabytes, and all of them are read when a window opens: held whole,
- * that pass took over a gigabyte of memory and stopped the extension host for
- * half a second at a stretch. Only a line longer than a block is held whole —
- * it has to be parsed in one piece.
- */
-const BLOCK_BYTES = 1 << 20;
-
-const LINE_BREAK = 0x0a;
-
-/**
- * Reads a JSONL transcript from `from.offset`, a block at a time. The offset
- * only advances up to the last line break: a line still being written is
- * reread on the next pass rather than counted half-done. It is counted in the
- * file's own bytes, never in decoded text: a byte that is not UTF-8 decodes
- * to a character three bytes long.
+ * Reads a JSONL transcript from `from.offset`, a block at a time
+ * (transcript/lines.ts). The offset only advances up to the last line break:
+ * a line still being written is reread on the next pass rather than counted
+ * half-done.
  */
 export async function readTranscript(path: string, from?: TranscriptStats, blockBytes = BLOCK_BYTES): Promise<TranscriptStats> {
   const requested = from ?? EMPTY;
@@ -179,33 +168,15 @@ export async function readTranscript(path: string, from?: TranscriptStats, block
     // the start, so as not to keep stale totals indefinitely.
     const start = size < requested.offset ? EMPTY : requested;
     const stats: TranscriptStats = { ...start };
-
-    const block = Buffer.allocUnsafe(Math.max(1, Math.min(blockBytes, size - start.offset)));
-    // The beginning of a line the blocks read so far did not finish.
-    const unfinished: Buffer[] = [];
-    let position = start.offset;
-    while (position < size) {
-      const wanted = Math.min(block.length, size - position);
-      // Bounded to bytesRead: beyond that the block holds what was there
-      // before — uninitialized memory, or the previous block — which must
-      // never be decoded.
-      const { bytesRead } = await handle.read(block, 0, wanted, position);
-      let lineStart = 0;
-      for (let at = block.indexOf(LINE_BREAK); at >= 0 && at < bytesRead; at = block.indexOf(LINE_BREAK, lineStart)) {
-        const end = block.subarray(lineStart, at);
-        const line = unfinished.length === 0 ? end : Buffer.concat([...unfinished, end]);
-        unfinished.length = 0;
-        if (line.length > 0) absorb(stats, line.toString('utf8'));
-        lineStart = at + 1;
-        stats.offset = position + lineStart;
-      }
-      // Copied: the block is written over by the next read.
-      if (lineStart < bytesRead) unfinished.push(Buffer.from(block.subarray(lineStart, bytesRead)));
-      position += bytesRead;
-      // Fewer bytes than its size promised: the file was cut short meanwhile.
-      if (bytesRead < wanted) break;
-    }
-
+    stats.offset = await readLines(
+      handle,
+      start.offset,
+      size,
+      (lines) => {
+        for (const line of lines) if (line.length > 0) absorb(stats, line);
+      },
+      blockBytes,
+    );
     if (stats.offset !== start.offset) stats.title = titleOf(stats);
     return stats;
   } finally {

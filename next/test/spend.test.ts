@@ -1,8 +1,27 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BLOCK_BYTES } from '../../src/transcript/lines';
 import { rankSpend, Spend, takeLines, weightOf, type FileSpend } from '../src/host/spend';
+
+// How much of a file each read asks for: a week of transcripts weighs
+// hundreds of megabytes, and none of them may be held whole.
+const { asked } = vi.hoisted(() => ({ asked: [] as number[] }));
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  const open: typeof actual.open = async (...args) => {
+    const handle = await actual.open(...args);
+    const read = handle.read.bind(handle) as (buffer: Buffer, offset: number, length: number, position: number) => ReturnType<typeof handle.read>;
+    handle.read = ((buffer: Buffer, offset: number, length: number, position: number) => {
+      asked.push(length);
+      return read(buffer, offset, length, position);
+    }) as typeof handle.read;
+    return handle;
+  };
+  return { ...actual, open };
+});
 
 const NOW = Date.UTC(2026, 10, 15, 12, 0);
 const HOUR = 3_600_000;
@@ -73,5 +92,27 @@ describe('Spend, on disk', () => {
     await writeFile(join(project, `${B}.jsonl`), `${answer('m3', HOUR, { input_tokens: 100 })}\n${answer('m4', HOUR, { input_tokens: 300 })}\n`);
     const second = await spend.refresh(NOW);
     expect(second.windows['5h'][0]?.sessionId).toBe(B);
+  });
+
+  it('reads a long transcript a block at a time, and counts the same', async () => {
+    const project = join(root, '-Users-dev-projet');
+    await mkdir(project, { recursive: true });
+    // A block and a half of tool results, an answer at each end and one in the middle.
+    const filler = `${JSON.stringify({ type: 'user', message: { content: 'x'.repeat(1_000) } })}\n`;
+    const half = filler.repeat(Math.ceil((BLOCK_BYTES * 0.75) / filler.length));
+    await writeFile(
+      join(project, `${A}.jsonl`),
+      `${answer('m1', HOUR, { input_tokens: 100 })}\n${half}${answer('m2', HOUR, { input_tokens: 100 })}\n${half}${answer('m3', HOUR, { input_tokens: 100 })}\n`,
+    );
+    await writeFile(join(project, `${B}.jsonl`), `${answer('m4', HOUR, { input_tokens: 100 })}\n`);
+    asked.length = 0;
+
+    const ranked = await new Spend(root).refresh(NOW);
+
+    expect(ranked.windows['5h'].map((e) => [e.sessionId, Math.round(e.share * 100)])).toEqual([
+      [A, 75],
+      [B, 25],
+    ]);
+    expect(Math.max(...asked)).toBeLessThanOrEqual(BLOCK_BYTES);
   });
 });
