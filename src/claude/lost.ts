@@ -40,3 +40,50 @@ export function lostSessions(sessions: Iterable<Session>, live: ReadonlyMap<stri
   }
   return out;
 }
+
+/**
+ * How often the registry is asked whether every open conversation still has
+ * a process. Not at every render: a conversation that lost its process a
+ * minute ago and one that lost it two seconds ago read the same on a
+ * dashboard, and the answer costs a directory listing each time.
+ */
+export const LOST_CHECK_MS = 60_000;
+
+export interface LostCheckDeps {
+  /** Claude Code's registry of running sessions (registry.ts). */
+  live(): Promise<ReadonlyMap<string, LiveSession>>;
+  /** Tells `Gone` for one conversation, through the spool. */
+  tell(s: Session): Promise<void>;
+  now(): number;
+}
+
+/**
+ * Tells `Gone` to the conversations whose process is gone and never said so,
+ * so that their row stops saying « working ». The drain applies it like the
+ * `SessionEnd` they never sent, and the list is drawn again.
+ *
+ * Never fails: an unreadable registry, a spool that cannot be written —
+ * nothing is concluded, and the next look finds them again.
+ */
+export class LostCheck {
+  private lookedAt = 0;
+
+  constructor(private readonly deps: LostCheckDeps) {}
+
+  async look(sessions: Iterable<Session>): Promise<void> {
+    const now = this.deps.now();
+    if (now - this.lookedAt < LOST_CHECK_MS) return;
+    this.lookedAt = now;
+    try {
+      const lost = lostSessions(sessions, await this.deps.live(), now);
+      await Promise.all(lost.map((s) => this.deps.tell(s)));
+    } catch {
+      // Nothing is concluded.
+    }
+  }
+
+  /** The next look is not paced: what no longer runs is told so now, not in a minute. */
+  soon(): void {
+    this.lookedAt = 0;
+  }
+}

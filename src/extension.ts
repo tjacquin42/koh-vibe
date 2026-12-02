@@ -6,7 +6,7 @@ import * as vscode from 'vscode';
 import { declineSkill, refreshSkill, replaceSkill, skillPaths } from './skill/install';
 import { claudeHome, claudeSessionsDir, claudeSettingsFile, closedFile, groupsFile, kohVibeHome, legacyHome, settingsFile, spoolDirs, transcriptStatsFile } from './paths';
 import { readLiveSessions } from './claude/registry';
-import { lostSessions } from './claude/lost';
+import { LostCheck } from './claude/lost';
 import { rescanLiveSessions } from './claude/rescan';
 import { killAll } from './process/kill';
 import type { SessionProcess } from './process/classify';
@@ -42,9 +42,9 @@ import { Reopening } from './ui/reopening';
 import { showBusy } from './ui/busy';
 import { dropEndedWithoutTranscript, ensureDirs, hideSession, pruneRejected, readSession, readSessions, removeSession, writeSession } from './spool/persist';
 import { appendLocalEvent, SpoolWatcher } from './spool/watcher';
-import { applyDrop, createGroupCommand, fileArtifactsCommand, fileSessionCommand, reorderGroupsCommand, runGroupAction } from './groups/commands';
 import { readGroups } from './groups/store';
 import { registerFolderCommands } from './ui/folder-commands';
+import { folderFiling } from './ui/folder-filing';
 import { registerProcessCommands } from './ui/process-commands';
 import { registerSettingsCommands } from './ui/settings-commands';
 import { registerSessionCommands } from './ui/session-commands';
@@ -92,13 +92,6 @@ const RESCAN_LATE_MS = 20_000;
  * in another editor — the case this exists for — is the only one left.
  */
 const RESCAN_AFTER_VANISH_MS = 5_000;
-/**
- * How often the registry is asked whether every open conversation still has
- * a process (claude/lost.ts). Not at every render: a conversation that lost
- * its process a minute ago and one that lost it two seconds ago read the
- * same on a dashboard, and the answer costs a directory listing each time.
- */
-const LOST_CHECK_MS = 60_000;
 
 /**
  * Brings the installed skill to this version — silently, the usual case. Asks
@@ -223,13 +216,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         else await vscode.commands.executeCommand('claude-vscode.editor.open', undefined, text);
       },
       mine: (s) => s.origin === 'vscode' && claims(folders, s.cwd),
-      file: async (id, group) => {
-        await runGroupAction(
-          () => fileSessionCommand(groupsPath, id, group),
-          (message) => void vscode.window.showErrorMessage(message),
-        );
-        await render();
-      },
+      file: filing.fileSession,
       wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       now: Date.now,
     });
@@ -291,26 +278,13 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       return [];
     }
   };
-  let lostCheckedAt = 0;
-  /**
-   * Tells `Gone` to the conversations whose process is gone and never said so
-   * — killed in the middle of its work, or taken down with an editor that
-   * quit — so that their row stops saying « working » (claude/lost.ts). The
-   * drain applies it like the `SessionEnd` they never sent, and renders
-   * again. Dated when each last spoke: anything it says in the meantime
-   * outranks the finding. Never fails: the next look finds them again.
-   */
-  const tellLost = async (sessions: readonly Session[]): Promise<void> => {
-    const now = Date.now();
-    if (now - lostCheckedAt < LOST_CHECK_MS) return;
-    lostCheckedAt = now;
-    try {
-      const lost = lostSessions(sessions, await readLiveSessions(registryDir), now);
-      await Promise.all(lost.map((s) => appendLocalEvent(dirs, { event: 'Gone', sessionId: s.id, cwd: s.cwd, at: s.lastEventAt })));
-    } catch {
-      // An unreadable registry, a spool that cannot be written: nothing is concluded.
-    }
-  };
+  // The conversations whose process is gone and never said so are told `Gone` (claude/lost.ts).
+  const lostCheck = new LostCheck({
+    live: () => readLiveSessions(registryDir),
+    // Dated when it last spoke: anything it says in the meantime outranks the finding.
+    tell: (s) => appendLocalEvent(dirs, { event: 'Gone', sessionId: s.id, cwd: s.cwd, at: s.lastEventAt }),
+    now: Date.now,
+  });
   await ensureDirs(dirs);
   if (migrated === 'migrated') {
     void vscode.window.showInformationMessage(
@@ -325,77 +299,13 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   // in the rare case where there is no session to show.
   const checkHooksInstalled = (): Promise<boolean> => hooksInstalled(claudeSettings);
 
-  // The real wiring of drag and drop: calls updateGroups through applyDrop
-  // (groups/commands.ts), never a direct write — see its documentation. An
-  // explicit render follows the write so that the folder fills on screen at
-  // once, without waiting for the timer (REFRESH_MS).
-  async function onSessionsDropped(
-    sessionIds: readonly string[],
-    groupId: string | undefined,
-    order: readonly string[],
-  ): Promise<void> {
-    await applyDrop(groupsPath, sessionIds, groupId, order);
-    await render();
-  }
-
-  /**
-   * Artifacts dropped on a folder of the Sessions view, or out of theirs
-   * (`groupId === undefined`). The titles come from the Artifacts view when it
-   * has read them; an unknown one keeps what the file already records.
-   */
-  async function onArtifactsDropped(slugs: readonly string[], groupId: string | undefined): Promise<void> {
-    await fileArtifacts(
-      slugs.map((slug) => ({ slug, title: cloud.artifactTitle(slug) ?? '' })),
-      groupId,
-    );
-  }
-
-  async function fileArtifacts(items: readonly { slug: string; title: string }[], groupId: string | undefined): Promise<void> {
-    await runGroupAction(
-      () => fileArtifactsCommand(groupsPath, items, groupId),
-      () => void vscode.window.showWarningMessage(vscode.l10n.t('Koh-Vibe: could not file the artifacts.')),
-    );
-    await render();
-  }
-
-  /**
-   * Asks which folder of the Sessions view the pages go in — a new one
-   * included, so the gesture works on a view with no folder yet.
-   */
-  async function fileInSessionsFolder(items: { slug: string; title: string }[]): Promise<void> {
-    const state = await readGroups(groupsPath);
-    const create = vscode.l10n.t('New folder…');
-    const picked = await vscode.window.showQuickPick(
-      [
-        ...state.groups.map((g) => ({ label: `$(symbol-folder) ${g.name}`, id: g.id })),
-        { label: `$(new-folder) ${create}`, id: undefined },
-      ],
-      { placeHolder: vscode.l10n.t('Put in which Sessions folder?') },
-    );
-    if (picked === undefined) return;
-    let groupId = picked.id;
-    if (groupId === undefined) {
-      const label = await vscode.window.showInputBox({ prompt: vscode.l10n.t('Folder name') });
-      if (label === undefined) return;
-      const id = randomUUID();
-      let made = false;
-      await runGroupAction(
-        async () => {
-          await createGroupCommand(groupsPath, label, () => id);
-          made = true;
-        },
-        (message) => void vscode.window.showErrorMessage(message),
-      );
-      if (!made) return;
-      groupId = id;
-    }
-    await fileArtifacts(items, groupId);
-  }
-
-  async function onGroupsDropped(groupIds: readonly string[], beforeId: string | undefined): Promise<void> {
-    await reorderGroupsCommand(groupsPath, groupIds, beforeId);
-    await render();
-  }
+  // What lands in a folder: by a drop, from a menu, or from the folder's own button (ui/folder-filing.ts).
+  const filing = folderFiling({
+    groupsPath,
+    artifactTitle: (slug) => cloud.artifactTitle(slug),
+    render: () => render(),
+    newId: () => randomUUID(),
+  });
 
   /**
    * The settings, held in a file SHARED between editors (settings/model.ts).
@@ -422,7 +332,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   // every window opening for sessions sometimes hours old.
   let lastStatuses: Map<string, Session['status']> | undefined;
 
-  const tree = new SessionsTree(checkHooksInstalled, onSessionsDropped, onGroupsDropped, context.extensionPath, onArtifactsDropped);
+  const tree = new SessionsTree(checkHooksInstalled, filing.sessionsDropped, filing.groupsDropped, context.extensionPath, filing.artifactsDropped);
   const footer = new FooterTree();
   const usageView = new UsageView(() => void vscode.commands.executeCommand('kohVibe.refreshUsage'));
   const status = new StatusSummary(views);
@@ -456,7 +366,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   // Routines and artifacts live on claude.ai: their views, feeds and commands
   // are wired in their own module, which hands back the one call the render
   // loop makes (ui/cloud-views.ts).
-  const cloud = registerCloudViews(context, home, () => render(), fileInSessionsFolder, views);
+  const cloud = registerCloudViews(context, home, () => render(), filing.fileInFolder, views);
   // The rows a click is bringing back: both trees draw them spinning, and
   // the render loop below settles them once the conversation is open again.
   const reopening = new Reopening((ids) => {
@@ -590,7 +500,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         void statsKeeper.keep(transcripts);
         // As read from the spool, before this window's restored tabs are laid
         // over it: a dormant row has no process to look for.
-        void tellLost([...map.values()]);
+        void lostCheck.look([...map.values()]);
         // What the tab bar shows and the spool does not: this window's dormant
         // tabs — over an ended row, never over an open one (mergeDormant).
         mergeDormant(map, windowTabs.dormant);
@@ -971,7 +881,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       // keep honouring a removal the user meant.
       windowTabs.recall();
       // And the other way round: what no longer runs is told so now, not at the next look.
-      lostCheckedAt = 0;
+      lostCheck.soon();
       const added = await refreshAll();
       if (added.length === 0) return;
       void vscode.window.showInformationMessage(
@@ -1027,7 +937,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     vscode.commands.registerCommand('kohVibe.unfileFolderArtifact', async (node: unknown) => {
       const filed = folderArtifactOfNode(node);
       if (filed === undefined) return;
-      await fileArtifacts([{ slug: filed.slug, title: '' }], undefined);
+      await filing.fileArtifacts([{ slug: filed.slug, title: '' }], undefined);
     }),
     vscode.commands.registerCommand('kohVibe.refreshUsage', async () => {
       const reading = await usageRefresh.now();

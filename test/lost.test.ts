@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOST_AFTER_MS, lostSessions } from '../src/claude/lost';
+import { LOST_AFTER_MS, LOST_CHECK_MS, LostCheck, lostSessions } from '../src/claude/lost';
 import type { LiveSession } from '../src/claude/registry';
 import type { Origin, Session } from '../src/events/types';
 
@@ -43,5 +43,55 @@ describe('lostSessions — a conversation whose process is gone and never said s
 
   it('counts a hidden one too: its file was only kept because its process ran', () => {
     expect(lost([session('hidden', { hidden: true })], live('other'))).toEqual(['hidden']);
+  });
+});
+
+describe('LostCheck — the look at the registry, at its own pace', () => {
+  function check(over: { live?: () => Promise<Map<string, LiveSession>>; tell?: (s: Session) => Promise<void> } = {}) {
+    const state = { now: NOW, looks: 0, told: [] as string[] };
+    const lostCheck = new LostCheck({
+      live:
+        over.live ??
+        (async () => {
+          state.looks += 1;
+          return live('alive');
+        }),
+      tell: over.tell ?? (async (s) => void state.told.push(s.id)),
+      now: () => state.now,
+    });
+    return { lostCheck, state };
+  }
+
+  it('tells each conversation whose process is gone, and no other', async () => {
+    const { lostCheck, state } = check();
+    await lostCheck.look([session('dead'), session('alive'), session('gone too')]);
+    expect(state.told).toEqual(['dead', 'gone too']);
+  });
+
+  it('asks the registry once a minute, however often the list is drawn', async () => {
+    const { lostCheck, state } = check();
+    await lostCheck.look([session('dead')]);
+    state.now += LOST_CHECK_MS - 1;
+    await lostCheck.look([session('dead')]);
+    expect(state.looks).toBe(1);
+    state.now += 1;
+    await lostCheck.look([session('dead')]);
+    expect(state.looks).toBe(2);
+  });
+
+  it('looks at once when asked to, whatever the pace', async () => {
+    const { lostCheck, state } = check();
+    await lostCheck.look([]);
+    lostCheck.soon();
+    await lostCheck.look([]);
+    expect(state.looks).toBe(2);
+  });
+
+  it('concludes nothing, and does not fail, when the registry cannot be read or the spool written', async () => {
+    const unreadable = check({ live: async () => Promise.reject(new Error('EACCES')) });
+    await expect(unreadable.lostCheck.look([session('dead')])).resolves.toBeUndefined();
+    expect(unreadable.state.told).toEqual([]);
+    const unwritable = check({ tell: async () => Promise.reject(new Error('ENOSPC')) });
+    await expect(unwritable.lostCheck.look([session('dead')])).resolves.toBeUndefined();
   });
 });
