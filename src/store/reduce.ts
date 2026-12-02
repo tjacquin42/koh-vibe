@@ -14,12 +14,35 @@ function create(ev: SpoolEvent): Session {
 }
 
 /**
+ * The notifications that ask the user for something. The others ask nothing:
+ * `idle_prompt` is Claude Code's reminder, a minute after a turn, that the
+ * prompt sits idle — the conversation finished, it does not wait — and
+ * `auth_success` is a sign-in that went through.
+ */
+const ASKING_NOTIFICATIONS: ReadonlySet<string> = new Set(['permission_prompt', 'elicitation_dialog']);
+
+/**
+ * The conversation is over — its tab closed, its process gone: nothing is in
+ * flight any more, and nothing is waiting. The row stays, greyed, in its
+ * folder. What was not seen yet outlives the end: an editor that quits ends
+ * every conversation at once (19/11).
+ */
+function end(next: Session, base: Session, at: number): void {
+  if (base.status === 'waiting' || base.status === 'done_unseen') next.endedStatus = base.status;
+  next.status = 'idle';
+  next.endedAt = at;
+  delete next.inFlightSince;
+  delete next.currentAction;
+  delete next.pendingPermission;
+}
+
+/**
  * A pure function. Two VSCode windows replaying the same events end up at
  * the same state — that is what makes convergence possible without a lock.
  *
- * Returns `undefined` when the session must disappear — which now only
- * happens for an event with no prior session: a conversation that ends
- * stays, marked `endedAt`, until the user removes it.
+ * Returns `undefined` when the session must disappear — an event with no
+ * prior session, or a hidden one found gone. A conversation that ends stays,
+ * marked `endedAt`, until the user removes it.
  */
 export function reduce(prev: Session | undefined, ev: SpoolEvent): Session | undefined {
   if (prev === undefined && (ev.event === 'SessionEnd' || !isHookEvent(ev.event))) return undefined;
@@ -45,19 +68,19 @@ export function reduce(prev: Session | undefined, ev: SpoolEvent): Session | und
 
   switch (ev.event) {
     case 'SessionEnd':
-      // The tab closed, the process is gone: nothing is in flight any more,
-      // and nothing is waiting. The row stays, greyed, in its folder — unless
-      // the end is stale: a twin of this conversation in another editor has
-      // spoken since, and it is that twin's process the row now stands for.
-      if (!late) {
-        // What was not seen yet outlives the end: an editor that quits ends them all (19/11).
-        if (base.status === 'waiting' || base.status === 'done_unseen') next.endedStatus = base.status;
-        next.status = 'idle';
-        next.endedAt = ev.at;
-        delete next.inFlightSince;
-        delete next.currentAction;
-        delete next.pendingPermission;
-      }
+      // Unless the end is stale: a twin of this conversation in another editor
+      // has spoken since, and it is that twin's process the row now stands for.
+      if (!late) end(next, base, ev.at);
+      break;
+    case 'Gone':
+      // Found without a process (claude/lost.ts), and dated when it last
+      // spoke: anything it has said since makes the finding late, and one
+      // that ended meanwhile has already been told.
+      if (late || base.endedAt !== undefined) break;
+      // Taken off the list while it ran: its file was only kept so that a
+      // rescan would not bring the row back, and nothing runs any more.
+      if (base.hidden === true) return undefined;
+      end(next, base, ev.at);
       break;
     case 'SessionStart':
       next.startedAt = base.startedAt ?? ev.at;
@@ -124,7 +147,9 @@ export function reduce(prev: Session | undefined, ev: SpoolEvent): Session | und
       }
       break;
     case 'Notification':
-      if (!late) next.status = 'waiting';
+      // Only one that asks for something. A version that names no kind sent
+      // none but those.
+      if (!late && (ev.notification === undefined || ASKING_NOTIFICATIONS.has(ev.notification))) next.status = 'waiting';
       break;
     case 'Stop':
       if (!late) {

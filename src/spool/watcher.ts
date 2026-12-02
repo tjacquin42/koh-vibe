@@ -201,10 +201,15 @@ export async function drain(
       // before the event is removed: whatever fails here leaves the event in
       // place (it comes back through `deferred`, below), so nothing is lost.
       //
-      // `SessionEnd` only: it is the one event that means "this conversation
-      // is over". Archived under both policies: the history is what the
-      // "Recently closed" view shows once the setting is turned off.
-      const ended = ev.event === 'SessionEnd';
+      // An end only: nothing else means "this conversation is over".
+      // Archived under both policies: the history is what the "Recently
+      // closed" view shows once the setting is turned off.
+      // A `SessionEnd` is taken at its word. `Gone` is our own finding, and
+      // only counts when the reducer took it: a conversation that has spoken
+      // since is alive, and one already ended has been through here before.
+      const ended =
+        ev.event === 'SessionEnd' ||
+        (ev.event === 'Gone' && current !== undefined && current.endedAt === undefined && next?.endedAt !== undefined);
       const blank = ended && current !== undefined && hasTranscript !== undefined && !(await hasTranscript(current));
       // A folder is a keep: whatever the policy, a filed conversation stays in
       // the list, ended. Not one that never got a message — a folder's « + »
@@ -293,6 +298,12 @@ export interface LocalEventInput {
   event: LocalEvent;
   sessionId: string;
   cwd: string;
+  /**
+   * When the event is about, when that is not now: a finding about the past
+   * is dated then, so that whatever the conversation said later outranks it
+   * in the reducer. It also names the file, hence its place in the drain.
+   */
+  at?: number;
 }
 
 // `appendLocalEvent` runs in the extension's long-lived process: unlike the
@@ -314,7 +325,7 @@ function pad(pid: number): string {
 
 /** Drops a user action into the same spool as the hooks. */
 export async function appendLocalEvent(dirs: SpoolDirs, input: LocalEventInput): Promise<void> {
-  const at = Date.now();
+  const at = input.at ?? Date.now();
   const seq = (localEventSeq += 1);
   const pid = pad(process.pid);
   const body = JSON.stringify({

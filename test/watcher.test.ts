@@ -134,6 +134,15 @@ describe('drain', () => {
     expect((await readSessions(dirs)).get('s1')?.status).toBe('idle');
   });
 
+  it('appendLocalEvent dates an event when told to, in its name as in its body', async () => {
+    // A finding about the past — « gone since it last spoke » — is dated then,
+    // so that anything the conversation said later outranks it.
+    await appendLocalEvent(dirs, { event: 'Gone', sessionId: 's1', cwd: '/Users/dev/projet', at: 42 });
+    const [name] = readdirSync(dirs.events).filter((f) => f.endsWith('.json'));
+    expect(name).toMatch(/^42-\d+-\d+-Gone\.json$/);
+    expect((JSON.parse(await readFile(join(dirs.events, name ?? ''), 'utf8')) as { at: number }).at).toBe(42);
+  });
+
   it('concurrent appendLocalEvent calls (with no wait between them) each produce a distinct file', async () => {
     // process.pid stays constant for the whole lifetime of the extension's process:
     // two concurrent calls carrying the same event must not stomp on each other.
@@ -880,5 +889,79 @@ describe('drain — a conversation that never got a message', () => {
     await dropEvent('2-1-SessionEnd.json', hook('SessionEnd', 2));
     await drain(dirs, NOW, undefined, undefined, 'keep');
     expect((await readSessions(dirs)).get('s1')?.endedAt).toBe(2);
+  });
+});
+
+describe('drain — a conversation found gone (claude/lost.ts)', () => {
+  const local = (event: string, at: number, sessionId = 's1') => ({ event, at, entrypoint: 'claude-vscode', termProgram: 'vscode', payload: { session_id: sessionId, cwd: '/Users/dev/projet' } });
+  const started = async (): Promise<void> => {
+    await dropEvent('1-1-SessionStart.json', hook('SessionStart', 1));
+    await dropEvent('2-1-UserPromptSubmit.json', hook('UserPromptSubmit', 2));
+    await drain(dirs, NOW);
+  };
+
+  it('ends it and archives it like the SessionEnd it never sent', async () => {
+    await started();
+    const seen: string[] = [];
+    await dropEvent('2-9-Gone.json', local('Gone', 2));
+    await drain(dirs, NOW, undefined, async (s) => void seen.push(s.id), 'keep');
+    const s = (await readSessions(dirs)).get('s1');
+    expect(s?.endedAt).toBe(2);
+    expect(s?.status).toBe('idle');
+    expect(seen).toEqual(['s1']);
+  });
+
+  it("follows the 'remove' policy, and still spares a filed conversation", async () => {
+    await started();
+    await dropEvent('2-9-Gone.json', local('Gone', 2));
+    await drain(dirs, NOW, undefined, undefined, 'remove', undefined, async () => true);
+    expect((await readSessions(dirs)).get('s1')?.endedAt).toBe(2);
+    await dropEvent('3-1-UserPromptSubmit.json', hook('UserPromptSubmit', 3));
+    await dropEvent('3-9-Gone.json', local('Gone', 3));
+    await drain(dirs, NOW, undefined, undefined, 'remove', undefined, async () => false);
+    expect((await readSessions(dirs)).has('s1')).toBe(false);
+  });
+
+  it('changes nothing, archives nothing and removes nothing when the conversation has spoken since — whatever the policy', async () => {
+    await started();
+    await dropEvent('5-1-PreToolUse.json', hook('PreToolUse', 5, { tool_name: 'Read' }));
+    await drain(dirs, NOW);
+    const archive = vi.fn(async () => undefined);
+    // Found gone when it had last spoken at 2; it has spoken at 5 since.
+    await dropEvent('2-9-Gone.json', local('Gone', 2));
+    await drain(dirs, NOW, undefined, archive, 'remove');
+    const s = (await readSessions(dirs)).get('s1');
+    expect(s?.status).toBe('running');
+    expect(s).not.toHaveProperty('endedAt');
+    expect(archive).not.toHaveBeenCalled();
+  });
+
+  it('drops one that never got a message, like any other end', async () => {
+    await started();
+    const archive = vi.fn(async () => undefined);
+    await dropEvent('2-9-Gone.json', local('Gone', 2));
+    await drain(dirs, NOW, undefined, archive, 'keep', async () => false);
+    expect((await readSessions(dirs)).has('s1')).toBe(false);
+    expect(archive).not.toHaveBeenCalled();
+  });
+
+  it('removes a hidden one without a word in the history: the user had taken it off the list', async () => {
+    await writeSession(dirs, { ...session('s1', 2), hidden: true });
+    const archive = vi.fn(async () => undefined);
+    await dropEvent('2-9-Gone.json', local('Gone', 2));
+    await drain(dirs, NOW, undefined, archive, 'keep');
+    expect((await readSessions(dirs)).has('s1')).toBe(false);
+    expect(archive).not.toHaveBeenCalled();
+  });
+
+  it('caps the ended conversations when it ends one, as a SessionEnd does', async () => {
+    for (let i = 0; i < MAX_ENDED; i++) await writeSession(dirs, { ...session(`old-${i}`, 1), endedAt: 100 + i });
+    await started();
+    await dropEvent('2-9-Gone.json', local('Gone', 2));
+    await drain(dirs, NOW, undefined, undefined, 'keep');
+    const all = await readSessions(dirs);
+    expect([...all.values()].filter((s) => s.endedAt !== undefined)).toHaveLength(MAX_ENDED);
+    // The one found gone ended at 2: the oldest end of all, and the first to go.
+    expect(all.has('s1')).toBe(false);
   });
 });

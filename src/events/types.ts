@@ -19,9 +19,11 @@ export type HookEvent = (typeof HOOK_EVENTS)[number];
 
 /**
  * Events produced by the extension itself, dropped into the same spool:
- * `Ack`, a conversation seen; `Unread`, one shown unread again on demand (19/11).
+ * `Ack`, a conversation seen; `Unread`, one shown unread again on demand
+ * (19/11); `Gone`, one whose process is gone and never said so — the
+ * `SessionEnd` a killed process could not send (claude/lost.ts).
  */
-export const LOCAL_EVENTS = ['Ack', 'Unread'] as const;
+export const LOCAL_EVENTS = ['Ack', 'Unread', 'Gone'] as const;
 export type LocalEvent = (typeof LOCAL_EVENTS)[number];
 
 export type EventName = HookEvent | LocalEvent;
@@ -38,6 +40,12 @@ export interface SpoolEvent {
   toolName?: string;
   toolTarget?: string;
   message?: string;
+  /**
+   * On Notification: what it is about, as Claude Code names it —
+   * `permission_prompt`, `elicitation_dialog`, `idle_prompt`, `auth_success`.
+   * Absent on a version that names nothing.
+   */
+  notification?: string;
   /** On PostToolUseFailure: the user stopped the tool (`is_interrupt`), rather than it failing on its own. */
   interrupted?: true;
   /**

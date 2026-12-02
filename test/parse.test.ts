@@ -14,6 +14,26 @@ describe('parseSpoolFile', () => {
     expect(ev?.toolName).toBeDefined();
   });
 
+  it('reads a real PermissionRequest: the tool, and what it asks to run', () => {
+    const ev = parseSpoolFile(fixture('PermissionRequest'));
+    expect(ev?.event).toBe('PermissionRequest');
+    expect(ev?.toolName).toBe('Bash');
+    expect(ev?.toolTarget).toBe('touch probe.txt');
+  });
+
+  it('reads what a real Notification is about: a question, or the reminder that the prompt sits idle', () => {
+    const asking = parseSpoolFile(fixture('Notification'));
+    expect(asking?.notification).toBe('permission_prompt');
+    expect(asking?.message).toBe('Claude needs your permission');
+    expect(parseSpoolFile(fixture('Notification-idle'))?.notification).toBe('idle_prompt');
+    // Said on a Notification only, and only when it is a name.
+    const bare = (event: string, extra: string): ReturnType<typeof parseSpoolFile> =>
+      parseSpoolFile(`{"event":"${event}","at":1,"payload":{"session_id":"s","cwd":"/x"${extra}}}`);
+    expect(bare('Notification', '')?.notification).toBeUndefined();
+    expect(bare('Notification', ',"notification_type":7')?.notification).toBeUndefined();
+    expect(bare('Stop', ',"notification_type":"idle_prompt"')?.notification).toBeUndefined();
+  });
+
   it('reads the agent behind a subagent call, and nothing for the conversation itself', () => {
     // Claude Code puts `agent_id` and `agent_type` on the calls a subagent
     // makes; a call the conversation makes carries neither. Absent means

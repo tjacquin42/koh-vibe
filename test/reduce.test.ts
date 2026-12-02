@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { parseSpoolFile } from '../src/events/parse';
 import { reduce, reduceAll } from '../src/store/reduce';
 import type { EventName, SpoolEvent } from '../src/events/types';
 
@@ -54,9 +56,41 @@ describe('reduce', () => {
     expect(b?.pendingPermission).toEqual({ tool: 'Bash', summary: 'rm -rf dist' });
   });
 
-  it('goes to waiting on Notification', () => {
+  it('goes to waiting on a Notification that asks for something', () => {
     const a = reduce(undefined, ev('UserPromptSubmit'));
+    for (const notification of ['permission_prompt', 'elicitation_dialog']) {
+      expect(reduce(a, ev('Notification', { notification }))?.status, notification).toBe('waiting');
+    }
+    // An older Claude Code names no kind: every notification asked for something then.
     expect(reduce(a, ev('Notification', { message: 'attend ton accord' }))?.status).toBe('waiting');
+  });
+
+  it('does not take the idle reminder for a question: a finished conversation stays finished', () => {
+    // Claude Code sends « Claude is waiting for your input » a minute after a
+    // turn ends. It used to flip the row to « waiting for you », chime included.
+    const done = reduce(reduce(undefined, ev('UserPromptSubmit')), ev('Stop'));
+    expect(reduce(done, ev('Notification', { notification: 'idle_prompt' }))?.status).toBe('done_unseen');
+    const seen = reduce(done, ev('Ack'));
+    expect(reduce(seen, ev('Notification', { notification: 'idle_prompt' }))?.status).toBe('idle');
+    // Nor a sign-in that went through, nor a kind this version does not know.
+    expect(reduce(seen, ev('Notification', { notification: 'auth_success' }))?.status).toBe('idle');
+    expect(reduce(seen, ev('Notification', { notification: 'something_new' }))?.status).toBe('idle');
+  });
+
+  it('follows a real permission prompt from the question to its answer', () => {
+    // The sequence a terminal session sent (test/fixtures/hooks): the tool, the
+    // request, the notification six seconds later, then the tool once allowed.
+    const at = (name: string, sessionId = 's1'): SpoolEvent => {
+      const parsed = parseSpoolFile(readFileSync(`test/fixtures/hooks/${name}.json`, 'utf8'));
+      if (parsed === undefined) throw new Error(`unreadable fixture ${name}`);
+      return { ...parsed, sessionId };
+    };
+    const asked = reduce(reduce(reduce(undefined, at('PreToolUse')), at('PermissionRequest')), at('Notification'));
+    expect(asked?.status).toBe('waiting');
+    expect(asked?.pendingPermission).toEqual({ tool: 'Bash', summary: 'touch probe.txt' });
+    const allowed = reduce(asked, { ...at('PostToolUse'), toolName: 'Bash', at: at('Notification').at + 5_000 });
+    expect(allowed?.status).toBe('running');
+    expect(allowed?.pendingPermission).toBeUndefined();
   });
 
   it('leaves waiting when a tool starts again', () => {
@@ -186,6 +220,46 @@ describe('reduce', () => {
 
   it('an Ack on an absent session creates nothing: only a hook event can bring a session into being', () => {
     expect(reduce(undefined, ev('Ack'))).toBeUndefined();
+  });
+
+  describe('Gone — its process is gone and never said so (claude/lost.ts)', () => {
+    it('ends the conversation as its own SessionEnd would have, dated when it last spoke', () => {
+      const working = reduce(reduce(undefined, ev('UserPromptSubmit')), ev('PreToolUse', { toolName: 'Bash', toolTarget: 'pnpm dev' }));
+      const gone = reduce(working, { ...ev('Gone'), at: working!.lastEventAt });
+      expect(gone?.status).toBe('idle');
+      expect(gone?.endedAt).toBe(working!.lastEventAt);
+      expect(gone?.lastEventAt).toBe(working!.lastEventAt);
+      expect(gone?.inFlightSince).toBeUndefined();
+      expect(gone?.currentAction).toBeUndefined();
+    });
+
+    it('keeps what had not been seen yet, like any other end', () => {
+      const waiting = reduce(reduce(undefined, ev('UserPromptSubmit')), ev('PermissionRequest', { toolName: 'Bash' }));
+      const gone = reduce(waiting, { ...ev('Gone'), at: waiting!.lastEventAt });
+      expect(gone?.endedStatus).toBe('waiting');
+      expect(gone?.pendingPermission).toBeUndefined();
+    });
+
+    it('is ignored for a conversation that has spoken since the look that found it gone', () => {
+      const before = reduce(undefined, ev('UserPromptSubmit'));
+      const finding: SpoolEvent = { ...ev('Gone'), at: before!.lastEventAt };
+      const spoke = reduce(before, ev('PreToolUse', { toolName: 'Read' }));
+      expect(reduce(spoke, finding)).toEqual(spoke);
+    });
+
+    it('is ignored for a conversation that has ended meanwhile', () => {
+      const ended = reduce(reduce(undefined, ev('UserPromptSubmit')), ev('SessionEnd'));
+      expect(reduce(ended, { ...ev('Gone'), at: ended!.lastEventAt })).toEqual(ended);
+    });
+
+    it('takes a hidden one away for good: its file was only kept because its process ran', () => {
+      const hidden = { ...reduce(undefined, ev('UserPromptSubmit'))!, hidden: true as const };
+      expect(reduce(hidden, { ...ev('Gone'), at: hidden.lastEventAt })).toBeUndefined();
+    });
+
+    it('creates nothing: there is no conversation to end', () => {
+      expect(reduce(undefined, ev('Gone'))).toBeUndefined();
+    });
   });
 
   it('a late event does not regress the status', () => {

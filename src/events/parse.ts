@@ -109,6 +109,7 @@ export function parseSpoolFile(raw: string): SpoolEvent | undefined {
   const toolInput = isRecord(payload['tool_input']) ? payload['tool_input'] : undefined;
   const toolName = nonEmptyString(payload['tool_name']);
   const artifactId = artifactIdOf(event, toolName, payload);
+  const notification = nonEmptyString(payload['notification_type']);
 
   return {
     event,
@@ -121,6 +122,7 @@ export function parseSpoolFile(raw: string): SpoolEvent | undefined {
     toolName,
     toolTarget: targetOf(toolInput),
     message: displayText(payload['message']),
+    ...(event === 'Notification' && notification !== undefined ? { notification } : {}),
     // Present only on the calls a subagent makes. Read as plain strings and
     // never trusted further: they end up as a map key and as an icon, nothing
     // that touches the filesystem.

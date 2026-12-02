@@ -232,6 +232,36 @@ describe('the engine without its views (Koh-Vibe 2, after the switch-over)', () 
   );
 });
 
+describe('a conversation whose process is gone and never said so', () => {
+  it(
+    'is ended once the registry, which lists another process, no longer lists it',
+    async () => {
+      const home = process.env['KOH_VIBE_HOME'] ?? '';
+      const registry = join(process.env['CLAUDE_CONFIG_DIR'] ?? '', 'sessions');
+      mkdirSync(join(home, 'sessions'), { recursive: true });
+      mkdirSync(registry, { recursive: true });
+      // A transcript, or its end would take the row away: one that never got a message never was a conversation.
+      const transcript = join(root, 'transcript.jsonl');
+      writeFileSync(transcript, '{}\n');
+      const row = (id: string): string =>
+        JSON.stringify({ id, cwd: root, project: 'koh', origin: 'vscode', status: 'running', toolCount: 2, lastEventAt: Date.now() - 3_600_000, inFlightSince: Date.now() - 3_600_000, transcriptPath: transcript });
+      writeFileSync(join(home, 'sessions', 'killed.json'), row('killed'));
+      writeFileSync(join(home, 'sessions', 'alive.json'), row('alive'));
+      // The registry lists one live process — this very test — for « alive » only.
+      writeFileSync(join(registry, `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: 'alive', cwd: root, entrypoint: 'claude-vscode' }));
+
+      await activate(fakeContext(), noViews);
+
+      await vi.waitFor(async () => expect((await readSessions(spoolDirs(home))).get('killed')?.endedAt).toBeDefined(), { timeout: 8_000, interval: 100 });
+      const sessions = await readSessions(spoolDirs(home));
+      expect(sessions.get('killed')?.status).toBe('idle');
+      expect(sessions.get('killed')).not.toHaveProperty('inFlightSince');
+      expect(sessions.get('alive')).not.toHaveProperty('endedAt');
+    },
+    15_000,
+  );
+});
+
 describe('artifacts filed in a Sessions folder, through the activated extension', () => {
   const command = (id: string): ((...args: unknown[]) => unknown) => {
     const found = registeredCommands.find((c) => c.command === id);

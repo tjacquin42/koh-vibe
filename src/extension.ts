@@ -8,6 +8,7 @@ import * as vscode from 'vscode';
 import { declineSkill, refreshSkill, replaceSkill, skillPaths } from './skill/install';
 import { claudeHome, claudeSessionsDir, closedFile, groupsFile, kohVibeHome, legacyHome, settingsFile, spoolDirs } from './paths';
 import { readLiveSessions } from './claude/registry';
+import { lostSessions } from './claude/lost';
 import { rescanLiveSessions } from './claude/rescan';
 import { snapshot, tableOf, type ProcTable } from './process/scan';
 import { processesBySession } from './process/sessions';
@@ -88,6 +89,13 @@ const RESCAN_LATE_MS = 20_000;
  * in another editor — the case this exists for — is the only one left.
  */
 const RESCAN_AFTER_VANISH_MS = 5_000;
+/**
+ * How often the registry is asked whether every open conversation still has
+ * a process (claude/lost.ts). Not at every render: a conversation that lost
+ * its process a minute ago and one that lost it two seconds ago read the
+ * same on a dashboard, and the answer costs a directory listing each time.
+ */
+const LOST_CHECK_MS = 60_000;
 
 /**
  * Brings the installed skill to this version — silently, the usual case. Asks
@@ -325,6 +333,26 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       return added;
     } catch {
       return [];
+    }
+  };
+  let lostCheckedAt = 0;
+  /**
+   * Tells `Gone` to the conversations whose process is gone and never said so
+   * — killed in the middle of its work, or taken down with an editor that
+   * quit — so that their row stops saying « working » (claude/lost.ts). The
+   * drain applies it like the `SessionEnd` they never sent, and renders
+   * again. Dated when each last spoke: anything it says in the meantime
+   * outranks the finding. Never fails: the next look finds them again.
+   */
+  const tellLost = async (sessions: readonly Session[]): Promise<void> => {
+    const now = Date.now();
+    if (now - lostCheckedAt < LOST_CHECK_MS) return;
+    lostCheckedAt = now;
+    try {
+      const lost = lostSessions(sessions, await readLiveSessions(registryDir), now);
+      await Promise.all(lost.map((s) => appendLocalEvent(dirs, { event: 'Gone', sessionId: s.id, cwd: s.cwd, at: s.lastEventAt })));
+    } catch {
+      // An unreadable registry, a spool that cannot be written: nothing is concluded.
     }
   };
   await ensureDirs(dirs);
@@ -685,6 +713,9 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         // title it needed before the state file disappeared. The one and only
         // cleanup path: the watcher's callback, below, does not repeat it.
         for (const id of transcripts.keys()) if (!map.has(id)) transcripts.delete(id);
+        // As read from the spool, before this window's restored tabs are laid
+        // over it: a dormant row has no process to look for.
+        void tellLost([...map.values()]);
         // What the tab bar shows and the spool does not: this window's dormant
         // tabs — over an ended row, never over an open one (mergeDormant).
         mergeDormant(map, dormant.values());
@@ -1124,6 +1155,8 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       // other rescan (the tab count, the vanish watch, the late pass) must
       // keep honouring a removal the user meant.
       dismissed.clear();
+      // And the other way round: what no longer runs is told so now, not at the next look.
+      lostCheckedAt = 0;
       const added = await refreshAll();
       if (added.length === 0) return;
       void vscode.window.showInformationMessage(
