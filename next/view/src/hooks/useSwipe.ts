@@ -106,7 +106,7 @@ export function stepIn<T>(order: readonly T[], selected: T, step: 1 | -1): T | u
   return i < 0 ? undefined : order[i + step];
 }
 
-export interface SwipeHandlers {
+interface SwipeHandlers {
   /** Whether there is a section that way. */
   can(step: 1 | -1): boolean;
   /** The fingers' offset so far, before a change. */

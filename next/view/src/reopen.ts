@@ -21,7 +21,7 @@ export const REOPEN_WAIT_MS = 60_000;
 /** What ends a wait: the conversation open again, or open with its tab in front. */
 export type WaitUntil = 'open' | 'front';
 
-export interface Wait {
+interface Wait {
   readonly since: number;
   readonly until: WaitUntil;
 }

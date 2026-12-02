@@ -4,7 +4,6 @@ import type { ArtifactView } from '../../../../src/shared/protocol';
 import type { ViewCtx } from '../../context';
 import { cx } from '../../lib/cx';
 import { menuContext } from '../../lib/menu-context';
-import { dropsInto } from '../../sections';
 import { IconButton } from '../atoms/IconButton';
 import { NameInput } from '../molecules/Inline';
 import { Menu, MenuItem } from '../molecules/Menu';
@@ -41,7 +40,8 @@ export function ProjectSection({ ctx, project, items, dnd, made = false }: { ctx
   /** Where a dragged project would land against this one: before it, after it. */
   const [side, setSide] = useState<'before' | 'after' | undefined>();
   const { drag, moving } = dnd;
-  const accepts = drag !== undefined && dropsInto(drag.project, project);
+  // Dropped where it already is, an artifact has nothing to write: `undefined` is « Other », the project of those that have none.
+  const accepts = drag !== undefined && drag.project !== project;
   const takes = moving !== undefined && moving !== project;
   // A drag that ends anywhere else leaves nothing lit here.
   useEffect(() => {

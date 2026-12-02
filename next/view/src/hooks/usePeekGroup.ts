@@ -13,11 +13,11 @@ import type { PeekTone } from '../sections';
  * opened under the pointer. It stays while the pointer is on the count or the
  * bubble, and goes as a hovered one does.
  */
-export const SHOW_DELAY_MS = 350;
+const SHOW_DELAY_MS = 350;
 /** Time to cross the gap between a count and its bubble, or to the next count. */
-export const HIDE_MS = 220;
+const HIDE_MS = 220;
 /** How long a bubble takes to fade out (app.css .popover.leaving). */
-export const FADE_MS = 160;
+const FADE_MS = 160;
 
 export interface PeekState {
   open?: PeekTone;

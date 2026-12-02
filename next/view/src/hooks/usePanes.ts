@@ -47,12 +47,12 @@ export function rideFrames(dir: 1 | -1, at: number, rel: number): [string, strin
 }
 
 /** A section drawn: its key, and which drawing of it — one shown again is drawn afresh. */
-export interface Pane<T extends string> {
+interface Pane<T extends string> {
   key: T;
   id: string;
 }
 
-export interface Panes<T extends string> {
+interface Panes<T extends string> {
   /** What to draw: the ones left (each hidden once it is out), then the current one. */
   panes: readonly Pane<T>[];
   props(pane: Pane<T>): { ref(el: HTMLElement | null): void; className: string; 'aria-hidden'?: true; tabIndex: -1 };

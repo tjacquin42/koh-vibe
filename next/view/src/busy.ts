@@ -10,7 +10,7 @@
  */
 export const MAX_MS = 60_000;
 
-export interface BusyEntry {
+interface BusyEntry {
   since: number;
   /** Set once the action answered: from then on the next snapshot ends it. */
   answered?: number;

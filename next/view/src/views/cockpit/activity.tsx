@@ -4,7 +4,7 @@ import { toneOf, type Tone } from '../../format';
 import { SessionName } from '../../components/atoms/SessionName';
 
 /** What the transcripts say, for the views that show it: the conversations of the chosen folder, and how to tell the listed ones. */
-export interface Activity {
+interface Activity {
   sessions: ActivitySessionView[];
   listed: ReadonlyMap<string, SessionView>;
   /** Whether a conversation is in the chosen folder — every one when none is chosen. */

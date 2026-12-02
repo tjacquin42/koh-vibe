@@ -21,7 +21,7 @@ import type { Translate } from './i18n';
 /** How many unpinned artifacts « Recent » shows; the rest are under their project. */
 export const RECENT_COUNT = 8;
 
-export interface ArtifactSections {
+interface ArtifactSections {
   pinned: ArtifactView[];
   recent: ArtifactView[];
   /** In the order they were dragged into, then by name, A→Z; « Other » (`undefined`) last. */
@@ -66,15 +66,6 @@ export function placeIn(list: readonly string[], id: string, target: string | un
   return moveBefore(list, id, before);
 }
 
-/**
- * Whether an artifact carried out of the project `from` moves when dropped on
- * `to` — `undefined` is « Other », the project of those that have none.
- * Dropped where it already is, there is nothing to write.
- */
-export function dropsInto(from: string | undefined, to: string | undefined): boolean {
-  return from !== to;
-}
-
 const ORDER: readonly RoutineGroup[] = ['today', 'tomorrow', 'week', 'later', 'paused'];
 
 /** V1's order: by next run inside each group, by name among the paused. */
@@ -90,7 +81,7 @@ export function routineSections(items: readonly RoutineView[]): { group: Routine
   }).filter((s) => s.items.length > 0);
 }
 
-export interface Line {
+interface Line {
   key: string;
   label: string;
   w: UsageWindowView;
@@ -155,24 +146,22 @@ export function inTone(sessions: readonly SessionView[], tone: PeekTone): Sessio
   return sessions.filter((s) => s.endedAt === undefined && s.status === PEEK_STATUS[tone]).sort((a, b) => b.lastEventAt - a.lastEventAt);
 }
 
-export type CountMode = 'fresh' | 'all' | 'weighted';
+type CountMode = 'fresh' | 'all';
 
 /**
- * Three ways of counting tokens, decided in the triage (the sheet uses two):
+ * Two ways of counting tokens, as the sheet shows them:
  *  - fresh: what the model processed for the first time — input, output and
  *    what was written to the cache (new input, billed as such);
- *  - all: fresh plus what was read back from the cache — the real volume;
- *  - weighted: fresh plus a tenth of the cache reads, about what they cost.
+ *  - all: fresh plus what was read back from the cache — the real volume.
  */
 export function countTokens(t: TokenCount, mode: CountMode): number {
   const fresh = t.input + t.output + t.cacheWrite;
-  if (mode === 'fresh') return fresh;
-  return fresh + (mode === 'all' ? t.cacheRead : t.cacheRead * 0.1);
+  return mode === 'fresh' ? fresh : fresh + t.cacheRead;
 }
 
 export const SPANS_H: readonly number[] = [4, 8, 24];
 
-export interface Lane {
+interface Lane {
   session: ActivitySessionView;
   /** Stretches as fractions of the span, [left, width], 0–1. */
   bars: [number, number][];

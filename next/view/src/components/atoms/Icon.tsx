@@ -120,12 +120,6 @@ const PATHS = {
   // A box with its lid: the archives (14/11).
   archive: <path d="M2.5 3.5h11v3h-11zM3.5 6.5v6a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1v-6M6.5 9h3" />,
   hourglass: <path d="M4.5 2.5h7M4.5 13.5h7M5.5 2.5c0 3 5 3.2 5 5.5s-5 2.5-5 5.5M10.5 2.5c0 3-5 3.2-5 5.5s5 2.5 5 5.5" />,
-  history: (
-    <>
-      <path d="M2.8 8a5.2 5.2 0 1 0 1.5-3.7L2.8 5.8M2.8 3v2.8h2.8" />
-      <path d="M8 5.2V8l2 1.3" />
-    </>
-  ),
   more: <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" strokeWidth="2.2" />,
   moon: <path d="M12.5 9.5A5 5 0 0 1 6.5 3.5a5 5 0 1 0 6 6z" />,
   unread: <circle cx="8" cy="8" r="3.2" fill="currentColor" stroke="none" />,

@@ -18,7 +18,6 @@ import {
   RECENT_COUNT,
   routineSections,
   timelineLanes,
-  dropsInto,
   placeIn,
   usageLines,
   inTone,
@@ -199,9 +198,9 @@ describe('cockpit sections', () => {
     expect(inTone(two.sessions, 'wait').map((s) => s.id)).toEqual(['s1', 'older']);
   });
 
-  it('counts tokens three ways', () => {
+  it('counts tokens two ways: what was processed fresh, and with the cache reads added', () => {
     const t = { input: 10, output: 20, cacheWrite: 70, cacheRead: 1000 };
-    expect((['fresh', 'all', 'weighted'] as const).map((m) => countTokens(t, m))).toEqual([100, 1100, 200]);
+    expect((['fresh', 'all'] as const).map((m) => countTokens(t, m))).toEqual([100, 1100]);
   });
 
   it('G: clips stretches to the span and drops lanes with nothing inside', () => {
@@ -386,17 +385,6 @@ describe('a state kept by an older version', () => {
     expect('sizes' in old).toBe(false);
     // Nothing is folded to begin with: the archives open, under their own key.
     expect(DEFAULT_UI.folded).toEqual([]);
-  });
-});
-
-describe('an artifact dropped on a project (16/11)', () => {
-  it('moves only when the project is another one — « Other » being the project of those that have none', () => {
-    expect(dropsInto('api', 'shop-front')).toBe(true);
-    expect(dropsInto('api', undefined)).toBe(true);
-    expect(dropsInto(undefined, 'api')).toBe(true);
-    // Dropped where it already is: nothing to write.
-    expect(dropsInto('api', 'api')).toBe(false);
-    expect(dropsInto(undefined, undefined)).toBe(false);
   });
 });
 

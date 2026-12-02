@@ -298,7 +298,7 @@ const en = {
   'timeline.now': 'now',
 } as const;
 
-export type Key = keyof typeof en;
+type Key = keyof typeof en;
 type Dict = Partial<Record<Key, string>>;
 
 const fr: Dict = {

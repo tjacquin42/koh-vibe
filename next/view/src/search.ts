@@ -17,7 +17,7 @@ function matches(words: readonly string[], ...fields: (string | undefined)[]): b
   return words.every((w) => hay.includes(w));
 }
 
-export function queryWords(query: string): string[] {
+function queryWords(query: string): string[] {
   return fold(query)
     .split(/\s+/)
     .filter((w) => w.length > 0);

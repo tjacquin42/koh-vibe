@@ -9,7 +9,7 @@
  */
 
 /** Room kept between a revealed row and the edge of the list. */
-export const REVEAL_MARGIN = 8;
+const REVEAL_MARGIN = 8;
 /** The longest a reveal waits on the list's animations. */
 const SETTLE_CAP_MS = 900;
 

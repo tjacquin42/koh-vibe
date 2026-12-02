@@ -7,7 +7,7 @@ import { StatusCounts } from '../molecules/StatusCounts';
 import { BrandLogo, BrandName } from './Brand';
 
 /** What the sidebar's header offers beside its name; the cockpit's has its title alone. */
-export interface HeaderTools {
+interface HeaderTools {
   onCockpit(): void;
   onNew(): void;
   newBusy: boolean;
