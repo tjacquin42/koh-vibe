@@ -1,18 +1,16 @@
 import * as vscode from 'vscode';
-import { hooksInstalled } from '../../../src/hooks/settings-file';
 import { realEngine, startEngine, type StartEngine } from './engine';
 import { ActiveTab } from './active-tab';
 import { applyIdeTheme } from './ide-theme';
 import { pickFolderColor } from './folder-color';
 import { readClosed } from '../../../src/closed/store';
-import { artifactProjectsFile, claudeHome, claudeSessionsDir, claudeSettingsFile, closedFile, groupsFile, kohVibeHome, settingsFile, spoolDirs } from '../../../src/paths';
-import { readSessions } from '../../../src/spool/persist';
-import { parseViewMessage, type ActiveTabView, type HostMessage, type ReopenOutcome, type SidebarTab, type SpendView, type Surface, type ViewContext } from '../shared/protocol';
+import { artifactProjectsFile, claudeHome, claudeSessionsDir, claudeSettingsFile, closedFile, groupsFile, kohVibeHome, settingsFile } from '../../../src/paths';
+import { parseViewMessage, type HostMessage, type ReopenOutcome, type SidebarTab, type Surface, type ViewContext } from '../shared/protocol';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import type { Action, ActionResult } from '../shared/actions';
 import { artifactOpener } from './artifact-open';
-import { parseTabsMode, tabsTarget } from '../../../src/settings/tabs';
+import { tabsTarget } from '../../../src/settings/tabs';
 import { runMenu, type MenuDeps } from './menus';
 import { Preferences } from './preferences';
 import { hostSay, type Say } from './say';
@@ -20,21 +18,17 @@ import { applyMoves, ensureTidyRulesFile, parseMoves, readTidyRules, runClaude, 
 import { SKILL_NAME } from '../../../src/skill/install';
 import { runAction, type Copied } from './actions';
 import { cloudActions } from './cloud';
-import type { TranscriptStats } from '../../../src/transcript/reader';
 import { readCredentials, type CloudDeps } from '../../../src/cloud/account';
 import { logged } from '../../../src/cloud/log';
 import { send } from '../../../src/cloud/request';
 import { killAll } from '../../../src/process/kill';
-import { ActivityIndex } from './activity/index';
-import { toActivityView } from './activity/view';
-import { buildSheet, readAgentMetas } from './activity/sheet';
-import { homedir } from 'node:os';
 import { Hub } from './hub';
 import { COCKPIT_PANEL, SIDEBAR_VIEW } from './ids';
 import { openSession, reopenClosed } from './open-session';
-import { locateProcess, scanProcesses, systemProcessDeps, type ProcessDeps } from './processes';
-import { buildSnapshot, namesFrom } from './snapshot';
-import { Spend } from './spend';
+import { locateProcess, systemProcessDeps, type ProcessDeps } from './processes';
+import { buildSnapshot } from './snapshot';
+import { SnapshotSource } from './snapshot-source';
+import { ViewState } from './view-state';
 import { createStatusBar } from './status-bar';
 import { watchHome, type Disposable } from './watch';
 import { builtHtml, devHtml, makeNonce } from './webview-html';
@@ -115,14 +109,8 @@ interface ViewActions {
   menu(item: string, context: Record<string, unknown>): Promise<void>;
 }
 
-/** The longest the first list waits for the conversations' names. */
-const NAMES_WAIT_MS = 8_000;
-
 /** How often the routines are read again while one runs and their tab shows. */
 const RUN_POLL_MS = 30_000;
-
-/** How often the conversations' spending is read again while the Usage tab is open. */
-const SPEND_EVERY_MS = 30_000;
 
 /** The editor's tab bar setting, read where it lives (src/settings/tabs.ts). */
 const editorConfig = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration('workbench.editor');
@@ -243,16 +231,9 @@ export function activate(context: vscode.ExtensionContext): void {
   // claude.ai, as the engine calls it: a failed call is written to the output channel
   // (the engine's cloud/log.ts) — never the token, never the body.
   const cloud = cloudActions(home, cloudDeps.current ?? { send: logged(send, (line) => output.appendLine(line)), credentials: () => readCredentials() });
-  // The tab each open view shows: what only one tab shows is read only while
-  // a view has it open — the processes (a `ps`), the conversations' spending
-  // (the transcripts), the lists of claude.ai (a request).
-  const tabs = new Map<object, SidebarTab>();
-  const showing = (tab: SidebarTab): boolean => [...tabs.values()].includes(tab);
+  const view = new ViewState();
   // The engine's commands exist once it has started, and only if it did.
   const engineRuns = async (): Promise<boolean> => (await engineStarted) !== undefined;
-  // Transcripts are read only while a cockpit is open to show them, and the
-  // index is dropped with the last cockpit: reopened, it reads its window again.
-  let activity: ActivityIndex | undefined;
   const transcripts = transcriptsRoot.current ?? join(claudeHome(), 'projects');
   // Where artifacts open (artifact-open.ts): the browser, or the editor's integrated browser.
   const artifacts = artifactOpener({
@@ -262,94 +243,26 @@ export function activate(context: vscode.ExtensionContext): void {
     openExternal: (url) => void vscode.env.openExternal(vscode.Uri.parse(url)),
     sayNoBrowser: () => void vscode.window.showInformationMessage(t('Koh-Vibe: {0} has no integrated browser — the artifact opens in your browser.', vscode.env.appName)),
   });
-  // Which conversations spent the most (spend.ts): read only while the Usage
-  // tab is open, at most every 30 seconds, and shown with the next build.
-  const spend = new Spend(transcripts);
-  let spendAt = 0;
-  const spendExtra = (): { spend?: SpendView } => {
-    if (!showing('usage')) return {};
-    if (Date.now() - spendAt > SPEND_EVERY_MS) {
-      spendAt = Date.now();
-      void spend.refresh(Date.now()).then(() => hub.refresh(), () => undefined);
-    }
-    const now = spend.current();
-    return now === undefined ? {} : { spend: now };
-  };
-  // The engine's incremental transcript readings: how a conversation gets its name.
-  // The conversations' names come from the transcripts, and the engine goes
-  // over those for both interfaces: its readings are taken as they are
-  // (Engine.transcripts), so that no transcript is read twice. The first
-  // build waits for its first pass (15/11): a list shown before carried the
-  // folder's name on every conversation — « DEV » everywhere — until the
-  // names came. The view shows its loading screen meanwhile. Capped, so a
-  // slow disk never keeps the list away for good.
-  let names: Map<string, TranscriptStats> | undefined;
-  let warming: Promise<void> | undefined;
-  const warmNames = (): Promise<void> => {
-    warming ??= (async () => {
-      const started = await engineStarted;
-      const read = started?.transcripts ?? new Map<string, TranscriptStats>();
-      try {
-        // Without an engine, the same pass is made here.
-        if (started === undefined) await namesFrom(await readSessions(spoolDirs(home)), read);
-        else await started.named;
-      } finally {
-        names = read;
-        void hub.refresh();
-      }
-    })();
-    return warming;
-  };
   // The conversation tab in front (active-tab.ts), through the editor's memento
   // in this workspace's storage — the same database the engine reads.
   const activeTab = new ActiveTab(context.storageUri === undefined ? undefined : join(dirname(context.storageUri.fsPath), 'state.vscdb'));
-  const activeTabExtra = async (): Promise<{ activeTab?: ActiveTabView }> => {
-    const a = await activeTab.current(Date.now());
-    return a === undefined ? {} : { activeTab: a };
-  };
-  const hub = new Hub({
-    build: async () => {
-      // The shared lists, asked again only while a view shows them and at
-      // most every five minutes (Feed): a write lands in the cache file,
-      // which the watcher turns into the next build.
-      for (const what of ['artifacts', 'routines'] as const) {
-        if (showing(what)) void cloud.refresh(what, false);
-      }
-      if (names === undefined) await Promise.race([warmNames(), new Promise((done) => setTimeout(done, NAMES_WAIT_MS))]);
-      const editorTabs = parseTabsMode(editorConfig().get('showTabs'));
-      return buildSnapshot(home, Date.now(), {
-        asIs: {
-          editorTabs,
-          tidy: { ask: prefs.tidyAsk(), rules: await readTidyRules(rulesFile) },
-          theme: prefs.theme(),
-          artifactOpen: artifacts.where(),
-          editor: { name: vscode.env.appName, integratedBrowser: await artifacts.hasBrowser() },
-          ...(await activeTabExtra()),
-          focused: vscode.window.state.focused,
-          ...spendExtra(),
-          hooksInstalled: await hooksInstalled(claudeSettings.current ?? claudeSettingsFile()),
-        },
-        restored: await activeTab.restored(Date.now()),
-        ...(names === undefined ? {} : { transcripts: names }),
-        // Shown by the Processes tab and by a conversation's sheet, and read for them only (16/11).
-        processes: async (callsOf) => (showing('processes') || sheetFor !== undefined ? scanProcesses(procs, Date.now(), callsOf) : undefined),
-        activity: async (known) => {
-          if (cockpit === undefined) {
-            activity = undefined;
-            return undefined;
-          }
-          activity ??= new ActivityIndex(transcripts);
-          await activity.refresh(Date.now());
-          return toActivityView(activity.states, known);
-        },
-        sheet: async () => {
-          if (cockpit === undefined || activity === undefined || sheetFor === undefined) return undefined;
-          const id = sheetFor;
-          const states = activity.states.filter((s) => s.sessionId === id);
-          return buildSheet(states, id, await readAgentMetas(states), homedir());
-        },
-      });
-    },
+  const source: SnapshotSource = new SnapshotSource({
+    home,
+    prefs,
+    view,
+    cloud,
+    artifacts,
+    engine: engineStarted,
+    processes: procs,
+    transcriptsDir: transcripts,
+    rulesFile,
+    claudeSettingsFile: () => claudeSettings.current ?? claudeSettingsFile(),
+    activeTab,
+    editor: { name: vscode.env.appName, showTabs: () => editorConfig().get('showTabs'), focused: () => vscode.window.state.focused },
+    refresh: () => hub.refresh(),
+  });
+  const hub: Hub = new Hub({
+    build: () => source.build(),
     watch: (onChange) => watchHome(home, onChange),
     log: (m) => output.appendLine(m),
   });
@@ -373,7 +286,7 @@ export function activate(context: vscode.ExtensionContext): void {
     (() => {
       const poll = setInterval(() => {
         const running = hub.current?.routines?.items.some((r) => r.runningSince !== undefined) === true;
-        if (running && showing('routines')) void cloud.refresh('routines', true);
+        if (running && view.showing('routines')) void cloud.refresh('routines', true);
       }, RUN_POLL_MS);
       return { dispose: () => clearInterval(poll) };
     })(),
@@ -538,11 +451,6 @@ export function activate(context: vscode.ExtensionContext): void {
     return result;
   };
 
-  // The conversation whose sheet the cockpit shows, and one asked for before
-  // the cockpit was ready to hear it.
-  let sheetFor: string | undefined;
-  let pendingSheet: string | undefined;
-
   /** One tab tracker per view. */
   const tabTracker = (surface: Surface): ViewActions => {
     const key = {};
@@ -550,22 +458,21 @@ export function activate(context: vscode.ExtensionContext): void {
       act,
       openCockpit: (sessionId) => openCockpit(sessionId),
       sheet(sessionId) {
-        sheetFor = sessionId ?? undefined;
+        view.sheetFor = sessionId ?? undefined;
         void hub.refresh();
       },
       ready(post) {
-        if (surface !== 'cockpit' || pendingSheet === undefined) return;
-        post({ type: 'showSheet', sessionId: pendingSheet });
-        pendingSheet = undefined;
+        if (surface !== 'cockpit' || view.pendingSheet === undefined) return;
+        post({ type: 'showSheet', sessionId: view.pendingSheet });
+        view.pendingSheet = undefined;
       },
       openSession: focus,
       reopenClosed: reopen,
       openArtifact: (slug) => void artifacts.open(slug),
       menu: (item, ctx) => runMenu(item, ctx, menuDeps),
       async showTab(tab) {
-        const shown = tab !== undefined && showing(tab);
-        if (tab === undefined) tabs.delete(key);
-        else tabs.set(key, tab);
+        const shown = tab !== undefined && view.showing(tab);
+        view.show(key, tab);
         // A cloud tab just shown: its list may be stale; refresh(false) asks
         // claude.ai only if the shared cache is older than five minutes.
         if (tab === 'artifacts' || tab === 'routines') void cloud.refresh(tab, false);
@@ -586,7 +493,7 @@ export function activate(context: vscode.ExtensionContext): void {
       if (sessionId !== undefined) void cockpit.webview.postMessage({ type: 'showSheet', sessionId } satisfies HostMessage);
       return;
     }
-    pendingSheet = sessionId;
+    view.pendingSheet = sessionId;
     adoptCockpit(
       vscode.window.createWebviewPanel(COCKPIT_PANEL, 'Koh-Vibe', vscode.ViewColumn.Active, {
         ...webviewOptions(context),
@@ -607,6 +514,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const entry = { webview: panel.webview, reload: () => (panel.webview.html = renderHtml(panel.webview, context)) };
     views.push(entry);
     cockpit = panel;
+    view.cockpitOpen = true;
     // The cockpit needs the activity the sidebar never asks for: build it now.
     void hub.refresh();
     panel.onDidDispose(() => {
@@ -615,8 +523,7 @@ export function activate(context: vscode.ExtensionContext): void {
       // Only if it is still the one: a restored tab may have replaced it.
       if (cockpit !== panel) return;
       cockpit = undefined;
-      sheetFor = undefined;
-      pendingSheet = undefined;
+      view.closeCockpit();
     });
   }
 
