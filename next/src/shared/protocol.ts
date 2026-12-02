@@ -145,6 +145,8 @@ export interface ProcessView {
   rss: number;
   /** How deep under the session it sits; 0 = started by the session itself. */
   depth: number;
+  /** The kind of subagent that started it (`general-purpose`…), when one did rather than the conversation itself. */
+  agent?: string;
 }
 
 export interface ProcessesView {

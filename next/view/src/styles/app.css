@@ -227,6 +227,7 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .proc { display: flex; gap: 8px; align-items: center; padding: 4px 8px; font-family: var(--font-mono); font-size: 11.5px; border-radius: 7px; }
 .proc:hover { background: var(--surface); }
 .proc .pk { display: flex; color: var(--muted); }
+.proc .pk.by-agent { color: var(--link); }
 .proc .cmd { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--soft); }
 .proc .tm { font-family: var(--font-body); }
 .proc .pid { color: var(--muted); font-size: 10.5px; }

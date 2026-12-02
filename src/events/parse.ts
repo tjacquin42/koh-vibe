@@ -1,28 +1,36 @@
 import { HOOK_EVENTS, LOCAL_EVENTS, type EventName, type SpoolEvent } from './types';
-import { isRecord, nonEmptyString } from '../lib/json';
+import { foldedText, isRecord, nonEmptyString } from '../lib/json';
 import { isSlug } from '../artifacts/model';
 
 const NAMES: readonly string[] = [...HOOK_EVENTS, ...LOCAL_EVENTS];
 
 /**
- * Reduces any run of whitespace (spaces, tabs, newlines) to a single space.
- * Every value meant for display goes through here, at the boundary where it
- * enters the system — never in one of its readers: `currentAction.target`
- * and `pendingPermission.summary` (store/reduce.ts) share the same source
+ * A value meant for display, read at the boundary where it enters the system
+ * — never in one of its readers: whitespace of every kind (spaces, tabs,
+ * newlines) folded to single spaces, the ends trimmed, and nothing at all
+ * when nothing is left. `currentAction.target` and
+ * `pendingPermission.summary` (store/reduce.ts) share the same source
  * (`ev.toolTarget`), and `ev.message` also feeds that second field as a
- * fallback. Normalizing once here covers both, and any future reader,
- * without it having to think about it.
+ * fallback: folding once here covers both, and any future reader, without it
+ * having to think about it.
  */
-function normalizeWhitespace(s: string): string {
-  return s.replace(/\s+/g, ' ').trim();
+function displayText(v: unknown): string | undefined {
+  const folded = foldedText(v);
+  return folded.length > 0 ? folded : undefined;
 }
 
-/** `nonEmptyString()` then whitespace normalization; empty after normalizing counts as absent. */
-function displayText(v: unknown): string | undefined {
-  const s = nonEmptyString(v);
-  if (s === undefined) return undefined;
-  const normalized = normalizeWhitespace(s);
-  return normalized.length > 0 ? normalized : undefined;
+/** How much of a tool's target the spool keeps. */
+const MAX_TARGET = 80;
+
+/**
+ * A tool's target as the spool keeps it: whitespace folded, and cut to eighty
+ * characters with the mark of a cut. Exported because it is also a KEY: a
+ * running command is tied to the hook event that started it by this very
+ * text (process/agents.ts), and the two sides must be cut alike.
+ */
+export function storedTarget(text: string): string {
+  const flat = foldedText(text);
+  return flat.length > MAX_TARGET ? `${flat.slice(0, MAX_TARGET - 1)}…` : flat;
 }
 
 function isEventName(v: string): v is EventName {
@@ -51,13 +59,12 @@ export function isValidSessionId(id: string): boolean {
   return id !== '.' && id !== '..' && SAFE_SESSION_ID.test(id);
 }
 
-/** The first readable target of a tool call, normalized then truncated for display. */
+/** The first readable target of a tool call, as the spool keeps it. */
 function targetOf(toolInput: Record<string, unknown> | undefined): string | undefined {
   if (toolInput === undefined) return undefined;
   for (const key of ['file_path', 'command', 'path', 'pattern', 'url']) {
     const value = displayText(toolInput[key]);
-    if (value === undefined) continue;
-    return value.length > 80 ? `${value.slice(0, 79)}…` : value;
+    if (value !== undefined) return storedTarget(value);
   }
   return undefined;
 }

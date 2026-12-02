@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AgentIndex, agentKey, withAgents } from '../src/process/agents';
 import type { SpoolEvent } from '../src/events/types';
+import { parseSpoolFile } from '../src/events/parse';
 import { classify, copyableCommand } from '../src/process/classify';
 import { descendantsOf, parsePs, tableOf } from '../src/process/scan';
 
@@ -26,9 +27,15 @@ describe('agentKey', () => {
     expect(agentKey('pnpm   dev\n--port 3000')).toBe(agentKey('pnpm dev --port 3000'));
   });
 
-  it('cuts at the same length the spool cuts, so a long command still matches', () => {
-    const long = `node ${'x'.repeat(200)}`;
-    expect(agentKey(long)).toBe(agentKey(`${long} and more`));
+  it('cuts a long command exactly as the spool cut it, so the two still match', () => {
+    // The hook side arrives already cut by the spool, its mark of a cut
+    // included; the process side arrives whole. Cut differently, a command
+    // over eighty characters never matched, and never got its agent's mark.
+    const long = `node ${'x'.repeat(200)} --watch`;
+    const stored = parseSpoolFile(JSON.stringify({ event: 'PreToolUse', at: 1, payload: { session_id: 's', cwd: '/x', tool_name: 'Bash', tool_input: { command: long } } }))?.toolTarget;
+    expect(stored).toHaveLength(80);
+    expect(agentKey(long)).toBe(stored);
+    expect(agentKey(stored ?? '')).toBe(stored);
   });
 
   it('is empty for an empty command, which never matches anything', () => {
@@ -52,6 +59,14 @@ describe('AgentIndex', () => {
     index.note(ev({}));
     expect(index.markOf('pnpm dev')?.id).toBe('a75a44d961c4d575b');
     expect(index.markOf('pnpm dev')?.type).toBe('general-purpose');
+  });
+
+  it('marks a command longer than the spool keeps: the claim holds its cut form, the process its whole line', () => {
+    const long = `pnpm exec vite --host 127.0.0.1 --port 5391 --strictPort --config ${'deep/'.repeat(20)}vite.config.ts`;
+    const stored = parseSpoolFile(JSON.stringify({ event: 'PreToolUse', at: 1, payload: { session_id: 's', cwd: '/x', tool_name: 'Bash', tool_input: { command: long } } }))?.toolTarget;
+    const index = new AgentIndex();
+    index.note(ev({ toolTarget: stored }));
+    expect(index.markOf(long)?.id).toBe('a75a44d961c4d575b');
   });
 
   it('knows nothing about a command no agent ran', () => {

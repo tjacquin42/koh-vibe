@@ -165,6 +165,8 @@ export function sampleSnapshot(now: number): Snapshot {
           { pid: 4120, label: 'node mcp-server.js', kind: 'mcp', elapsed: 1080, rss: 82_000, depth: 0 },
           { pid: 4388, label: 'pnpm test --watch', kind: 'shell', elapsed: 300, rss: 12_000, depth: 0 },
           { pid: 4390, label: 'vitest', kind: 'work', elapsed: 298, rss: 240_000, depth: 1 },
+          { pid: 4512, label: 'pnpm dev', kind: 'shell', elapsed: 95, rss: 9_000, depth: 0, agent: 'general-purpose' },
+          { pid: 4514, label: 'vite --port 5173', kind: 'work', elapsed: 94, rss: 310_000, depth: 1, agent: 'general-purpose' },
         ],
       },
     },

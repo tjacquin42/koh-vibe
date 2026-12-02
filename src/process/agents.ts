@@ -1,3 +1,4 @@
+import { storedTarget } from '../events/parse';
 import type { SpoolEvent } from '../events/types';
 import { copyableCommand, type SessionProcess } from './classify';
 
@@ -19,22 +20,18 @@ export interface AgentMark {
  */
 const CLAIM_TTL_MS = 6 * 60 * 60 * 1000;
 
-/** The same cut the spool applies to a command it stores (events/parse.ts). */
-const MAX_TARGET = 80;
-
 /**
  * The text both sides compare on.
  *
  * There is no identifier tying a hook event to a process — only the command
  * itself — so the two representations of it have to be reduced to the same
- * string. The spool collapses every run of whitespace and cuts at eighty
- * characters before storing a command; this does the same to what the process
- * table reports, which spaces and wraps it differently.
+ * string. The hook side arrives as the spool stored it: whitespace folded,
+ * cut at eighty characters. The process table reports the whole line, spaced
+ * and wrapped its own way: it is put through the very function the spool
+ * used, so that the two cannot be cut differently — they once were, and a
+ * command over eighty characters never got its agent's mark.
  */
-export function agentKey(command: string): string {
-  const flat = command.replace(/\s+/g, ' ').trim();
-  return flat.length > MAX_TARGET ? flat.slice(0, MAX_TARGET - 1) : flat;
-}
+export const agentKey = storedTarget;
 
 interface Claim extends AgentMark {
   at: number;
@@ -87,13 +84,16 @@ export class AgentIndex {
     return claim === undefined ? undefined : { id: claim.id, type: claim.type };
   }
 
-  /** Drops the claims nothing ever closed. Called from the render loop. */
+  /** Drops the claims nothing ever closed. Called after each drain that noted some. */
   prune(now: number): void {
     for (const [key, claim] of this.claims) {
       if (now - claim.at > CLAIM_TTL_MS) this.claims.delete(key);
     }
   }
 }
+
+/** What a reader of the index needs: which agent a command runs for. */
+export type AgentMarks = Pick<AgentIndex, 'markOf'>;
 
 /**
  * Attaches the agent behind each command to the processes it left running.
@@ -108,7 +108,7 @@ export class AgentIndex {
  */
 export function withAgents(
   processes: ReadonlyMap<string, SessionProcess[]>,
-  index: AgentIndex,
+  index: AgentMarks,
 ): ReadonlyMap<string, SessionProcess[]> {
   const out = new Map<string, SessionProcess[]>();
   let marked = false;

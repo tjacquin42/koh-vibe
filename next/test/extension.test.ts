@@ -77,9 +77,12 @@ beforeEach(async () => {
   cloudDeps.current = { credentials: async () => undefined, send: () => Promise.reject(new Error('no network in tests')) };
   // Never the machine's own Claude Code settings.
   claudeSettings.current = join(home, 'claude-settings.json');
-  // V1 « installed »: no test runs V1's whole engine in the stubbed editor.
+  // A stand-in: no test runs the whole engine in the stubbed editor.
   engineRuns.length = 0;
-  engineDeps.current = { installed: () => true, run: async () => void engineRuns.push('run') };
+  engineDeps.current = async () => {
+    engineRuns.push('run');
+    return { agents: { markOf: () => undefined } };
+  };
   process.env['KOH_VIBE_HOME'] = home;
 });
 

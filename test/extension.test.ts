@@ -95,7 +95,7 @@ describe('activate', () => {
   it(
     'registers every command the manifest declares, creates the views, and renders once without throwing',
     async () => {
-      await expect(activate(fakeContext())).resolves.toBeUndefined();
+      await activate(fakeContext());
 
       const registered = new Set(registeredCommands.map((c) => c.command));
       // V1's own: Koh-Vibe 2's (kohVibeNext.*) and the interface switch come from next/src/host/main.ts.
@@ -247,6 +247,25 @@ describe('the engine without its views (Koh-Vibe 2, after the switch-over)', () 
         encoding: 'utf8',
       });
       await vi.waitFor(async () => expect((await readSessions(spoolDirs(home))).get('headless-1')).toBeDefined(), { timeout: 8_000, interval: 100 });
+    },
+    15_000,
+  );
+});
+
+describe('what the engine hands to the interface that runs it', () => {
+  it(
+    'knows which command a subagent is running, from the hooks it drained',
+    async () => {
+      const engine = await activate(fakeContext(), noViews);
+      const home = process.env['KOH_VIBE_HOME'];
+      if (home === undefined) throw new Error('KOH_VIBE_HOME was not set');
+      expect(engine.agents.markOf('pnpm dev')).toBeUndefined();
+      execFileSync(join(__dirname, '..', 'bin', 'koh-vibe-bridge'), ['PreToolUse'], {
+        input: JSON.stringify({ session_id: 'with-agent', cwd: root, tool_name: 'Bash', tool_input: { command: 'pnpm dev' }, agent_id: 'a75a44d961c4d575b', agent_type: 'general-purpose' }),
+        env: { ...process.env, HOME: homeRef.current, KOH_VIBE_HOME: home, CLAUDE_CODE_ENTRYPOINT: 'claude-vscode' },
+        encoding: 'utf8',
+      });
+      await vi.waitFor(() => expect(engine.agents.markOf('pnpm dev')).toEqual({ id: 'a75a44d961c4d575b', type: 'general-purpose' }), { timeout: 8_000, interval: 100 });
     },
     15_000,
   );

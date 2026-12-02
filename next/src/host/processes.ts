@@ -5,14 +5,15 @@
  * `locateProcess` at the moment of the click.
  *
  * Only what a conversation runs (15/11): the processes of no conversation —
- * servers left behind, which V1 looks for with an `lsof` — are not listed,
- * so they are neither scanned for nor found again.
+ * servers left behind, which the classic interface looks for with an `lsof` —
+ * are not listed, so they are neither scanned for nor found again.
  *
- * The subagent mark V1 puts on a process is not reproduced: it comes from the
- * hook events V1 drains from the spool, which this extension must not touch
- * while V1 owns it (step 5).
+ * What a subagent started is marked as such. Only the engine can tell: the
+ * hook event that carried the agent is gone once drained, and it is the
+ * engine that drained it.
  */
 import { readLiveSessions, type LiveSession } from '../../../src/claude/registry';
+import { withAgents, type AgentMarks } from '../../../src/process/agents';
 import type { SessionProcess } from '../../../src/process/classify';
 import { snapshot, type ProcTable } from '../../../src/process/scan';
 import { processesBySession } from '../../../src/process/sessions';
@@ -21,24 +22,31 @@ import type { ProcessView, ProcessesView } from '../shared/protocol';
 export interface ProcessDeps {
   table(): Promise<ProcTable>;
   live(): Promise<ReadonlyMap<string, LiveSession>>;
+  /** The engine's knowledge of which command a subagent runs; nothing until the engine has started. */
+  agents?(): AgentMarks | undefined;
 }
 
-export function systemProcessDeps(registryDir: string): ProcessDeps {
+export function systemProcessDeps(registryDir: string, agents: () => AgentMarks | undefined): ProcessDeps {
   return {
     table: () => snapshot(),
     live: () => readLiveSessions(registryDir),
+    agents,
   };
 }
 
 export function toProcessView(p: SessionProcess): ProcessView {
-  return { pid: p.pid, label: p.label, kind: p.kind, elapsed: p.elapsed, rss: p.rss, depth: p.depth };
+  const v: ProcessView = { pid: p.pid, label: p.label, kind: p.kind, elapsed: p.elapsed, rss: p.rss, depth: p.depth };
+  if (p.agent !== undefined) v.agent = p.agent.type;
+  return v;
 }
 
 export async function scanProcesses(deps: ProcessDeps, now: number): Promise<ProcessesView> {
   const [table, live] = await Promise.all([deps.table(), deps.live()]);
+  const agents = deps.agents?.();
+  const bySession = processesBySession(table, live);
   return {
     at: now,
-    bySession: Object.fromEntries([...processesBySession(table, live)].map(([id, procs]) => [id, procs.map(toProcessView)])),
+    bySession: Object.fromEntries([...(agents === undefined ? bySession : withAgents(bySession, agents))].map(([id, procs]) => [id, procs.map(toProcessView)])),
   };
 }
 

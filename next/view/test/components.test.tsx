@@ -17,6 +17,7 @@ import { ArtifactLine } from '../src/components/molecules/ArtifactLine';
 import { Gauge, LineGauge } from '../src/components/molecules/Gauge';
 import { Menu, MenuItem } from '../src/components/molecules/Menu';
 import { Section } from '../src/components/molecules/Section';
+import { ProcessRow } from '../src/components/organisms/ProcessRow';
 import { SubGroup } from '../src/components/molecules/SubGroup';
 import { Choice, SwitchRow } from '../src/components/molecules/SettingRow';
 import { StatusCounts } from '../src/components/molecules/StatusCounts';
@@ -297,5 +298,23 @@ describe('the right-click menu’s place (21/11)', () => {
   it('from the keyboard, opens under the row rather than at the window’s corner', () => {
     expect(menuPoint({ clientX: 0, clientY: 0 }, { left: 10, bottom: 50 })).toEqual({ x: 22, y: 50 });
     expect(menuPoint({ clientX: 70, clientY: 90 }, { left: 10, bottom: 50 })).toEqual({ x: 70, y: 90 });
+  });
+});
+
+describe('ProcessRow', () => {
+  const p = { pid: 4388, label: 'pnpm test --watch', kind: 'shell' as const, elapsed: 300, rss: 12_000, depth: 0 };
+  const t = translator('en');
+
+  it('names what kind of process it is', () => {
+    const out = html(<ProcessRow ctx={testCtx()} p={p} />);
+    expect(out).toContain(`aria-label="${t('processes.kind.shell')}"`);
+    expect(out).not.toContain('by-agent');
+  });
+
+  it('says a subagent started it, and which kind, in place of the process kind', () => {
+    const out = html(<ProcessRow ctx={testCtx()} p={{ ...p, agent: 'general-purpose' }} />);
+    expect(out).toContain(`aria-label="${t('processes.byAgent', { agent: 'general-purpose' })}"`);
+    expect(out).toContain('by-agent');
+    expect(out).not.toContain(`aria-label="${t('processes.kind.shell')}"`);
   });
 });

@@ -13,7 +13,7 @@ import { rescanLiveSessions } from './claude/rescan';
 import { snapshot, tableOf, type ProcTable } from './process/scan';
 import { processesBySession } from './process/sessions';
 import { findOrphans, reattachDetached, subtreeOf, type Orphan } from './process/orphans';
-import { AgentIndex, withAgents } from './process/agents';
+import { AgentIndex, withAgents, type AgentMarks } from './process/agents';
 import { killAll, killPlan } from './process/kill';
 import { copyableCommand, type SessionProcess } from './process/classify';
 import { ProcessesTree, orphanOfNode } from './ui/process-tree';
@@ -129,10 +129,20 @@ async function offerSkillUpdate(paths: ReturnType<typeof skillPaths>): Promise<v
 }
 
 /**
+ * What the engine hands to the interface that runs it without its views —
+ * Koh-Vibe 2's web views (next/src/host): what only the engine knows, because
+ * it only ever lived in the events it drained.
+ */
+export interface Engine {
+  /** Which commands a subagent is running right now (process/agents.ts). */
+  readonly agents: AgentMarks;
+}
+
+/**
  * `views`: where the old tree views go — the editor's window, or nowhere when
  * Koh-Vibe 2 runs this engine under its own web views (ui/view-host.ts).
  */
-export async function activate(context: vscode.ExtensionContext, views: ViewHost = editorViews): Promise<void> {
+export async function activate(context: vscode.ExtensionContext, views: ViewHost = editorViews): Promise<Engine> {
   const home = kohVibeHome();
   // Before everything else: ensureDirs would create the new root and make the
   // recovery impossible — it only runs while that root does not exist yet.
@@ -609,7 +619,6 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       return lastProcesses;
     }
     lastTable = await snapshot();
-    agents.prune(Date.now());
     const live = await readLiveSessions(registryDir);
     lastProcesses = withAgents(processesBySession(lastTable, live), agents);
     // The orphan hunt costs a second reading — one `lsof` over a handful of
@@ -960,6 +969,9 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       // are already unlinked, and this is the only place the agent behind a
       // command is ever visible (process/agents.ts).
       for (const call of result.toolCalls) agents.note(call);
+      // Here rather than where the processes are scanned: under Koh-Vibe 2 no
+      // view of this engine is ever visible, and that scan never runs.
+      agents.prune(Date.now());
       // Same reason: a publish is only ever seen here, once.
       if (result.published.length > 0) void cloud.filePublished(result.published).then(() => render());
       void render();
@@ -1599,6 +1611,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   // away — ended by a window reload before its tab was resumed, or removed by
   // hand — is back on screen at once.
   await refreshAll();
+  return { agents };
 }
 
 export function deactivate(): void {
