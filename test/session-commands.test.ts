@@ -91,6 +91,12 @@ describe('a click on a conversation, by its id', () => {
     expect(String(said.mock.calls[0]?.[0])).toContain('restored tab');
   });
 
+  it('takes a conversation at work for what its file says, whatever the window remembers of a restored tab', async () => {
+    register({ restored: session({ dormant: true }), onDisk: session({ status: 'running' }) });
+    await run('kohVibe.focusSessionById', 's1');
+    expect(log.sort()).toEqual(['acknowledge:s1', 'request:s1:']);
+  });
+
   it('does nothing for an id it does not know, or for what is not an id', async () => {
     register({});
     await run('kohVibe.focusSessionById', 'nope');
@@ -168,6 +174,26 @@ describe('the commands of a conversation row', () => {
     expect(asked).not.toHaveBeenCalled();
     // The tab is the thing to close — not the ended file to archive and forget.
     expect(log).toEqual(['close:s1']);
+  });
+
+  it('ask before closing a conversation at work whose tab this window still remembers as restored', async () => {
+    // Woken since the last stock was taken: the state file is open, and it tells.
+    register({ restored: session({ dormant: true }), onDisk: session({ status: 'running', title: 'Woken' }) });
+    const asked = answer(false);
+    await run('kohVibe.closeSession', row('s1'));
+    expect(String(asked.mock.calls[0]?.[0])).toContain('Close « Woken »');
+    expect(log).toEqual([]);
+  });
+
+  it('put a restored tab nobody has woken to sleep without a question, as this window\'s own', async () => {
+    register({ restored: session({ dormant: true, cwd: '/this-window' }), onDisk: session({ endedAt: 5, endedStatus: 'waiting', cwd: '/elsewhere' }) }, {
+      requestSleep: async (s) => void log.push(`sleep:${s.id}:${s.cwd}`),
+    });
+    const asked = answer(false);
+    await run('kohVibe.sleepSession', row('s1'));
+    expect(asked).not.toHaveBeenCalled();
+    // Sent as the tab, which sits here — not as the file, which says where the conversation last worked.
+    expect(log).toEqual(['sleep:s1:/this-window']);
   });
 
   it('bring a closed conversation back', async () => {

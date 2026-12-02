@@ -145,6 +145,25 @@ export function shownSession(onDisk: Session | undefined, restored: Session | un
 }
 
 /**
+ * The conversation a gesture on its TAB acts on — the moon, the trash.
+ *
+ * The row's rule first, because it says whether the tab is still dormant: an
+ * open state file wins over this window's memory of a restored tab, which is
+ * only as fresh as the last stock taken — and nothing takes one when a tab
+ * merely starts working. Read first, that memory closed a conversation at
+ * work without the question asked of every other one.
+ *
+ * While the tab IS dormant, the restored tab itself answers, not the row.
+ * The row wears the status the file ended on, and nothing runs behind a tab
+ * nobody has woken: there is nothing to confirm. And the tab sits in this
+ * window, wherever the file says the conversation last worked.
+ */
+export function tabSession(onDisk: Session | undefined, restored: Session | undefined): Session | undefined {
+  const row = shownSession(onDisk, restored);
+  return row?.dormant === true ? restored : row;
+}
+
+/**
  * The conversations that exist only as a tab: restored by the editor, never
  * shown since, hence without a process — and unknown to the hooks and to the
  * registry alike. Shown so that the list matches the tab bar, and woken by a

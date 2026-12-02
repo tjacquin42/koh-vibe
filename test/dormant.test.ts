@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { dormantSessions, mergeDormant, parseEditorMemento, readEditorMemento, readStateItem, shownSession, type ClaudeTab } from '../src/claude/dormant';
+import { dormantSessions, mergeDormant, parseEditorMemento, readEditorMemento, readStateItem, shownSession, tabSession, type ClaudeTab } from '../src/claude/dormant';
 import type { Session } from '../src/events/types';
 
 /**
@@ -161,37 +161,23 @@ describe('readStateItem', () => {
   });
 });
 
-describe('mergeDormant — a restored tab over the sessions on disk', () => {
+describe('mergeDormant — the restored tabs laid over the sessions on disk', () => {
   const base: Session = {
     id: ID_A, cwd: '/Users/dev/projet', project: 'projet', origin: 'vscode', status: 'idle', toolCount: 4, lastEventAt: 500,
   };
-  const dormant: Session = { ...base, status: 'idle', toolCount: 0, lastEventAt: 0, dormant: true, title: 'from the tab' };
 
-  it('adds a tab the spool does not know', () => {
-    const map = new Map<string, Session>();
-    mergeDormant(map, [dormant]);
-    expect(map.get(ID_A)).toBe(dormant);
-  });
-
-  it('turns an ENDED row into a dormant one — the tab is right there — keeping what the file knows', () => {
-    const map = new Map<string, Session>([[ID_A, { ...base, endedAt: 900, title: 'from the transcript' }]]);
-    mergeDormant(map, [dormant]);
-    const row = map.get(ID_A);
-    expect(row).toMatchObject({ dormant: true, status: 'idle', toolCount: 4, lastEventAt: 500, title: 'from the transcript' });
-    expect(row).not.toHaveProperty('endedAt');
-  });
-
-  it('takes the tab\'s title when the file has none', () => {
-    const map = new Map<string, Session>([[ID_A, { ...base, endedAt: 900 }]]);
-    mergeDormant(map, [dormant]);
-    expect(map.get(ID_A)?.title).toBe('from the tab');
-  });
-
-  it('leaves an OPEN row alone: a process is the truth, a tab only its promise', () => {
-    const open: Session = { ...base, status: 'running' };
-    const map = new Map<string, Session>([[ID_A, open]]);
-    mergeDormant(map, [dormant]);
-    expect(map.get(ID_A)).toBe(open);
+  it('applies the row\'s rule to each: an unknown tab is added, an ended file woken, an open one left alone', () => {
+    const open: Session = { ...base, id: ID_B, status: 'running' };
+    const map = new Map<string, Session>([
+      [ID_A, { ...base, endedAt: 900 }],
+      [ID_B, open],
+    ]);
+    const unknown: Session = { ...base, id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', dormant: true };
+    mergeDormant(map, [{ ...base, dormant: true }, { ...open, dormant: true }, unknown]);
+    expect(map.get(ID_A)).toMatchObject({ dormant: true, toolCount: 4 });
+    expect(map.get(ID_A)).not.toHaveProperty('endedAt');
+    expect(map.get(ID_B)).toBe(open);
+    expect(map.get(unknown.id)).toBe(unknown);
   });
 });
 
@@ -214,11 +200,11 @@ describe('shownSession — what a row actually shows', () => {
   const restored = (over: Partial<Session> = {}): Session => onDisk({ dormant: true, lastEventAt: 0, ...over });
 
   it('wakes an ended conversation whose tab the editor restored — the tab is right there', () => {
-    const shown = shownSession(onDisk({ endedAt: 10, title: 'du fichier' }), restored());
+    const shown = shownSession(onDisk({ endedAt: 10, title: 'from the file' }), restored());
     expect(shown?.endedAt).toBeUndefined();
     expect(shown?.dormant).toBe(true);
     // Everything the file knew survives: only its end goes.
-    expect(shown?.title).toBe('du fichier');
+    expect(shown?.title).toBe('from the file');
     expect(shown?.lastEventAt).toBe(42);
   });
 
@@ -232,9 +218,9 @@ describe('shownSession — what a row actually shows', () => {
   });
 
   it('borrows the tab title only when the file has none', () => {
-    expect(shownSession(onDisk({ endedAt: 10 }), restored({ title: 'de l onglet' }))?.title).toBe('de l onglet');
-    expect(shownSession(onDisk({ endedAt: 10, title: 'du fichier' }), restored({ title: 'de l onglet' }))?.title).toBe(
-      'du fichier',
+    expect(shownSession(onDisk({ endedAt: 10 }), restored({ title: 'from the tab' }))?.title).toBe('from the tab');
+    expect(shownSession(onDisk({ endedAt: 10, title: 'from the file' }), restored({ title: 'from the tab' }))?.title).toBe(
+      'from the file',
     );
   });
 
@@ -255,5 +241,36 @@ describe('shownSession — what a row actually shows', () => {
 
   it('shows nothing when neither knows it', () => {
     expect(shownSession(undefined, undefined)).toBeUndefined();
+  });
+});
+
+describe('tabSession — the conversation a gesture on its tab acts on', () => {
+  const onDisk = (over: Partial<Session> = {}): Session => ({
+    id: 's1',
+    cwd: '/Users/dev/where-it-last-worked',
+    project: 'projet',
+    origin: 'vscode',
+    status: 'idle',
+    toolCount: 0,
+    lastEventAt: 42,
+    ...over,
+  });
+  const restored: Session = { ...onDisk({ cwd: '/Users/dev/this-window', lastEventAt: 0 }), dormant: true };
+
+  it('is the state file once the conversation is at work, whatever the window still remembers of its restored tab', () => {
+    const open = onDisk({ status: 'running' });
+    expect(tabSession(open, restored)).toBe(open);
+  });
+
+  it('is the restored tab itself while nobody has woken it — not the row, which wears what the file ended on', () => {
+    const tab = tabSession(onDisk({ endedAt: 10, endedStatus: 'waiting' }), restored);
+    expect(tab).toBe(restored);
+    expect(tabSession(undefined, restored)).toBe(restored);
+  });
+
+  it('is the file alone without a restored tab, and nothing without either', () => {
+    const ended = onDisk({ endedAt: 10 });
+    expect(tabSession(ended, undefined)).toBe(ended);
+    expect(tabSession(undefined, undefined)).toBeUndefined();
   });
 });

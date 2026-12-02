@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { shownSession } from '../claude/dormant';
+import { shownSession, tabSession } from '../claude/dormant';
 import { needsConfirmation, requestCloseSession } from '../close/close';
 import type { ClosedEntry } from '../closed/model';
 import type { Session } from '../events/types';
@@ -46,7 +46,7 @@ export function registerSessionCommands(deps: SessionCommandDeps): vscode.Dispos
    * in this window's memory only: read from disk alone it looked closed, and
    * resuming it opened a blank one.
    */
-  const rowOf = async (id: string): Promise<Session | undefined> => deps.shown(id) ?? deps.restored(id) ?? (await deps.read(id));
+  const rowOf = async (id: string): Promise<Session | undefined> => deps.shown(id) ?? shownSession(await deps.read(id), deps.restored(id));
   return [
     vscode.commands.registerCommand('kohVibe.focusSession', (s: Session) => focus(s)),
     // The new views' click: the id alone, resolved here.
@@ -74,7 +74,7 @@ export function registerSessionCommands(deps: SessionCommandDeps): vscode.Dispos
     vscode.commands.registerCommand('kohVibe.sleepSession', async (node: unknown) => {
       const id = sessionIdOfNode(node);
       if (id === undefined) return;
-      const s = shownSession(await deps.read(id), deps.restored(id));
+      const s = tabSession(await deps.read(id), deps.restored(id));
       // Already asleep, or gone: the menu should not even have offered this.
       if (s === undefined || s.endedAt !== undefined) return;
       if (
@@ -99,9 +99,9 @@ export function registerSessionCommands(deps: SessionCommandDeps): vscode.Dispos
     vscode.commands.registerCommand('kohVibe.closeSession', async (node: unknown) => {
       const id = sessionIdOfNode(node);
       if (id === undefined) return;
-      // A dormant tab is closable too — first: over an ended file, the tab
-      // is the thing to close, and the file goes with it.
-      const s = deps.restored(id) ?? (await deps.read(id));
+      // A dormant tab is closable too: over an ended file, the tab is the
+      // thing to close, and the file goes with it.
+      const s = tabSession(await deps.read(id), deps.restored(id));
       // Already gone from the spool: nothing to close, and nothing to remove.
       if (s === undefined) return;
       await requestCloseSession(s, {

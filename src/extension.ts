@@ -765,13 +765,11 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     closeSessionTab(i, {
       ...vscodeTabs(),
       // A tab this window can tell apart is closed directly. The
-      // reveal-then-close road is for the others — and never for a
-      // dormant tab: the command would open a second, or a blank, one.
+      // reveal-then-close road is for the others — and never for a tab
+      // nobody has woken, which is what its ROW says, not the window's
+      // memory of a restored tab: that one may have woken since.
       locate: (sessionId) => windowTabs.locate(sessionId)?.tab,
-      reveal: async (sessionId) => {
-        if (windowTabs.dormantOf(sessionId) !== undefined) throw new Error('restored tab not found');
-        await vscode.commands.executeCommand('claude-vscode.editor.open', sessionId);
-      },
+      dormant: async (sessionId) => (await readForClose(sessionId))?.dormant === true,
     });
 
   const broker = new FocusBroker(

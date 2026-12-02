@@ -70,6 +70,22 @@ describe('closeSessionTab', () => {
     expect(rec.revealed).toEqual([]);
   });
 
+  it('never reveals a tab nobody has woken: the command would open a second one, or a blank one', async () => {
+    const rec = recorder();
+    const outcome = await closeSessionTab('s1', { ...tabs(rec, [2, 2], 'panel'), locate: () => undefined, dormant: async () => true });
+
+    expect(outcome).toBe('notFound');
+    expect(rec.log).toEqual([]);
+  });
+
+  it('reveals a restored tab that woke since, once its place is lost: it is a conversation like any other', async () => {
+    const rec = recorder();
+    const outcome = await closeSessionTab('s1', { ...tabs(rec, [2, 2], 'panel'), locate: () => undefined, dormant: async () => false });
+
+    expect(outcome).toBe('closed');
+    expect(rec.revealed).toEqual(['s1']);
+  });
+
   it('takes the reveal road when nothing is located', async () => {
     const rec = recorder();
     const outcome = await closeSessionTab('s1', { ...tabs(rec, [2, 2], 'panel'), locate: () => undefined });
