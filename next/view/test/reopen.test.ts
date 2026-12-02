@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Snapshot } from '../src/shared/protocol';
-import { sampleSnapshot } from '../view/src/fixture';
-import { REOPEN_WAIT_MS, settleReopening, startReopening, type Reopening } from '../view/src/reopen';
+import type { Snapshot } from '../../src/shared/protocol';
+import { sampleSnapshot } from '../src/fixture';
+import { REOPEN_WAIT_MS, settleReopening, startReopening, type Reopening } from '../src/reopen';
 
 const NOW = 1_800_000_000_000;
 

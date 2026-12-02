@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { countsOf, formatAge, formatTokens, sessionDetail, sessionTitle, toneOf, toolLabel } from '../view/src/format';
-import { translator } from '../view/src/i18n';
-import { sampleSnapshot } from '../view/src/fixture';
-import type { SessionView } from '../src/shared/protocol';
+import { countsOf, formatAge, formatTokens, sessionDetail, sessionTitle, toneOf, toolLabel } from '../src/format';
+import { translator } from '../src/i18n';
+import { sampleSnapshot } from '../src/fixture';
+import type { SessionView } from '../../src/shared/protocol';
 
 const en = translator('en-US');
 const fr = translator('fr');
@@ -61,7 +61,7 @@ describe('format', () => {
 
 describe('tool labels', () => {
   it('reads an MCP tool as « server › tool », and leaves the others alone', async () => {
-    const { toolLabel } = await import('../view/src/format');
+    const { toolLabel } = await import('../src/format');
     expect(toolLabel('mcp__claude-artifacts__publish_files')).toBe('claude-artifacts › publish_files');
     expect(toolLabel('mcp__vercel__get_access_to_vercel_url')).toBe('vercel › get_access_to_vercel_url');
     expect(toolLabel('Bash')).toBe('Bash');

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { SIDEBAR_TABS, type ArtifactView, type RoutineView } from '../src/shared/protocol';
-import { moveBefore, normalizeOrder } from '../view/src/order';
-import { sampleSnapshot } from '../view/src/fixture';
-import { countsOf, fold, folderIndex, formatWhen, isFiled, megabytes, UNFILED } from '../view/src/format';
-import { translator } from '../view/src/i18n';
-import { isEmpty, search } from '../view/src/search';
-import { atLaunch, DEFAULT_UI, parseUiState, setFolds, toggleFold } from '../view/src/ui-state';
-import { activeSessionId, FIVE_HOURS_MS, gaugeOf, pacePercent, revealStep, WEEK_MS } from '../view/src/sections';
-import { answered, expire, MAX_MS, onSnapshot, startBusy } from '../view/src/busy';
+import { SIDEBAR_TABS, type ArtifactView, type RoutineView } from '../../src/shared/protocol';
+import { moveBefore, normalizeOrder } from '../src/order';
+import { sampleSnapshot } from '../src/fixture';
+import { countsOf, fold, folderIndex, formatWhen, isFiled, megabytes, UNFILED } from '../src/format';
+import { translator } from '../src/i18n';
+import { isEmpty, search } from '../src/search';
+import { atLaunch, DEFAULT_UI, parseUiState, setFolds, toggleFold } from '../src/ui-state';
+import { activeSessionId, FIVE_HOURS_MS, gaugeOf, pacePercent, revealStep, WEEK_MS } from '../src/sections';
+import { answered, expire, MAX_MS, onSnapshot, startBusy } from '../src/busy';
 import {
   artifactSections,
   boardColumns,
@@ -22,7 +22,7 @@ import {
   placeIn,
   usageLines,
   inTone,
-} from '../view/src/sections';
+} from '../src/sections';
 
 describe('search', () => {
   const snap = sampleSnapshot(0);

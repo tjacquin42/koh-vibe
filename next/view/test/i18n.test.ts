@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DICTIONARIES, translator } from '../view/src/i18n';
+import { DICTIONARIES, translator } from '../src/i18n';
 
 const en = DICTIONARIES['en'] ?? {};
 const keys = Object.keys(en);
@@ -57,7 +57,7 @@ describe('the view’s strings', () => {
   });
 
   it('holds no string the view no longer shows', () => {
-    const code = sources(join(__dirname, '../view/src')).join('\n');
+    const code = sources(join(__dirname, '../src')).join('\n');
     // A key built at the call (`tab.${id}`) is used through its beginning.
     const built = new Set([...code.matchAll(/`([\w.]+\.)\$\{/g)].map((m) => m[1] ?? ''));
     const unused = keys.filter((k) => !code.includes(`'${k}'`) && ![...built].some((start) => k.startsWith(start)));
