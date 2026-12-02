@@ -25,7 +25,9 @@ const { join } = require('node:path');
  *   running     charts.blue    → editorInfo.foreground
  *   done_unseen charts.green
  *   idle        descriptionForeground   (the dark theme gets it at 70% of the text)
- *   stale       disabledForeground      (…and this one at 50%, hence the opacity)
+ *
+ * `idle` and `ended` have since left the registry for fixed greys, at full
+ * opacity: see their entries below.
  *
  * One deliberate exception: `waiting` used to be `charts.yellow`, a dark gold
  * (#CCA700) that reads poorly as an alert — yet it is the only status that
