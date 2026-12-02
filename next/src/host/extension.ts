@@ -14,7 +14,7 @@ import { tabsTarget } from '../../../src/settings/tabs';
 import { runMenu, type MenuDeps } from './menus';
 import { Preferences } from './preferences';
 import { hostSay, type Say } from './say';
-import { applyMoves, ensureTidyRulesFile, parseMoves, readTidyRules, runClaude, tidyPrompt, tidyRulesFile, type TidyItem } from './tidy';
+import { applyMoves, ensureTidyRulesFile, readTidyRules, runClaude, tidyRulesFile, tidyRunner } from './tidy';
 import { SKILL_NAME } from '../../../src/skill/install';
 import { runAction, type Copied } from './actions';
 import { cloudActions } from './cloud';
@@ -26,7 +26,7 @@ import { Hub } from './hub';
 import { COCKPIT_PANEL, SIDEBAR_VIEW } from './ids';
 import { openSession, reopenClosed } from './open-session';
 import { locateProcess, systemProcessDeps, type ProcessDeps } from './processes';
-import { buildSnapshot } from './snapshot';
+import { readArtifactViews } from './snapshot';
 import { SnapshotSource } from './snapshot-source';
 import { ViewState } from './view-state';
 import { createStatusBar } from './status-bar';
@@ -327,27 +327,15 @@ export function activate(context: vscode.ExtensionContext): void {
     },
   };
 
-  // The tidying agent (tidy.ts): one run at a time, on the freshest list.
-  let tidying = false;
-  const tidy = async (): Promise<ActionResult> => {
-    if (tidying) return { ok: true, count: 0 };
-    tidying = true;
-    try {
-      await cloud.refresh('artifacts', true);
-      const snap = await buildSnapshot(home, Date.now());
-      const items: TidyItem[] = (snap.artifacts?.items ?? []).map((a) => (a.project === undefined ? { slug: a.slug, title: a.title } : { slug: a.slug, title: a.title, project: a.project }));
-      if (items.length === 0) return { ok: true, count: 0 };
-      const projects = [...new Set(items.map((i) => i.project).filter((p): p is string => p !== undefined))];
-      const answer = await runClaude(tidyPrompt(items, projects, await readTidyRules(rulesFile)), (line) => output.appendLine(`${new Date().toISOString()} ${line}`));
-      if (answer === undefined) return { ok: false, error: 'failed' };
-      const moves = parseMoves(answer, items);
-      await applyMoves(artifactProjectsFile(home), moves);
-      void hub.refresh();
-      return { ok: true, count: moves.length };
-    } finally {
-      tidying = false;
-    }
-  };
+  // The tidying agent (tidy.ts), on the list claude.ai has just given.
+  const tidy = tidyRunner({
+    refreshArtifacts: () => cloud.refresh('artifacts', true),
+    artifacts: () => readArtifactViews(home),
+    rules: () => readTidyRules(rulesFile),
+    ask: (prompt) => runClaude(prompt, (line) => output.appendLine(`${new Date().toISOString()} ${line}`)),
+    apply: (moves) => applyMoves(artifactProjectsFile(home), moves),
+    changed: () => void hub.refresh(),
+  });
 
   const reopen = (sessionId: string): Promise<ReopenOutcome> =>
     reopenClosed(sessionId, {
@@ -409,7 +397,7 @@ export function activate(context: vscode.ExtensionContext): void {
         await prefs.setLanguage(choice);
         for (const v of views) v.reload();
       },
-      tidy: () => tidy(),
+      tidy,
       setTidyAsk: (ask) => prefs.setTidyAsk(ask),
       // Said once done: the editor repaints, but the click gave no other sign.
       ideTheme: async (mode) => {

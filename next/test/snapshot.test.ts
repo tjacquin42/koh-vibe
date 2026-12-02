@@ -1,7 +1,7 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildSnapshot, compareSessions, ordered, toRoutineView, type SnapshotExtras } from '../src/host/snapshot';
+import { buildSnapshot, compareSessions, ordered, readArtifactViews, toRoutineView, type SnapshotExtras } from '../src/host/snapshot';
 import type { ActivityView, SessionView } from '../src/shared/protocol';
 import { DEFAULT_THEME } from '../src/shared/theme';
 import { fingerprint, makeHome, NOW } from './home';
@@ -96,6 +96,11 @@ describe('buildSnapshot', () => {
       ['batch', false],
       ['old', true],
     ]);
+  });
+
+  it('lists the artifacts alone, as the snapshot does, for what needs nothing else of it', async () => {
+    expect(await readArtifactViews(home)).toEqual((await buildSnapshot(home, NOW)).artifacts?.items);
+    expect(await readArtifactViews(`${home}/missing`)).toEqual([]);
   });
 
   it('gives reset deadlines in milliseconds, not the seconds the usage file keeps', async () => {

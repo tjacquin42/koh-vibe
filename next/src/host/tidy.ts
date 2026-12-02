@@ -21,7 +21,8 @@ import { fileArtifacts, projectKey } from '../../../src/artifacts/projects';
 import { isErrnoException } from '../../../src/lib/errno';
 import { foldedText, isRecord } from '../../../src/lib/json';
 import { updateArtifactProjects } from '../../../src/artifacts/projects-store';
-import { MAX_NAME } from '../shared/actions';
+import { MAX_NAME, type ActionResult } from '../shared/actions';
+import type { ArtifactView } from '../shared/protocol';
 
 export interface TidyItem {
   slug: string;
@@ -214,4 +215,40 @@ export async function runClaude(prompt: string, log: (line: string) => void): Pr
       }
     });
   });
+}
+
+export interface TidyRunDeps {
+  /** claude.ai's list, asked again now (the freshest list is what gets filed). */
+  refreshArtifacts(): Promise<void>;
+  /** The artifacts as the views list them. */
+  artifacts(): Promise<ArtifactView[]>;
+  rules(): Promise<string[]>;
+  /** The agent's answer, `undefined` when it failed. */
+  ask(prompt: string): Promise<string | undefined>;
+  apply(moves: readonly Move[]): Promise<void>;
+  /** Told once the moves are written. */
+  changed(): void;
+}
+
+/** One run at a time, on the freshest list: a second ask while one runs files nothing and says so with a count of 0. */
+export function tidyRunner(deps: TidyRunDeps): () => Promise<ActionResult> {
+  let running = false;
+  return async () => {
+    if (running) return { ok: true, count: 0 };
+    running = true;
+    try {
+      await deps.refreshArtifacts();
+      const items: TidyItem[] = (await deps.artifacts()).map((a) => (a.project === undefined ? { slug: a.slug, title: a.title } : { slug: a.slug, title: a.title, project: a.project }));
+      if (items.length === 0) return { ok: true, count: 0 };
+      const projects = [...new Set(items.map((i) => i.project).filter((p): p is string => p !== undefined))];
+      const answer = await deps.ask(tidyPrompt(items, projects, await deps.rules()));
+      if (answer === undefined) return { ok: false, error: 'failed' };
+      const moves = parseMoves(answer, items);
+      await deps.apply(moves);
+      deps.changed();
+      return { ok: true, count: moves.length };
+    } finally {
+      running = false;
+    }
+  };
 }

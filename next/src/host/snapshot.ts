@@ -212,6 +212,12 @@ function withExpiry(sessions: readonly SessionView[], unfiled: readonly string[]
   return sessions.map((s) => (loose.has(s.id) && s.endedAt === undefined ? { ...s, expiresAt: s.lastEventAt + TEMPORARY_TTL_MS } : s));
 }
 
+/** The artifacts as the views list them, for what needs no more of a snapshot than that (the tidying agent). */
+export async function readArtifactViews(home: string): Promise<ArtifactView[]> {
+  const [cached, filing] = await Promise.all([readCache(artifactsFile(home), isArtifact), readArtifactProjects(artifactProjectsFile(home))]);
+  return cached === undefined ? [] : toArtifactViews(cached.items, filing);
+}
+
 export interface SnapshotExtras {
   /**
    * What the live conversations are running — `undefined` while no view shows
