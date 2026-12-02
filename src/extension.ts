@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { ENGINE_COMMANDS } from './commands';
 import { editorViews, type ViewHost } from './ui/view-host';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -49,15 +48,15 @@ import { registerFolderCommands } from './ui/folder-commands';
 import { folderFiling } from './ui/folder-filing';
 import { registerProcessCommands } from './ui/process-commands';
 import { registerSettingsCommands } from './ui/settings-commands';
+import { registerListCommands } from './ui/list-commands';
 import { registerSessionCommands } from './ui/session-commands';
 import { warnOnce } from './ui/warn-once';
 import { isFiled } from './groups/model';
-import { searchItems, type SearchItem } from './ui/search';
-import { artifactUrl } from './artifacts/model';
+import { searchItems } from './ui/search';
 import { readTranscript, type TranscriptStats } from './transcript/reader';
 import { loadStats, StatsKeeper } from './transcript/cache';
 import { withTokens } from './transcript/tokens';
-import { SessionsTree, folderArtifactOfNode, groupIdOfNode, processOfNode } from './ui/tree';
+import { SessionsTree, processOfNode } from './ui/tree';
 import { decorationColorOf } from './ui/decorations';
 import { StatusSummary } from './ui/statusbar';
 import { readBuildStamp, versionLabel } from './ui/version';
@@ -753,10 +752,6 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   // triggered no event.
   const onViewVisible = view.onDidChangeVisibility(followTab);
 
-  // Absolute path: the terminal launched by the two commands below can have
-  // any current directory, the script does not depend on it.
-  const installScript = join(context.extensionPath, 'out', 'install-hooks.cjs');
-
   context.subscriptions.push(
     view,
     tree,
@@ -777,85 +772,38 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     onActiveTab,
     onActiveGroup,
     onViewVisible,
-    // Refresh does two things: it brings back every live conversation the
-    // spool has lost, then renders. It says so only when it found something —
-    // a refresh that changes nothing has nothing to announce.
-    vscode.commands.registerCommand('kohVibe.refresh', async () => {
-      // Refresh is the gesture that says "bring back whatever still runs" —
-      // including a row removed by mistake. It is the only way out of
-      // `dismissed` short of reloading the window, so it clears it: every
-      // other rescan (the tab count, the vanish watch, the late pass) must
-      // keep honouring a removal the user meant.
-      windowTabs.recall();
-      // And the other way round: what no longer runs is told so now, not at the next look.
-      lostCheck.soon();
-      const added = await refreshAll();
-      if (added.length === 0) return;
-      void vscode.window.showInformationMessage(
-        added.length === 1
-          ? vscode.l10n.t('Koh-Vibe: one conversation found again')
-          : vscode.l10n.t('Koh-Vibe: {0} conversations found again', added.length),
-      );
-    }),
-    // The spinning icon shown in place of Refresh while a rescan runs. A
-    // command because a title button has to be one; it does nothing on
-    // purpose, and package.json keeps it disabled.
-    vscode.commands.registerCommand('kohVibe.rescanning', () => undefined),
-    vscode.commands.registerCommand(ENGINE_COMMANDS.installHooks, () => {
-      const terminal = vscode.window.createTerminal('Koh-Vibe');
-      terminal.sendText(`node "${installScript}"`);
-      terminal.show();
-    }),
-    vscode.commands.registerCommand('kohVibe.uninstallHooks', () => {
-      const terminal = vscode.window.createTerminal('Koh-Vibe');
-      terminal.sendText(`node "${installScript}" --uninstall`);
-      terminal.show();
-    }),
-    vscode.commands.registerCommand(ENGINE_COMMANDS.newSession, () => newSession(undefined)),
-    vscode.commands.registerCommand(ENGINE_COMMANDS.newSessionInFolder, (node: unknown) => newSession(groupIdOfNode(node))),
-    // A search over everything the Sessions view lists, its folders' artifacts,
-    // and the recently closed conversations. A tree view has no text field of
-    // its own: the quick pick is the search box VSCode offers.
-    vscode.commands.registerCommand('kohVibe.searchSessions', async () => {
-      const items = searchItems({
-        sessions: tree.listedSessions(),
-        folderOf: (id) => tree.folderOf(id),
-        artifacts: tree.filedArtifacts(),
-        closed: closedTree.shownEntries(),
-      });
-      const picked = await vscode.window.showQuickPick<SearchItem>(items, {
-        placeHolder: vscode.l10n.t('Search a conversation, a folder, a project…'),
-        matchOnDescription: true,
-        matchOnDetail: true,
-      });
-      const target = picked?.target;
-      if (target === undefined) return;
-      if (target.kind === 'closed') {
-        await bringBack(target.entry);
-        return;
-      }
-      const node = target.kind === 'session' ? tree.nodeFor(target.session.id) : tree.artifactNodeFor(target.slug);
-      // The row is shown and selected first, so the eye lands where the
-      // result lives — then it opens, as a click on it would.
-      if (node !== undefined) await view.reveal(node, { select: true, focus: false, expand: true }).then(undefined, () => undefined);
-      if (target.kind === 'session') await vscode.commands.executeCommand('kohVibe.focusSession', target.session);
-      else void vscode.env.openExternal(vscode.Uri.parse(artifactUrl(target.slug)));
-    }),
-    vscode.commands.registerCommand('kohVibe.unfileFolderArtifact', async (node: unknown) => {
-      const filed = folderArtifactOfNode(node);
-      if (filed === undefined) return;
-      await filing.fileArtifacts([{ slug: filed.slug, title: '' }], undefined);
-    }),
-    vscode.commands.registerCommand('kohVibe.refreshUsage', async () => {
-      const reading = await usageRefresh.now();
-      await render();
-      if (reading === undefined) {
-        void vscode.window.showInformationMessage(
-          vscode.l10n.t(
-            'Koh-Vibe: usage unavailable — Anthropic unreachable, or keychain access denied.',
-          ),
-        );
-      }
+    ...registerListCommands({
+      installScript: join(context.extensionPath, 'out', 'install-hooks.cjs'),
+      refresh: () => {
+        // Refresh is the gesture that says "bring back whatever still runs" —
+        // including a row removed by mistake. It is the only way out of what
+        // was dismissed short of reloading the window: every other rescan
+        // (the tab count, the vanish watch, the late pass) must keep
+        // honouring a removal the user meant.
+        windowTabs.recall();
+        // And the other way round: what no longer runs is told so now, not at the next look.
+        lostCheck.soon();
+        return refreshAll();
+      },
+      newSession,
+      results: () =>
+        searchItems({
+          sessions: tree.listedSessions(),
+          folderOf: (id) => tree.folderOf(id),
+          artifacts: tree.filedArtifacts(),
+          closed: closedTree.shownEntries(),
+        }),
+      showRow: async (target) => {
+        const node = target.kind === 'session' ? tree.nodeFor(target.session.id) : tree.artifactNodeFor(target.slug);
+        if (node !== undefined) await view.reveal(node, { select: true, focus: false, expand: true }).then(undefined, () => undefined);
+      },
+      bringBack,
+      unfileArtifact: (slug) => filing.fileArtifacts([{ slug, title: '' }], undefined),
+      refreshUsage: async () => {
+        const reading = await usageRefresh.now();
+        await render();
+        return reading !== undefined;
+      },
     }),
     ...registerSessionCommands({
       shown: (id) => lastShown.get(id),
