@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_NAME, MAX_TITLE, parseAction, type Action } from '../src/shared/actions';
+import { FOLDER_COLOR_IDS, MAX_NAME, MAX_TITLE, parseAction, type Action } from '../src/shared/actions';
 import { DEFAULT_THEME } from '../src/shared/theme';
+import { GROUP_COLORS } from '../../src/ui/colors';
 
 /**
  * What the view may ask the host to change arrives as a message, and the
@@ -198,5 +199,14 @@ describe('parseAction, action by action', () => {
   it('drops a list of ids too long to be a drop', () => {
     const many = Array.from({ length: 5_000 }, (_, i) => `s${i}`);
     expect(parseAction({ kind: 'session.file', ids: many, order: [] })).toBeUndefined();
+  });
+});
+
+describe('the folder colours the view may ask for', () => {
+  it('are the engine’s palette, colour for colour and in its order', () => {
+    // Listed twice on purpose — the contract shared with the view imports
+    // nothing from the engine — so nothing but this says when one side gains
+    // a colour the other does not know.
+    expect([...FOLDER_COLOR_IDS]).toEqual(GROUP_COLORS.map((c) => c.id));
   });
 });

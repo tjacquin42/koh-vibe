@@ -27,10 +27,11 @@ let subscriptions: { dispose(): unknown }[];
 const globalState = new Map<string, unknown>();
 const savedHome = process.env['KOH_VIBE_HOME'];
 
-function start(mode: ExtensionMode): void {
+function start(mode: ExtensionMode, extensionPath = '/ext'): void {
   subscriptions = [];
   const context = {
     extensionMode: mode,
+    extensionPath,
     extensionUri: Uri.file('/ext'),
     extension: { packageJSON: { version: '0.0.1' } },
     subscriptions,
@@ -364,6 +365,25 @@ describe('activate', () => {
     const view = sidebar();
     await view.webview.receive({ type: 'act', req: 2, action: { kind: 'session.copyId', id: 'b' } });
     await vi.waitFor(() => expect(recorded.clipboard).toEqual(['b']), { timeout: 1_000, interval: 10 });
+  });
+
+  it('says what it did in Koh-Vibe’s language, whatever the editor’s', async () => {
+    // Its own setting (the views' language), read at each use: the line in
+    // the status bar after a copy used to follow the editor's language while
+    // the menu that led to it followed Koh-Vibe's.
+    const view = (): FakeWebviewView => {
+      start(ExtensionMode.Production, join(__dirname, '..', '..'));
+      return sidebar();
+    };
+    globalState.set('kohVibeNext.language', 'fr');
+    await view().webview.receive({ type: 'act', req: 2, action: { kind: 'session.copyId', id: 'b' } });
+    await vi.waitFor(() => expect(recorded.statusMessages).toEqual(['Koh-Vibe : ID de la conversation copié']), { timeout: 1_000, interval: 10 });
+
+    for (const s of subscriptions) s.dispose();
+    recorded.reset();
+    globalState.set('kohVibeNext.language', 'en');
+    await view().webview.receive({ type: 'act', req: 2, action: { kind: 'session.copyId', id: 'b' } });
+    await vi.waitFor(() => expect(recorded.statusMessages).toEqual(['Koh-Vibe: conversation ID copied']), { timeout: 1_000, interval: 10 });
   });
 
   it('asks claude.ai for nothing when signed out, and says so on a cloud action', async () => {

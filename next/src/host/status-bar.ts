@@ -27,7 +27,7 @@ export function statusText(snap: Snapshot): StatusText | undefined {
   return { text: parts.length > 0 ? parts.join(' · ') : `$(circle-outline) ${open.length}`, waiting, total: open.length };
 }
 
-export function createStatusBar(): { update(snap: Snapshot): void; dispose(): void } {
+export function createStatusBar(t: (message: string, ...args: (string | number)[]) => string): { update(snap: Snapshot): void; dispose(): void } {
   // Where the classic interface puts its own, one step lower: only one of the two is ever shown.
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 49);
   item.name = 'Koh-Vibe';
@@ -41,7 +41,7 @@ export function createStatusBar(): { update(snap: Snapshot): void; dispose(): vo
       }
       item.text = s.text;
       item.tooltip =
-        s.total > 1 ? vscode.l10n.t('Koh-Vibe — {0} sessions', s.total) : vscode.l10n.t('Koh-Vibe — {0} session', s.total);
+        s.total > 1 ? t('Koh-Vibe — {0} sessions', s.total) : t('Koh-Vibe — {0} session', s.total);
       item.backgroundColor = s.waiting > 0 ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
       item.show();
     },
