@@ -25,7 +25,8 @@ export function ThemeEditor({ ctx }: { ctx: ViewCtx }) {
   useEffect(() => {
     if (moving.current) return;
     live.current = theme.current;
-    setDraft(theme.current);
+    // Each snapshot brings a new object for the same tuning: drawing again for it would be for nothing.
+    setDraft((shown) => (sameTune(shown, theme.current) ? shown : theme.current));
   }, [theme.current]);
   // Leaving the settings mid-move must not leave a preview behind.
   useEffect(() => () => previewTheme(undefined), []);
