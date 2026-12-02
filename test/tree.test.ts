@@ -562,34 +562,18 @@ describe('SessionsTree — status dots', () => {
 
   const ALL: Array<Session['status']> = ['running', 'waiting', 'done_unseen', 'idle'];
 
-  it('gives a dot to EVERY status, with no exception', () => {
-    // The invariant this test guards: a status with no dot leaves a row
-    // whose state cannot be read anywhere, and whose label starts further
-    // left than the others'.
-    for (const status of ALL) {
-      expect(iconOf(status).light.fsPath, `statut ${status}`).toMatch(/\.svg$/);
-      expect(iconOf(status).dark.fsPath, `statut ${status}`).toMatch(/\.svg$/);
-    }
-  });
-
-  it('NEVER uses a codicon, which selection would wash out', () => {
+  it('puts on every row an image of its status, NEVER a codicon, which selection would wash out', () => {
     // The heart of the matter. VSCode forces `color: currentColor !important`
     // on the icon of a selected row — but only if it is a codicon. The dot
     // therefore lost its colour at the exact moment the session was clicked,
-    // and its state became unreadable. An image escapes that.
+    // and its state became unreadable. An image escapes that. Which file
+    // each status gets is ui/status-icon.ts's business, and tested there.
     for (const status of ALL) {
-      const icon = iconOf(status) as unknown as { id?: string };
-      expect(icon.id, `statut ${status}`).toBeUndefined();
+      const icon = iconOf(status);
+      expect(icon.dark.fsPath, status).toMatch(/\.svg$/);
+      expect(icon.light.fsPath, status).toMatch(/\.svg$/);
+      expect(icon, status).not.toHaveProperty('id');
     }
-  });
-
-  it('tells statuses apart by the file, never by the shape', () => {
-    // It is alignment that demands it: different shapes did not sit at the
-    // same spot in the row, and the label inherited the offset. The five
-    // dots are the same disc; only the colour changes, and it lives in the
-    // file. The status, for its part, is named in the tooltip.
-    const fichiers = ALL.map((s) => iconOf(s).dark.fsPath);
-    expect(new Set(fichiers).size).toBe(ALL.length);
   });
 });
 

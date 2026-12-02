@@ -323,9 +323,6 @@ export class StubQuickPick {
 /** Every quick pick built so far, newest last. */
 export const quickPicks: StubQuickPick[] = [];
 
-/** What an output channel was told, line by line, by channel name. */
-export const outputLines = new Map<string, string[]>();
-
 export const window = {
   createStatusBarItem: (_alignment?: StatusBarAlignment, _priority?: number): StubStatusBarItem => {
     const item: StubStatusBarItem = {
@@ -356,9 +353,7 @@ export const window = {
     quickPick.choose(await items),
   createOutputChannel: (name: string) => ({
     name,
-    appendLine: (line: string): void => {
-      outputLines.set(name, [...(outputLines.get(name) ?? []), line]);
-    },
+    appendLine: (): void => undefined,
     append: (): void => undefined,
     show: (): void => undefined,
     clear: (): void => undefined,
