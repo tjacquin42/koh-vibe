@@ -317,15 +317,13 @@ export async function buildSnapshot(home: string, now: number, extras: SnapshotE
     ...extras.asIs,
   };
   if (usage !== undefined) snap.usage = toUsageView(usage);
-  if (extras.processes !== undefined) {
-    const processes = await extras.processes((id) => all.get(id)?.agentCalls);
-    if (processes !== undefined) snap.processes = processes;
-  }
-  if (extras.activity !== undefined) {
-    const known = new Map(sessions.map((s): [string, KnownSession] => [s.id, s.title === undefined ? { project: s.project } : { project: s.project, title: s.title }]));
-    const activity = await extras.activity(known);
-    if (activity !== undefined) snap.activity = activity;
-  }
+  // The processes and the activity read different things: asked together. The sheet is cut from what the activity read.
+  const [processes, activity] = await Promise.all([
+    extras.processes?.((id) => all.get(id)?.agentCalls),
+    extras.activity?.(new Map(sessions.map((s): [string, KnownSession] => [s.id, s.title === undefined ? { project: s.project } : { project: s.project, title: s.title }]))),
+  ]);
+  if (processes !== undefined) snap.processes = processes;
+  if (activity !== undefined) snap.activity = activity;
   if (extras.sheet !== undefined) {
     const sheet = await extras.sheet();
     if (sheet !== undefined) snap.sheet = sheet;

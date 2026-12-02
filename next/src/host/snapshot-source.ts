@@ -80,19 +80,28 @@ export class SnapshotSource {
       if (deps.view.showing(what)) void deps.cloud.refresh(what, false);
     }
     if (this.names === undefined) await this.namesOrWait();
+    // Independent readings, asked together: the editor's memento (a `sqlite3`) and
+    // the hooks file, the rules file, whether the editor has a browser. The two
+    // reads of the memento stay in one chain — the second finds what the first read.
+    const [rules, integratedBrowser, tabs, hooks] = await Promise.all([
+      readTidyRules(deps.rulesFile),
+      deps.artifacts.hasBrowser(),
+      this.tabsInFront(),
+      hooksInstalled(deps.claudeSettingsFile()),
+    ]);
     return buildSnapshot(deps.home, Date.now(), {
       asIs: {
         editorTabs: parseTabsMode(deps.editor.showTabs()),
-        tidy: { ask: deps.prefs.tidyAsk(), rules: await readTidyRules(deps.rulesFile) },
+        tidy: { ask: deps.prefs.tidyAsk(), rules },
         theme: deps.prefs.theme(),
         artifactOpen: deps.artifacts.where(),
-        editor: { name: deps.editor.name, integratedBrowser: await deps.artifacts.hasBrowser() },
-        ...(await this.activeTabExtra()),
+        editor: { name: deps.editor.name, integratedBrowser },
+        ...(tabs.active === undefined ? {} : { activeTab: tabs.active }),
         focused: deps.editor.focused(),
         ...this.spendExtra(),
-        hooksInstalled: await hooksInstalled(deps.claudeSettingsFile()),
+        hooksInstalled: hooks,
       },
-      restored: await deps.activeTab.restored(Date.now()),
+      restored: tabs.restored,
       ...(this.names === undefined ? {} : { transcripts: this.names }),
       // Shown by the Processes tab and by a conversation's sheet, and read for them only (16/11).
       processes: async (callsOf) => (deps.view.showing('processes') || deps.view.sheetFor !== undefined ? scanProcesses(deps.processes, Date.now(), callsOf) : undefined),
@@ -127,10 +136,11 @@ export class SnapshotSource {
     return now === undefined ? {} : { spend: now };
   }
 
-  /** The conversation tab in front (active-tab.ts). */
-  private async activeTabExtra(): Promise<{ activeTab?: ActiveTabView }> {
-    const a = await this.deps.activeTab.current(Date.now());
-    return a === undefined ? {} : { activeTab: a };
+  /** The conversation tab in front, and the conversations whose tab is open (active-tab.ts). */
+  private async tabsInFront(): Promise<{ active: ActiveTabView | undefined; restored: ReadonlySet<string> }> {
+    const now = Date.now();
+    const active = await this.deps.activeTab.current(now);
+    return { active, restored: await this.deps.activeTab.restored(now) };
   }
 
   private async namesOrWait(): Promise<void> {

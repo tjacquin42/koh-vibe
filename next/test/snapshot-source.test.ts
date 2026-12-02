@@ -105,6 +105,40 @@ describe('the transcripts are read only while a cockpit is open', () => {
   });
 });
 
+describe('the readings of a build', () => {
+  it('are asked together, the two reads of the memento kept in one chain', async () => {
+    const log: string[] = [];
+    const later = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
+    await source({
+      artifacts: {
+        where: () => 'browser',
+        hasBrowser: async () => {
+          log.push('browser:start');
+          await later();
+          log.push('browser:end');
+          return false;
+        },
+        open: async () => undefined,
+      },
+      activeTab: {
+        current: async () => {
+          log.push('current:start');
+          await later();
+          log.push('current:end');
+          return undefined;
+        },
+        restored: async () => {
+          log.push('restored');
+          return new Set();
+        },
+      },
+    }).build();
+    // Both began before either ended; `restored` only once `current` had read.
+    expect(log.slice(0, 2).sort()).toEqual(['browser:start', 'current:start']);
+    expect(log.indexOf('restored')).toBeGreaterThan(log.indexOf('current:end'));
+  });
+});
+
 describe('the first list', () => {
   it('waits for the engine to have gone over the transcripts, then asks for a build of its own', async () => {
     let goneOver: () => void = () => undefined;

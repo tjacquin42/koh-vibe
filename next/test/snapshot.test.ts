@@ -167,6 +167,32 @@ describe('buildSnapshot', () => {
     expect(snap.activity).toBe(activity);
   });
 
+  it('asks for the processes and the activity together, and for the sheet only after the activity', async () => {
+    const log: string[] = [];
+    const later = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
+    await buildSnapshot(home, NOW, {
+      processes: async () => {
+        log.push('processes:start');
+        await later();
+        log.push('processes:end');
+        return undefined;
+      },
+      activity: async () => {
+        log.push('activity:start');
+        await later();
+        log.push('activity:end');
+        return undefined;
+      },
+      sheet: async () => {
+        log.push('sheet');
+        return undefined;
+      },
+    });
+    expect(log.slice(0, 2)).toEqual(['processes:start', 'activity:start']);
+    expect(log.at(-1)).toBe('sheet');
+    expect(log.indexOf('sheet')).toBeGreaterThan(log.indexOf('activity:end'));
+  });
+
   it('renders an empty snapshot from a directory that does not exist', async () => {
     const snap = await buildSnapshot(`${home}/missing`, NOW);
     expect(snap).toMatchObject({ sessions: [], folders: [], unfiled: [], artifacts: undefined, routines: undefined, closed: [] });
