@@ -270,7 +270,8 @@ export function useFlip(root: RefObject<HTMLElement | null>, enabled: boolean): 
       });
       scroller.appendChild(ghost);
       const out = ghost.animate(...leaveFrames(into === undefined ? undefined : into.top - was.top, sink !== undefined));
-      out.onfinish = () => ghost.remove();
+      // Cancelled — its page went away, something else took over its element's animations — it must go too: left behind it would stay, a second copy of the row.
+      out.onfinish = out.oncancel = () => ghost.remove();
     }
   });
 }
