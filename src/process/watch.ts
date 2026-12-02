@@ -2,7 +2,7 @@ import { readLiveSessions, type LiveSession } from '../claude/registry';
 import type { AgentCall } from '../events/types';
 import { withAgents } from './agents';
 import type { SessionProcess } from './classify';
-import { findOrphans, reattachDetached, subtreeOf, type Orphan } from './orphans';
+import { findOrphans, reattachDetached, rememberingReader, subtreeOf, type Orphan } from './orphans';
 import { snapshot, tableOf, type ProcTable } from './scan';
 import { processesBySession } from './sessions';
 
@@ -15,7 +15,13 @@ export interface ProcessReaders {
 
 /** The system itself. */
 export function systemReaders(registryDir: string): ProcessReaders {
-  return { table: () => snapshot(), live: () => readLiveSessions(registryDir), orphans: (table, roots) => findOrphans(table, roots) };
+  // One memory per watch: what `lsof` said about a process is kept from one scan to the next.
+  const files = rememberingReader();
+  return {
+    table: () => snapshot(),
+    live: () => readLiveSessions(registryDir),
+    orphans: (table, roots) => findOrphans(table, roots, undefined, files),
+  };
 }
 
 /**
