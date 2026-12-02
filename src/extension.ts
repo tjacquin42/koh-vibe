@@ -18,10 +18,10 @@ import { ProcessesTree, orphanOfNode } from './ui/process-tree';
 import { dormantSessions, mergeDormant, parseEditorMemento, readEditorMemento, readStateItem, shownSession, type ClaudeTab } from './claude/dormant';
 import { CLAUDE_STATE_KEY, findTranscript, listingFolder, parseHiddenSessionIds, sessionListedIn } from './claude/listed';
 import { isClaudeTabAt, locateClaudeTab, locateClaudeTabToClose, revealTabAt, sessionOfClaudeTab, type TabPosition } from './claude/reveal';
-import { temporaryToExpire } from './store/temporary';
+import { expire, temporaryToExpire } from './store/temporary';
 import { visibleSessions } from './store/visible';
 import { openSessions } from './store/open';
-import { newSessionAmong } from './store/new-session';
+import { openNewSession } from './store/new-session';
 import { claims } from './focus/claims';
 import { VanishWatch } from './store/vanish';
 import { readClosed, rememberClosed } from './closed/store';
@@ -284,48 +284,37 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     const found = locateSessionTab(id);
     return found !== undefined && (await revealTabAt(found.pos));
   };
-  /** How long a fresh conversation gets to send its first hook after the tab opened. */
-  const NEW_SESSION_WAIT_MS = 20_000;
-  const NEW_SESSION_POLL_MS = 300;
-  const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-  /**
-   * Opens a new Claude Code tab — a fresh conversation, in this window's
-   * folder — and, when the click came from a folder, files the conversation
-   * there as soon as its first hook names it: left unfiled, it would be a
-   * temporary one. The id is only known through the spool, hence the wait.
-   */
+  /** A new conversation, filed in `groupId` when the click came from a folder (store/new-session.ts). */
   const newSession = async (groupId: string | undefined, prompt?: string): Promise<void> => {
-    const before = new Set((await readSessions(dirs)).keys());
-    const since = Date.now();
-    try {
+    const folders = workspaceFolders();
+    const outcome = await openNewSession(groupId, prompt, {
+      sessions: () => readSessions(dirs),
       // No session id — a new conversation — and the start of a prompt when
       // one is given: Claude Code puts it in the input, unsent.
-      if (prompt === undefined) await vscode.commands.executeCommand('claude-vscode.editor.open');
-      else await vscode.commands.executeCommand('claude-vscode.editor.open', undefined, prompt);
-    } catch {
-      void vscode.window.showWarningMessage(
-        vscode.l10n.t('Koh-Vibe: the Claude Code extension does not expose a command to open a conversation in this version.'),
-      );
-      return;
-    }
-    if (groupId === undefined) return;
-    const folders = workspaceFolders();
-    const isMine = (s: Session): boolean => s.origin === 'vscode' && s.lastEventAt >= since - 1_000 && claims(folders, s.cwd);
-    while (Date.now() < since + NEW_SESSION_WAIT_MS) {
-      const id = newSessionAmong(before, await readSessions(dirs), isMine);
-      if (id !== undefined) {
+      open: async (text) => {
+        if (text === undefined) await vscode.commands.executeCommand('claude-vscode.editor.open');
+        else await vscode.commands.executeCommand('claude-vscode.editor.open', undefined, text);
+      },
+      mine: (s) => s.origin === 'vscode' && claims(folders, s.cwd),
+      file: async (id, group) => {
         await runGroupAction(
-          () => fileSessionCommand(groupsPath, id, groupId),
+          () => fileSessionCommand(groupsPath, id, group),
           (message) => void vscode.window.showErrorMessage(message),
         );
         await render();
-        return;
-      }
-      await wait(NEW_SESSION_POLL_MS);
+      },
+      wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      now: Date.now,
+    });
+    if (outcome === 'no-command') {
+      void vscode.window.showWarningMessage(
+        vscode.l10n.t('Koh-Vibe: the Claude Code extension does not expose a command to open a conversation in this version.'),
+      );
+    } else if (outcome === 'late') {
+      void vscode.window.showInformationMessage(
+        vscode.l10n.t('Koh-Vibe: the new conversation did not show up in time — drag it into the folder yourself.'),
+      );
     }
-    void vscode.window.showInformationMessage(
-      vscode.l10n.t('Koh-Vibe: the new conversation did not show up in time — drag it into the folder yourself.'),
-    );
   };
   /**
    * Whether Claude Code's session list, in this window, holds the id — i.e.
@@ -783,23 +772,20 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         if (settings.expireTemporary) {
           const filed = (id: string): boolean => isFiled(groups, id);
           const expiry = temporaryToExpire(map.values(), filed, (id) => tabToCloseOf(id) !== undefined, Date.now());
-          for (const s of expiry.remove) {
-            await removeSession(dirs, s.id);
-            shown.delete(s.id);
-          }
-          for (const s of expiry.close) {
-            // Located again at the moment of closing: a tab may have moved, or
-            // gone, while the ended rows were being removed.
-            const tab = tabToCloseOf(s.id);
-            if (tab === undefined || !(await vscode.window.tabGroups.close(tab))) continue;
-            // What the trash does once its tab is closed (`closeSessionHere`):
-            // filed under « recently closed », then removed for good.
-            await archive(s);
-            dormant.delete(s.id);
-            dismissed.add(s.id);
-            await removeSession(dirs, s.id);
-            shown.delete(s.id);
-          }
+          const gone = await expire(expiry, {
+            remove: (id) => removeSession(dirs, id),
+            closeTab: async (id) => {
+              const tab = tabToCloseOf(id);
+              if (tab === undefined || !(await vscode.window.tabGroups.close(tab))) return false;
+              // Gone from this window's memory too, and marked before its
+              // file goes: a removed file is what the rescan brings back.
+              dormant.delete(id);
+              dismissed.add(id);
+              return true;
+            },
+            archive,
+          });
+          for (const id of gone) shown.delete(id);
         }
         // The chime before the display: `shouldChime` compares the previous
         // round's state to the new one, and `lastStatuses` has to move

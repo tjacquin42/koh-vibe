@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TEMPORARY_TTL_MS, temporaryToExpire } from '../src/store/temporary';
+import { expire, TEMPORARY_TTL_MS, temporaryToExpire, type ExpireDeps } from '../src/store/temporary';
 import type { Session } from '../src/events/types';
 
 const NOW = 10 * TEMPORARY_TTL_MS;
@@ -79,5 +79,50 @@ describe('temporaryToExpire — a conversation filed nowhere, quiet for a day', 
 
   it('takes another ttl when asked', () => {
     expect(ids(temporaryToExpire([s('x', { lastEventAt: NOW - 5000 })], nowhere, everywhere, NOW, 1000).close)).toEqual(['x']);
+  });
+});
+
+describe('expire — what leaves with the day, carried out', () => {
+  function window(over: Partial<ExpireDeps> = {}) {
+    const log: string[] = [];
+    const deps: ExpireDeps = {
+      remove: async (id) => {
+        log.push(`remove ${id}`);
+      },
+      closeTab: async (id) => {
+        log.push(`close ${id}`);
+        return true;
+      },
+      archive: async (session) => {
+        log.push(`archive ${session.id}`);
+      },
+      ...over,
+    };
+    return { deps, log };
+  }
+
+  it('removes an ended conversation, and nothing else about it', async () => {
+    const { deps, log } = window();
+    expect(await expire({ remove: [s('ended')], close: [] }, deps)).toEqual(['ended']);
+    expect(log).toEqual(['remove ended']);
+  });
+
+  it('closes the tab of an open one, files it under « recently closed », then removes it — in that order', async () => {
+    // What the trash does once its tab is closed: the history first, or a
+    // failure in between would leave no trace of the conversation at all.
+    const { deps, log } = window();
+    expect(await expire({ remove: [], close: [s('open')] }, deps)).toEqual(['open']);
+    expect(log).toEqual(['close open', 'archive open', 'remove open']);
+  });
+
+  it('leaves in the list a conversation whose tab could not be closed: it goes with its tab, or not at all', async () => {
+    const { deps, log } = window({ closeTab: async () => false });
+    expect(await expire({ remove: [], close: [s('stuck')] }, deps)).toEqual([]);
+    expect(log).toEqual([]);
+  });
+
+  it('says which rows are gone, the removed and the closed alike', async () => {
+    const { deps } = window({ closeTab: async (id) => id !== 'stuck' });
+    expect(await expire({ remove: [s('a')], close: [s('stuck'), s('b')] }, deps)).toEqual(['a', 'b']);
   });
 });

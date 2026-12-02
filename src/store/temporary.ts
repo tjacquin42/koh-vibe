@@ -50,3 +50,37 @@ export function temporaryToExpire(
   }
   return out;
 }
+
+export interface ExpireDeps {
+  /** Takes the conversation's state off the disk. */
+  remove(sessionId: string): Promise<void>;
+  /**
+   * Closes the conversation's tab in this window, and says whether it did:
+   * located again at the moment of closing — a tab may have moved, or gone,
+   * while the rows before it were being removed.
+   */
+  closeTab(sessionId: string): Promise<boolean>;
+  /** Files the conversation under « recently closed ». */
+  archive(s: Session): Promise<void>;
+}
+
+/**
+ * Carries out what `temporaryToExpire` decided, and says which rows are
+ * gone. An ended one is removed. An open one goes the way the trash sends it
+ * once its tab is closed: filed under « recently closed », then removed —
+ * and stays in the list, untouched, when its tab could not be closed.
+ */
+export async function expire(expiry: Expiry, deps: ExpireDeps): Promise<string[]> {
+  const gone: string[] = [];
+  for (const s of expiry.remove) {
+    await deps.remove(s.id);
+    gone.push(s.id);
+  }
+  for (const s of expiry.close) {
+    if (!(await deps.closeTab(s.id))) continue;
+    await deps.archive(s);
+    await deps.remove(s.id);
+    gone.push(s.id);
+  }
+  return gone;
+}
