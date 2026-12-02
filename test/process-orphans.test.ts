@@ -200,6 +200,15 @@ describe('parseLsofFiles', () => {
     expect(found.get(200)).toEqual({ cwd: '/Users/dev/deux', outputs: [] });
   });
 
+  it('reads nothing out of an empty or unreadable output', () => {
+    expect(parseLsofFiles('')).toEqual(new Map());
+    expect(parseLsofFiles('lsof: not found')).toEqual(new Map());
+  });
+
+  it('drops a process whose block carries no path at all', () => {
+    expect(parseLsofFiles('p1\np2\nfcwd\nn/tmp').get(1)).toBeUndefined();
+  });
+
   it('ignores a path with no pid in front of it', () => {
     // Nothing valid has been read yet: a stray `n` line before the first `p`
     // must not be filed under a pid that was never seen.
@@ -236,6 +245,16 @@ describe('sessionOfOutput', () => {
   it('finds nothing in a path outside the temporary scratchpad shape', () => {
     expect(sessionOfOutput('/Users/dev/projet/out.log')).toBeUndefined();
     expect(sessionOfOutput(`/tmp/claude-501/projet/${SESSION_ID}/out.log`)).toBeUndefined();
+  });
+
+  it('ignores a uuid-shaped segment of a path outside the temporary root', () => {
+    // Claiming a process for a conversation on the strength of a uuid found
+    // anywhere would attribute other people's processes to it.
+    expect(sessionOfOutput(`/Users/dev/projet/${SESSION_ID}/build.log`)).toBeUndefined();
+  });
+
+  it('is not fooled by a temporary root that only looks like it', () => {
+    expect(sessionOfOutput(`/private/tmp/claudia-501/projet/${SESSION_ID}/scratchpad/x.log`)).toBeUndefined();
   });
 
   it('never attributes a process from a uuid-shaped string that is not a valid session id', () => {
