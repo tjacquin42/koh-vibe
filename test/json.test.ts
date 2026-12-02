@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { foldedText, isEpochMs, isRecord, isoTimeOf, nonEmptyString } from '../src/lib/json';
+import { foldedText, isEpochMs, isRecord, isoTimeOf, nonEmptyString, trimmedText } from '../src/lib/json';
 
 describe('isRecord', () => {
   it('accepts an object and nothing else JSON can hold', () => {
@@ -13,6 +13,14 @@ describe('nonEmptyString', () => {
   it('reads an empty string as absent, like anything that is not a string', () => {
     expect(nonEmptyString('x')).toBe('x');
     for (const other of ['', 7, null, undefined, ['x']]) expect(nonEmptyString(other)).toBeUndefined();
+  });
+});
+
+describe('trimmedText', () => {
+  it('is the text without its ends, and nothing when nothing is left or it was no text', () => {
+    expect(trimmedText('  Mon dossier \n')).toBe('Mon dossier');
+    expect(trimmedText('a  b')).toBe('a  b');
+    for (const none of ['', '   ', '\n\t', 42, null, undefined, {}]) expect(trimmedText(none)).toBeUndefined();
   });
 });
 

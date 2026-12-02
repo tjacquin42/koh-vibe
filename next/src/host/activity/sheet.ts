@@ -13,6 +13,7 @@ import { basename } from 'node:path';
 import type { SessionSheetView, SheetAgentView, SheetFileView, SheetToolView, TokenCount } from '../../shared/protocol';
 import type { FileState } from './index';
 import { emptyTokens } from './view';
+import { isRecord } from '../../../../src/lib/json';
 
 /** How many tool calls the sheet lists — the count says how many there were in all. */
 export const SHEET_TOOLS = 150;
@@ -33,13 +34,12 @@ export function parseAgentMeta(raw: string): AgentMeta {
   } catch {
     return {};
   }
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return {};
-  const r = v as Record<string, unknown>;
+  if (!isRecord(v)) return {};
   const out: AgentMeta = {};
-  if (typeof r['description'] === 'string' && r['description'].trim() !== '') out.description = r['description'].trim();
-  if (typeof r['agentType'] === 'string') out.agentType = r['agentType'];
-  if (typeof r['model'] === 'string') out.model = r['model'];
-  if (typeof r['finished'] === 'boolean') out.finished = r['finished'];
+  if (typeof v['description'] === 'string' && v['description'].trim() !== '') out.description = v['description'].trim();
+  if (typeof v['agentType'] === 'string') out.agentType = v['agentType'];
+  if (typeof v['model'] === 'string') out.model = v['model'];
+  if (typeof v['finished'] === 'boolean') out.finished = v['finished'];
   return out;
 }
 

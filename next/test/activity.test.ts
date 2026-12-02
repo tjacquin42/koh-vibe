@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ActivityIndex, nodeFs, startOffset, type FsDeps } from '../src/host/activity/index';
-import { firstLine, lineTime, parseLine, toolTarget } from '../src/host/activity/transcript';
+import { lineTime, parseLine, toolTarget } from '../src/host/activity/transcript';
 import { busyStretches, toActivityView } from '../src/host/activity/view';
 
 const touch = (path: string, at: number): Promise<void> => utimes(path, new Date(at), new Date(at));
@@ -45,7 +45,6 @@ describe('parseLine', () => {
     expect(toolTarget({ description: 'Run tests', command: 'x' })).toBe('Run tests');
     expect(toolTarget({ notebook_path: '/a/b/n.ipynb' })).toBe('n.ipynb');
     expect(toolTarget(undefined)).toBeUndefined();
-    expect(firstLine('  ')).toBeUndefined();
     expect(lineTime(user(T0, 'x'))).toBe(T0);
   });
 });

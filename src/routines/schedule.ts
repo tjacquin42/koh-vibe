@@ -4,7 +4,7 @@ import type { Routine } from './model';
 /** Where a routine sits in the view: by when it runs next, then the ones that will not run on their own. */
 export type RoutineGroup = 'today' | 'tomorrow' | 'week' | 'later' | 'paused';
 
-export const ROUTINE_GROUPS: readonly RoutineGroup[] = ['today', 'tomorrow', 'week', 'later', 'paused'];
+const ROUTINE_GROUPS: readonly RoutineGroup[] = ['today', 'tomorrow', 'week', 'later', 'paused'];
 
 export function groupOf(r: Routine, now: number): RoutineGroup {
   // Before any date: the server keeps a `next_run_at` on a paused routine, a

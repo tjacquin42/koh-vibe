@@ -16,6 +16,13 @@ export function nonEmptyString(v: unknown): string | undefined {
   return typeof v === 'string' && v.length > 0 ? v : undefined;
 }
 
+/** A text without its ends, or nothing: only whitespace reads as absent, and so does anything that is not text. */
+export function trimmedText(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined;
+  const t = v.trim();
+  return t.length > 0 ? t : undefined;
+}
+
 /**
  * A date as the APIs send it — ISO 8601, nanoseconds included — in epoch
  * milliseconds, or nothing for anything that does not read as one.

@@ -11,6 +11,9 @@
  *  - `cache_read_input_tokens` is most of the volume. V1 adds only input and
  *    output, which is why its counter reads two to six hundred times low.
  */
+import { isRecord } from '../../../../src/lib/json';
+import { firstLine } from '../../../../src/lib/text';
+
 
 export interface Usage {
   input: number;
@@ -34,19 +37,11 @@ export type Entry =
   | { kind: 'title'; title: string; source: 'custom' | 'ai' }
   | { kind: 'cwd'; cwd: string };
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
+/** How much of a prompt, an answer or a title a row of the cockpit shows. */
+const LINE_MAX = 140;
 
 function num(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0;
-}
-
-/** What a row shows of a text: its first non-empty line, whitespace folded, cut short. */
-export function firstLine(text: string, max = 140): string | undefined {
-  const line = (text.split('\n').find((l) => l.trim().length > 0) ?? '').replace(/\s+/g, ' ').trim();
-  if (line.length === 0) return undefined;
-  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
 
 function basename(path: string): string {
@@ -72,7 +67,7 @@ export function toolTarget(input: unknown): string | undefined {
 }
 
 /** The file a tool works on, in full, when it names one. */
-export function filePath(input: unknown): string | undefined {
+function filePath(input: unknown): string | undefined {
   if (!isRecord(input)) return undefined;
   for (const k of ['file_path', 'notebook_path']) {
     const v = input[k];
@@ -110,7 +105,7 @@ function promptText(message: unknown): string | undefined {
   if (text === undefined) return undefined;
   const trimmed = text.trimStart();
   if (trimmed.startsWith('<')) return undefined;
-  return firstLine(trimmed);
+  return firstLine(trimmed, LINE_MAX);
 }
 
 /** Cheap test before `JSON.parse`: most lines (request blobs, snapshots) carry nothing we read. */
@@ -129,7 +124,7 @@ export function parseLine(line: string): Entry[] {
   const type = raw['type'];
   if (type === 'custom-title' || type === 'ai-title') {
     const v = raw[type === 'custom-title' ? 'customTitle' : 'aiTitle'];
-    const title = typeof v === 'string' ? firstLine(v) : undefined;
+    const title = typeof v === 'string' ? firstLine(v, LINE_MAX) : undefined;
     if (title !== undefined) out.push({ kind: 'title', title, source: type === 'custom-title' ? 'custom' : 'ai' });
     return out;
   }
@@ -172,7 +167,7 @@ export function parseLine(line: string): Entry[] {
         if (path !== undefined) e.path = path;
         out.push(e);
       } else if (block['type'] === 'text' && typeof block['text'] === 'string') {
-        const text = firstLine(block['text']);
+        const text = firstLine(block['text'], LINE_MAX);
         if (text !== undefined) out.push({ kind: 'text', at, text });
       }
     }

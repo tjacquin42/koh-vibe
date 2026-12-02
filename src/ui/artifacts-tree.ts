@@ -82,7 +82,7 @@ export function projectOfNode(node: unknown): string | undefined {
 }
 
 /** What package.json reads to choose between the pin and the unpin. */
-export function artifactContext(a: Artifact): 'artifact.pinned' | 'artifact.unpinned' {
+function artifactContext(a: Artifact): 'artifact.pinned' | 'artifact.unpinned' {
   return a.pinned ? 'artifact.pinned' : 'artifact.unpinned';
 }
 

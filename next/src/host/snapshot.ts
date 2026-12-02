@@ -34,6 +34,7 @@ import { readSettings } from '../../../src/settings/store';
 import type { AppSettings } from '../../../src/settings/model';
 import { TEMPORARY_TTL_MS } from '../../../src/store/temporary';
 import type { KnownSession } from './activity/view';
+import { isRecord } from '../../../src/lib/json';
 import type {
   ActivityView,
   ArtifactView,
@@ -82,7 +83,7 @@ export function ordered(ids: readonly string[], chosen: readonly string[], byId:
   return [...head, ...tail];
 }
 
-export function toSessionView(s: Session): SessionView {
+function toSessionView(s: Session): SessionView {
   const v: SessionView = {
     id: s.id,
     project: s.project,
@@ -107,7 +108,7 @@ export function toSessionView(s: Session): SessionView {
  *   under the title it was filed with once the list no longer holds it (V1's
  *   rule, ui/tree.ts `folderArtifacts`).
  */
-export function foldersOf(groups: GroupsState, sessions: readonly SessionView[], titles: ReadonlyMap<string, string> = new Map()): { folders: FolderView[]; unfiled: string[] } {
+function foldersOf(groups: GroupsState, sessions: readonly SessionView[], titles: ReadonlyMap<string, string> = new Map()): { folders: FolderView[]; unfiled: string[] } {
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const members = new Map<string, string[]>();
   const loose: string[] = [];
@@ -146,14 +147,14 @@ function windowView(w: UsageWindow): UsageWindowView {
   return w.resetsAt === undefined ? { percent: w.percent } : { percent: w.percent, resetsAt: w.resetsAt * 1000 };
 }
 
-export function toUsageView(r: UsageReading): UsageView {
+function toUsageView(r: UsageReading): UsageView {
   const v: UsageView = { at: r.at, models: r.usage.models.map((m) => ({ name: m.name, ...windowView(m) })) };
   if (r.usage.fiveHour !== undefined) v.fiveHour = windowView(r.usage.fiveHour);
   if (r.usage.sevenDay !== undefined) v.weekly = windowView(r.usage.sevenDay);
   return v;
 }
 
-export function toSettingsView(s: AppSettings): SettingsView {
+function toSettingsView(s: AppSettings): SettingsView {
   return {
     animate: s.animate,
     persistent: s.persistent,
@@ -164,23 +165,22 @@ export function toSettingsView(s: AppSettings): SettingsView {
 }
 
 /** Same reading as V1's `Feed.cached`, without the refresh that writes the file. */
-export async function readCache<T>(file: string, isItem: (v: unknown) => v is T): Promise<{ at: number; items: T[] } | undefined> {
+async function readCache<T>(file: string, isItem: (v: unknown) => v is T): Promise<{ at: number; items: T[] } | undefined> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(await readFile(file, 'utf8'));
   } catch {
     return undefined;
   }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined;
-  const rec = parsed as Record<string, unknown>;
-  const at = rec['at'];
-  const items = rec['items'];
-  if (rec['version'] !== 1 || typeof at !== 'number' || !Number.isFinite(at) || !Array.isArray(items)) return undefined;
+  if (!isRecord(parsed)) return undefined;
+  const at = parsed['at'];
+  const items = parsed['items'];
+  if (parsed['version'] !== 1 || typeof at !== 'number' || !Number.isFinite(at) || !Array.isArray(items)) return undefined;
   const list: unknown[] = items;
   return { at, items: list.filter(isItem) };
 }
 
-export function toArtifactViews(list: readonly Artifact[], filing: ArtifactProjects): ArtifactView[] {
+function toArtifactViews(list: readonly Artifact[], filing: ArtifactProjects): ArtifactView[] {
   return sortArtifacts(list).map((a) => {
     const v: ArtifactView = { slug: a.slug, title: a.title, pinned: a.pinned };
     if (a.updatedAt !== undefined) v.updatedAt = a.updatedAt;
@@ -207,7 +207,7 @@ const RUN_STALE_MS = 12 * 3_600_000;
  * last activity when the setting says so (V1's store/temporary.ts). The view
  * shows when, so the departure is never a surprise.
  */
-export function withExpiry(sessions: readonly SessionView[], unfiled: readonly string[], settings: AppSettings): SessionView[] {
+function withExpiry(sessions: readonly SessionView[], unfiled: readonly string[], settings: AppSettings): SessionView[] {
   if (!settings.expireTemporary) return [...sessions];
   const loose = new Set(unfiled);
   return sessions.map((s) => (loose.has(s.id) && s.endedAt === undefined ? { ...s, expiresAt: s.lastEventAt + TEMPORARY_TTL_MS } : s));

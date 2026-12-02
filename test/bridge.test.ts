@@ -53,6 +53,26 @@ describe('koh-vibe-bridge', () => {
     });
   });
 
+  it('writes an event that still reads, whatever the environment and the event name hold', () => {
+    // Both end between quotes in the file, and the name in the file's own
+    // name: a quote in a terminal's name made every event of that terminal
+    // unreadable — a dashboard that stays empty, and says nothing.
+    mkdirSync(join(home, 'events'), { recursive: true });
+    run('Stop"/../x', '{"session_id":"abc","cwd":"/tmp/p"}', {
+      CLAUDE_CODE_ENTRYPOINT: 'cli"\\',
+      TERM_PROGRAM: 'My "Term"\\ 2.0',
+    });
+    const files = readdirSync(join(home, 'events'));
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/^\d+-\d{10}-Stopx\.json$/);
+    expect(JSON.parse(readFileSync(join(home, 'events', files[0]!), 'utf8'))).toMatchObject({
+      event: 'Stopx',
+      entrypoint: 'cli',
+      termProgram: 'My Term 2.0',
+      payload: { session_id: 'abc' },
+    });
+  });
+
   it('zero-pads the pid in the file name, so lexicographic sort does not depend on its width', () => {
     // Two events from the same millisecond are only distinguished by the
     // file name's sort once the timestamp field is equal; a non-zero-padded

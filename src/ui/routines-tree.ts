@@ -42,7 +42,7 @@ export function routineIdOfNode(node: unknown): string | undefined {
  * be run or paused; a paused one resumed — unless it is a spent one-shot,
  * which offers nothing but its link.
  */
-export function routineContext(r: Routine, now: number): 'routine.enabled' | 'routine.paused' | 'routine.spent' {
+function routineContext(r: Routine, now: number): 'routine.enabled' | 'routine.paused' | 'routine.spent' {
   if (r.fired) return 'routine.spent';
   if (r.enabled) return 'routine.enabled';
   return isSpent(r, now) ? 'routine.spent' : 'routine.paused';

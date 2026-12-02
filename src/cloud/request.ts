@@ -53,7 +53,7 @@ export interface Limits {
  * whole prompt and session setup — which leaves twenty times that before
  * refusing.
  */
-export const DEFAULT_LIMITS: Limits = { timeoutMs: 8_000, maxBytes: 8 * 1024 * 1024 };
+const DEFAULT_LIMITS: Limits = { timeoutMs: 8_000, maxBytes: 8 * 1024 * 1024 };
 
 export function sender(limits: Limits = DEFAULT_LIMITS): Send {
   return (req) =>

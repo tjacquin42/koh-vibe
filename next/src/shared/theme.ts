@@ -3,6 +3,8 @@
  * a brightness laid over the whole view, and four slots to keep tunings in.
  * Kept by the editor, so the sidebar and the cockpit follow the same one.
  */
+import { isRecord } from './record';
+
 export interface ThemeTune {
   /** Degrees, -180 to 180. */
   hue: number;
@@ -38,7 +40,7 @@ export interface ThemeState {
   slots: (ThemeTune | null)[];
 }
 
-export const THEME_SLOTS = 4;
+const THEME_SLOTS = 4;
 export const THEME_RANGE = {
   hue: { min: -180, max: 180 },
   saturation: { min: 0, max: 200 },
@@ -62,29 +64,27 @@ function num(v: unknown, key: keyof typeof THEME_RANGE): number | undefined {
 }
 
 /** A tuning from anything: out-of-range values clamped, a missing one refused. */
-export function parseTune(raw: unknown): ThemeTune | undefined {
-  if (typeof raw !== 'object' || raw === null) return undefined;
-  const r = raw as Record<string, unknown>;
-  const hue = num(r['hue'], 'hue');
-  const saturation = num(r['saturation'], 'saturation');
-  const brightness = num(r['brightness'], 'brightness');
+function parseTune(raw: unknown): ThemeTune | undefined {
+  if (!isRecord(raw)) return undefined;
+  const hue = num(raw['hue'], 'hue');
+  const saturation = num(raw['saturation'], 'saturation');
+  const brightness = num(raw['brightness'], 'brightness');
   // Kept before the grain existed: none.
-  const grain = r['grain'] === undefined ? 0 : num(r['grain'], 'grain');
+  const grain = raw['grain'] === undefined ? 0 : num(raw['grain'], 'grain');
   if (hue === undefined || saturation === undefined || brightness === undefined || grain === undefined) return undefined;
   // Kept before textures could be picked: the grain was the only one.
-  const picked = r['textures'];
+  const picked = raw['textures'];
   const textures: TextureId[] = Array.isArray(picked) ? TEXTURES.filter((id) => picked.includes(id)) : grain > 0 ? ['grain'] : [];
   // Kept before the editor's background could be picked: Koh-Vibe's.
-  const ground: Ground = r['ground'] === 'ide' ? 'ide' : 'koh';
+  const ground: Ground = raw['ground'] === 'ide' ? 'ide' : 'koh';
   return { hue, saturation, brightness, grain, textures, ground };
 }
 
 /** The whole state, or undefined when it cannot be read — never half of it. */
 export function parseTheme(raw: unknown): ThemeState | undefined {
-  if (typeof raw !== 'object' || raw === null) return undefined;
-  const r = raw as Record<string, unknown>;
-  const current = parseTune(r['current']);
-  const slots = r['slots'];
+  if (!isRecord(raw)) return undefined;
+  const current = parseTune(raw['current']);
+  const slots = raw['slots'];
   if (current === undefined || !Array.isArray(slots) || slots.length !== THEME_SLOTS) return undefined;
   const parsed = slots.map((s) => (s === null ? null : parseTune(s)));
   if (parsed.some((s) => s === undefined)) return undefined;
@@ -107,8 +107,8 @@ const GRAIN_SCALE = 2;
  */
 export function readStoredTheme(raw: unknown): ThemeState | undefined {
   const state = parseTheme(raw);
-  if (state === undefined) return undefined;
-  if ((raw as Record<string, unknown>)['grainScale'] === GRAIN_SCALE) return state;
+  if (state === undefined || !isRecord(raw)) return undefined;
+  if (raw['grainScale'] === GRAIN_SCALE) return state;
   const rescale = (t: ThemeTune): ThemeTune => ({ ...t, grain: Math.min(THEME_RANGE.grain.max, t.grain * GRAIN_SCALE) });
   return { current: rescale(state.current), slots: state.slots.map((s) => (s === null ? null : rescale(s))) };
 }

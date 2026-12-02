@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { isRecord } from '../lib/json';
+import { isRecord, trimmedText } from '../lib/json';
 import { isSlug } from '../artifacts/model';
 
 export interface Group {
@@ -79,11 +79,6 @@ function orderKey(groupId: string | undefined): string {
   return groupId ?? UNFILED;
 }
 
-function name(v: unknown): string | undefined {
-  if (typeof v !== 'string') return undefined;
-  const t = v.trim();
-  return t.length > 0 ? t : undefined;
-}
 
 /** Unreadable data means « no sorting »: the view must render no matter what. */
 export function parseGroups(raw: string): GroupsState {
@@ -101,13 +96,13 @@ export function parseGroups(raw: string): GroupsState {
   if (Array.isArray(rawGroups)) {
     for (const [i, g] of rawGroups.entries()) {
       if (!isRecord(g)) continue;
-      const id = name(g['id']);
-      const label = name(g['name']);
+      const id = trimmedText(g['id']);
+      const label = trimmedText(g['name']);
       if (id === undefined || label === undefined) continue;
       if (seenIds.has(id)) continue;
       seenIds.add(id);
       const order = typeof g['order'] === 'number' && Number.isFinite(g['order']) ? g['order'] : i;
-      const color = name(g['color']);
+      const color = trimmedText(g['color']);
       const group: Group = { id, name: label, order };
       if (color !== undefined) group.color = color;
       groups.push(group);
@@ -189,7 +184,7 @@ export function serializeGroups(s: GroupsState): string {
 }
 
 export function createGroup(s: GroupsState, label: string, newId: () => string): GroupsState {
-  const clean = name(label);
+  const clean = trimmedText(label);
   if (clean === undefined) throw emptyNameError();
   return { ...s, groups: [...s.groups, { id: newId(), name: clean, order: s.groups.length }] };
 }
@@ -235,7 +230,7 @@ function emptyNameError(): Error {
 }
 
 export function renameGroup(s: GroupsState, id: string, label: string): GroupsState {
-  const clean = name(label);
+  const clean = trimmedText(label);
   if (clean === undefined) throw emptyNameError();
   return { ...s, groups: s.groups.map((g) => (g.id === id ? { ...g, name: clean } : g)) };
 }

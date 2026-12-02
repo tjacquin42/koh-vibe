@@ -13,6 +13,7 @@
  * theme's block, over what it held.
  */
 import { KV_PALETTE, tuneHex, type ThemeTune } from '../shared/theme';
+import { isRecord } from '../../../src/lib/json';
 
 export type ColorMap = Record<string, string>;
 /** The whole setting: colours, and per-theme blocks under « [Theme name] » keys. */
@@ -87,13 +88,11 @@ export function adapted(original: Customizations | null, t: ThemeTune, theme: st
 
 /** A setting value read back as customizations; anything else as nothing. */
 export function asCustomizations(v: unknown): Customizations | null {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+  if (!isRecord(v)) return null;
   const out: Customizations = {};
-  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+  for (const [k, x] of Object.entries(v)) {
     if (typeof x === 'string') out[k] = x;
-    else if (typeof x === 'object' && x !== null && !Array.isArray(x)) {
-      out[k] = Object.fromEntries(Object.entries(x as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string'));
-    }
+    else if (isRecord(x)) out[k] = Object.fromEntries(Object.entries(x).filter((e): e is [string, string] => typeof e[1] === 'string'));
   }
   return out;
 }

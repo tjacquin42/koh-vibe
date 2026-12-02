@@ -12,6 +12,7 @@ import { isActionResult, parseAction, type Action, type ActionResult, type Edito
 import type { ThemeState } from './theme';
 import { isMenuId } from './menus';
 import type { ArtifactOpen } from './actions';
+import { isRecord } from './record';
 
 export type SessionStatus = 'running' | 'waiting' | 'done_unseen' | 'idle';
 export type SessionOrigin = 'vscode' | 'terminal' | 'desktop' | 'sdk' | 'unknown';
@@ -371,7 +372,7 @@ export interface ViewContext {
  * conversation is on its way — the view waits for it to show up again.
  * Anything else: nothing is coming, and the view stops waiting at once.
  */
-export const REOPEN_OUTCOMES = ['v1', 'unavailable', 'gone', 'failed'] as const;
+const REOPEN_OUTCOMES = ['v1', 'unavailable', 'gone', 'failed'] as const;
 export type ReopenOutcome = (typeof REOPEN_OUTCOMES)[number];
 
 export type HostMessage =
@@ -414,10 +415,6 @@ export type ViewMessage =
 
 /** claude.ai's slugs, as V1 accepts them (artifacts/model.ts): they end up in a URL. */
 const SLUG = /^[A-Za-z0-9_-]{1,128}$/;
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
 
 /**
  * The host does not trust what the view posts: a stale view left over from an

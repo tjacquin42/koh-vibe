@@ -38,15 +38,16 @@ import { Spend } from './spend';
 import { createStatusBar } from './status-bar';
 import { watchHome, type Disposable } from './watch';
 import { builtHtml, devHtml, makeNonce } from './webview-html';
+import { isRecord } from '../../../src/lib/json';
 
 export { COCKPIT_PANEL, SIDEBAR_VIEW };
-export const DEFAULT_DEV_URL = 'http://localhost:5199';
+const DEFAULT_DEV_URL = 'http://localhost:5199';
 
 /**
  * Where the view's code comes from. Only a development host (F5) uses Vite:
  * an installed build must never depend on a local server being up.
  */
-export function viewSource(context: vscode.ExtensionContext, env: NodeJS.ProcessEnv = process.env): 'dev' | 'built' {
+function viewSource(context: vscode.ExtensionContext, env: NodeJS.ProcessEnv = process.env): 'dev' | 'built' {
   if (context.extensionMode !== vscode.ExtensionMode.Development) return 'built';
   return env['KOH_VIBE_NEXT_BUILT'] === '1' ? 'built' : 'dev';
 }
@@ -57,9 +58,8 @@ function devUrl(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /** `packageJSON` is typed `any` by VSCode: read it as `unknown`. */
-export function versionOf(pkg: unknown): string {
-  if (typeof pkg !== 'object' || pkg === null) return '';
-  const v = (pkg as Record<string, unknown>)['version'];
+function versionOf(pkg: unknown): string {
+  const v = isRecord(pkg) ? pkg['version'] : undefined;
   return typeof v === 'string' ? v : '';
 }
 

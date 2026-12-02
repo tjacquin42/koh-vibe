@@ -6,7 +6,14 @@ emulate -L zsh
 zmodload zsh/datetime 2>/dev/null || true
 zmodload -F zsh/stat b:zstat 2>/dev/null || true
 
-EVENT="${1:-unknown}"
+# The three values this script puts between quotes in the file, the first
+# one in the file's name as well: kept to what a JSON string and a file name
+# hold as they are. The payload is Claude Code's own JSON and is copied
+# untouched; these come from an argument and from the environment, where a
+# quote would make every event unreadable.
+EVENT="${${1:-unknown}//[^A-Za-z0-9_-]/}"
+ENTRYPOINT="${${CLAUDE_CODE_ENTRYPOINT:-}//[^A-Za-z0-9._-]/}"
+TERMINAL="${${TERM_PROGRAM:-}//[^A-Za-z0-9._ -]/}"
 DIR="${KOH_VIBE_HOME:-$HOME/.koh-vibe}/events"
 [[ -d "$DIR" ]] || exit 0
 
@@ -58,7 +65,7 @@ OUT="$DIR/$STAMP-$PID-$EVENT.json"
 
 {
   printf '{"event":"%s","at":%s,"entrypoint":"%s","termProgram":"%s","payload":' \
-    "$EVENT" "$STAMP" "${CLAUDE_CODE_ENTRYPOINT:-}" "${TERM_PROGRAM:-}"
+    "$EVENT" "$STAMP" "$ENTRYPOINT" "$TERMINAL"
   /bin/cat
   printf '}\n'
 } > "$TMP" 2>/dev/null && /bin/mv -f "$TMP" "$OUT" 2>/dev/null

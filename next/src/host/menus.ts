@@ -7,6 +7,7 @@
  */
 import { MAX_NAME, MAX_TITLE, type Action, type ActionResult, type FolderColor } from '../shared/actions';
 import { SECTIONS, type Section } from '../shared/menus';
+import { isRecord } from '../../../src/lib/json';
 
 /**
  * What a right-click asks next — a name, a yes — in Koh-Vibe's language
@@ -39,9 +40,8 @@ function str(v: unknown, max = 128): string | undefined {
 }
 
 export function parseTarget(arg: unknown): MenuTarget | undefined {
-  if (typeof arg !== 'object' || arg === null) return undefined;
-  const r = arg as Record<string, unknown>;
-  const section = SECTIONS.find((s) => s === r['webviewSection']);
+  if (!isRecord(arg)) return undefined;
+  const section = SECTIONS.find((s) => s === arg['webviewSection']);
   if (section === undefined) return undefined;
   const t: MenuTarget = { section };
   const fields: [keyof MenuTarget, string, number][] = [
@@ -54,10 +54,10 @@ export function parseTarget(arg: unknown): MenuTarget | undefined {
     ['routineId', 'kvnRoutineId', 128],
   ];
   for (const [key, field, max] of fields) {
-    const v = str(r[field], max);
+    const v = str(arg[field], max);
     if (v !== undefined) (t as unknown as Record<string, unknown>)[key] = v;
   }
-  const pid = r['kvnPid'];
+  const pid = arg['kvnPid'];
   if (typeof pid === 'number' && Number.isSafeInteger(pid) && pid > 1) t.pid = pid;
   return t;
 }

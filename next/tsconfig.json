@@ -1,7 +1,7 @@
 {
   // The extension host side. Type-checked only: esbuild emits the bundle
-  // (scripts/build-host.mjs), because the host imports V1's read paths from
-  // ../src and tsc cannot emit across that boundary with one rootDir.
+  // (scripts/build.mjs), because the host imports the engine from ../src and
+  // tsc cannot emit across that boundary with one rootDir.
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",

@@ -1,5 +1,6 @@
 import { open } from 'node:fs/promises';
-import { isRecord } from '../lib/json';
+import { isRecord, trimmedText } from '../lib/json';
+import { firstLine } from '../lib/text';
 import { BLOCK_BYTES, readLines } from './lines';
 
 export interface TranscriptStats {
@@ -38,11 +39,7 @@ export interface TranscriptStats {
 /** What the tab shows of a prompt: its first line, whitespace folded, cut short. */
 const PROMPT_TITLE_MAX = 80;
 function promptTitle(v: unknown): string | undefined {
-  const t = text(v);
-  if (t === undefined) return undefined;
-  const line = (t.split('\n').find((l) => l.trim().length > 0) ?? '').replace(/\s+/g, ' ').trim();
-  if (line.length === 0) return undefined;
-  return line.length > PROMPT_TITLE_MAX ? `${line.slice(0, PROMPT_TITLE_MAX - 1)}…` : line;
+  return typeof v === 'string' ? firstLine(v, PROMPT_TITLE_MAX) : undefined;
 }
 
 /** The text of a user record's message — a string, or the text blocks of an array; never a tool result. */
@@ -83,12 +80,6 @@ function num(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : 0;
 }
 
-function text(v: unknown): string | undefined {
-  if (typeof v !== 'string') return undefined;
-  const t = v.trim();
-  return t.length > 0 ? t : undefined;
-}
-
 /**
  * What one line of the transcript adds to what is known of the conversation.
  * A line that is not a record adds nothing.
@@ -113,10 +104,10 @@ function absorb(stats: TranscriptStats, line: string): void {
 
   const type = entry['type'];
   if (type === 'custom-title') {
-    const t = text(entry['customTitle']);
+    const t = trimmedText(entry['customTitle']);
     if (t !== undefined) stats.customTitle = t;
   } else if (type === 'ai-title') {
-    const t = text(entry['aiTitle']);
+    const t = trimmedText(entry['aiTitle']);
     if (t !== undefined) stats.aiTitle = t;
   } else if (type === 'last-prompt') {
     const t = promptTitle(entry['lastPrompt']);

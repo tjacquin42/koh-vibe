@@ -3,7 +3,7 @@ import type { ActivityItemView, ActivitySessionView, ActivityView, TokenCount } 
 import type { FileState } from './index';
 
 /** Two stamps closer than this belong to one stretch of work. */
-export const IDLE_GAP_MS = 3 * 60_000;
+const IDLE_GAP_MS = 3 * 60_000;
 /** How long a lone stamp counts for: a turn takes time even when it writes once. */
 const TAIL_MS = 60_000;
 const TAIL_LINES = 6;

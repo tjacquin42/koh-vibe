@@ -10,9 +10,9 @@ import * as vscode from 'vscode';
 // (paths.ts: kohVibeHome, legacyHome, claudeHome). Without this, activating
 // the extension in a test would read the machine's real ~/.claude.
 
-// render() unconditionally calls refreshIfDue(home) with no way to inject a
-// fake UsageDeps from here — unlike test/usage.test.ts, which calls it
-// directly. Replacing the keychain read is the only way to
+// render() unconditionally asks whether a usage refresh is due, with no way
+// to inject a fake UsageDeps from here — unlike test/usage.test.ts, which
+// builds its own refresher. Replacing the keychain read is the only way to
 // keep activate() from ever reaching the real keychain or network — see
 // test/oauth.test.ts for the same call, exercised directly.
 vi.mock('../src/usage/oauth', () => ({
@@ -24,7 +24,6 @@ import { activate } from '../src/extension';
 import { readSessions } from '../src/spool/persist';
 import { spoolDirs } from '../src/paths';
 import { noViews } from '../src/ui/view-host';
-import { forgetAttempts } from '../src/usage/reader';
 import type { SessionsTree, TreeNode } from '../src/ui/tree';
 import {
   DataTransfer as StubTransfer,
@@ -76,7 +75,6 @@ afterEach(() => {
   treeViews.length = 0;
   webviewViewProviders.length = 0;
   statusBarItems.length = 0;
-  forgetAttempts();
   delete process.env['KOH_VIBE_HOME'];
   delete process.env['KOH_VIBE_LEGACY_HOME'];
   delete process.env['CLAUDE_CONFIG_DIR'];

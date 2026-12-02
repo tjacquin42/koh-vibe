@@ -31,7 +31,7 @@ import { closedSource } from './closed/source';
 import { readSettings, writeSettings } from './settings/store';
 import { defaultSettings, settingsPatch, type AppSettings } from './settings/model';
 import { migrateLegacyHome } from './store/migrate';
-import { readUsage, refreshIfDue, refreshNow } from './usage/reader';
+import { readUsage, UsageRefresh } from './usage/reader';
 import { chimeFor, statusesOf } from './sound/model';
 import { playChime } from './sound/player';
 import { FooterTree, SETTING_TOGGLES, tabsModeLabel, type SettingToggle } from './ui/footer-tree';
@@ -170,6 +170,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   void pruneRejected(dirs, Date.now());
   // The transcripts as the last window left them: this one reads what was
   // added since, instead of every one of them from its first byte.
+  const usageRefresh = new UsageRefresh(home);
   const statsFile = transcriptStatsFile(home);
   const transcripts = await loadStats(statsFile);
   const statsKeeper = new StatsKeeper(statsFile);
@@ -710,7 +711,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         // Queries the API at most every REFRESH_AFTER_MS, whatever the number
         // of windows: the reading is cached in a shared file, and this render
         // only reads the freshest of the two.
-        void refreshIfDue(home);
+        void usageRefresh.ifDue();
         usageView.setUsage(await readUsage(home));
         // The cloud views read their shared caches — and ask claude.ai, at
         // their own pace, only while they are open.
@@ -1382,7 +1383,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       await render();
     }),
     vscode.commands.registerCommand('kohVibe.refreshUsage', async () => {
-      const reading = await refreshNow(home);
+      const reading = await usageRefresh.now();
       await render();
       if (reading === undefined) {
         void vscode.window.showInformationMessage(

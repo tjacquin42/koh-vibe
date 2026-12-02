@@ -5,9 +5,9 @@
  * drift from the types. Membership is asked of the list, never of an object's
  * keys: `'toString' in {}` is true.
  */
-export const STATUSES = ['running', 'waiting', 'done_unseen', 'idle'] as const;
+const STATUSES = ['running', 'waiting', 'done_unseen', 'idle'] as const;
 export type Status = (typeof STATUSES)[number];
-export const ORIGINS = ['vscode', 'terminal', 'desktop', 'sdk', 'unknown'] as const;
+const ORIGINS = ['vscode', 'terminal', 'desktop', 'sdk', 'unknown'] as const;
 export type Origin = (typeof ORIGINS)[number];
 
 export function isStatus(v: unknown): v is Status {

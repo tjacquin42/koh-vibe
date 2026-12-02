@@ -1,4 +1,4 @@
-import { HOOK_EVENTS } from '../events/types';
+import { HOOK_EVENTS, type HookEvent } from '../events/types';
 import { isRecord } from '../lib/json';
 
 /** Marker that makes our entries recognizable: our bridge's file name. */
@@ -24,7 +24,7 @@ const KOH_LEGACY_MARKER = 'koh-claude-bridge';
  * context. Kept apart from the bridge for that reason: the bridge never
  * writes anything, and that invariant is not bent for one event.
  */
-export const KOH_RULES_MARKER = 'koh-vibe-rules';
+const KOH_RULES_MARKER = 'koh-vibe-rules';
 
 /** The one event it runs on: a prompt submitted, when the context can still take it. */
 const RULES_EVENT = 'UserPromptSubmit';
@@ -56,14 +56,19 @@ function isMatcher(v: unknown): v is HookMatcher {
   return isRecord(v) && Array.isArray(v['hooks']);
 }
 
-// The exact shape, and strictly that one, that `installHooks` writes for a
-// given `bridgePath` and `event` — see the construction of `command` below.
+// The exact shape, and strictly that one, that `bridgeCommand` writes for a
+// given `bridgePath` and `event`.
 // Capturing the path once and finding it again through a backreference
 // (`\1`) guarantees that both occurrences are identical, as in the
 // original template.
 const OUR_COMMAND_RE = new RegExp(
   `^/bin/sh -c '\\[ -x "([^"]+)" \\] && "\\1" (?:${HOOK_EVENTS.join('|')}); exit 0'$`,
 );
+
+/** The command of ours an event runs: the template `OUR_COMMAND_RE` recognizes, written in one place. */
+function bridgeCommand(bridgePath: string, event: HookEvent): string {
+  return `/bin/sh -c '[ -x "${bridgePath}" ] && "${bridgePath}" ${event}; exit 0'`;
+}
 
 /**
  * A command is ours only if it matches, character for character, the
@@ -123,8 +128,7 @@ export function installHooks(settings: unknown, bridgePath: string, rulesPath?: 
     if (value !== undefined && !Array.isArray(value)) continue;
 
     const list = Array.isArray(value) ? value : [];
-    const command = `/bin/sh -c '[ -x "${bridgePath}" ] && "${bridgePath}" ${event}; exit 0'`;
-    const ours: HookCommand[] = [{ type: 'command', command }];
+    const ours: HookCommand[] = [{ type: 'command', command: bridgeCommand(bridgePath, event) }];
     // The folder rules ride in the same entry, after the bridge: one entry of
     // ours per event, whatever it holds.
     if (rulesPath !== undefined && event === RULES_EVENT) ours.push({ type: 'command', command: rulesCommand(rulesPath) });
@@ -360,8 +364,7 @@ export function upgradeHooks(settings: unknown): unknown {
     if (value !== undefined && !Array.isArray(value)) continue;
     const list: unknown[] = Array.isArray(value) ? value : [];
     if (list.some((e) => isMatcher(e) && e.hooks.some(isOurs))) continue;
-    const command = `/bin/sh -c '[ -x "${bridge}" ] && "${bridge}" ${event}; exit 0'`;
-    const ourEntry: HookMatcher = { matcher: '*', hooks: [{ type: 'command', command }] };
+    const ourEntry: HookMatcher = { matcher: '*', hooks: [{ type: 'command', command: bridgeCommand(bridge, event) }] };
     hooks[event] = [...list, ourEntry];
     added = true;
   }

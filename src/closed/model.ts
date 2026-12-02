@@ -1,5 +1,5 @@
 import { isValidSessionId } from '../events/parse';
-import { isRecord } from '../lib/json';
+import { isRecord, trimmedText } from '../lib/json';
 import { isOrigin, type Origin } from '../events/types';
 
 /**
@@ -122,12 +122,6 @@ function cap(entries: readonly ClosedEntry[]): ClosedEntry[] {
   return [...byId.values()].sort((a, b) => b.closedAt - a.closedAt).slice(0, MAX_CLOSED);
 }
 
-function text(v: unknown): string | undefined {
-  if (typeof v !== 'string') return undefined;
-  const t = v.trim();
-  return t.length > 0 ? t : undefined;
-}
-
 /** An absent, unreadable or malformed file is an empty list: the view renders regardless. */
 export function parseClosed(raw: string): ClosedState {
   let root: unknown;
@@ -143,9 +137,9 @@ export function parseClosed(raw: string): ClosedState {
   if (Array.isArray(rawClosed)) {
     for (const e of rawClosed) {
       if (!isRecord(e)) continue;
-      const id = text(e['id']);
-      const cwd = text(e['cwd']);
-      const project = text(e['project']);
+      const id = trimmedText(e['id']);
+      const cwd = trimmedText(e['cwd']);
+      const project = trimmedText(e['project']);
       const origin = e['origin'];
       const closedAt = e['closedAt'];
       if (id === undefined || !isValidSessionId(id)) continue;
@@ -153,9 +147,9 @@ export function parseClosed(raw: string): ClosedState {
       if (!isOrigin(origin)) continue;
       if (typeof closedAt !== 'number' || !Number.isFinite(closedAt)) continue;
       const entry: ClosedEntry = { id, cwd, project, origin, closedAt };
-      const branch = text(e['branch']);
+      const branch = trimmedText(e['branch']);
       if (branch !== undefined) entry.branch = branch;
-      const title = text(e['title']);
+      const title = trimmedText(e['title']);
       if (title !== undefined) entry.title = title;
       closed.push(entry);
     }

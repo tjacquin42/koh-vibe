@@ -17,12 +17,13 @@ import { open } from 'node:fs/promises';
 import { readLines } from '../../../src/transcript/lines';
 import type { SpendEntryView, SpendView, SpendWindow } from '../shared/protocol';
 import { recentTranscripts } from './transcripts';
+import { isRecord } from '../../../src/lib/json';
 
 const HOUR = 3_600_000;
 export const SPEND_WINDOWS: Record<SpendWindow, number> = { '5h': 5 * HOUR, '24h': 24 * HOUR, '7d': 7 * 24 * HOUR };
 const WEEK = SPEND_WINDOWS['7d'];
 /** How many conversations each window lists. */
-export const SPEND_TOP = 5;
+const SPEND_TOP = 5;
 
 /** An ISO timestamp, as Claude Code writes it: compared as text, it orders as time does. */
 const TIMESTAMP = /"timestamp":"([^"]+)"/;
@@ -38,7 +39,7 @@ export interface Usage {
 const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 
 /** A model's price, relative to Haiku's: what makes its tokens weigh more. */
-export function modelWeight(model: string): number {
+function modelWeight(model: string): number {
   const m = model.toLowerCase();
   if (m.includes('haiku')) return 1;
   if (m.includes('sonnet')) return 3;
@@ -75,30 +76,28 @@ export function takeLines(file: FileSpend, lines: readonly string[], since: numb
       const at = TIMESTAMP.exec(line)?.[1];
       if (at !== undefined && at < sinceIso) continue;
     }
-    let e: unknown;
+    let entry: unknown;
     try {
-      e = JSON.parse(line);
+      entry = JSON.parse(line);
     } catch {
       continue;
     }
-    if (typeof e !== 'object' || e === null) continue;
-    const entry = e as Record<string, unknown>;
+    if (!isRecord(entry)) continue;
     if (entry['type'] === 'custom-title' && typeof entry['customTitle'] === 'string') file.title = entry['customTitle'];
     else if (entry['type'] === 'ai-title' && typeof entry['aiTitle'] === 'string' && file.title === undefined) file.title = entry['aiTitle'];
     if (entry['type'] !== 'assistant') continue;
     const message = entry['message'];
-    if (typeof message !== 'object' || message === null) continue;
-    const m = message as Record<string, unknown>;
+    if (!isRecord(message)) continue;
     const at = typeof entry['timestamp'] === 'string' ? Date.parse(entry['timestamp']) : NaN;
     if (!Number.isFinite(at) || at < since) continue;
-    const id = typeof m['id'] === 'string' ? m['id'] : undefined;
+    const id = typeof message['id'] === 'string' ? message['id'] : undefined;
     if (id !== undefined) {
       if (file.seen.has(id)) continue;
       file.seen.add(id);
     }
-    const usage = m['usage'];
-    if (typeof usage !== 'object' || usage === null) continue;
-    const weight = weightOf(typeof m['model'] === 'string' ? m['model'] : '', usage as Usage);
+    const usage = message['usage'];
+    if (!isRecord(usage)) continue;
+    const weight = weightOf(typeof message['model'] === 'string' ? message['model'] : '', usage);
     if (weight > 0) file.points.push({ at, weight });
   }
 }

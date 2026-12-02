@@ -17,6 +17,7 @@
  * ids end up in files and in V1's commands, the names in a shared file.
  */
 import { parseTheme, type ThemeState } from './theme';
+import { isRecord } from './record';
 
 /** V1's folder palette (src/ui/colors.ts), by identifier. */
 export const FOLDER_COLOR_IDS = ['blue', 'indigo', 'cyan', 'green', 'lime', 'yellow', 'orange', 'red', 'pink', 'purple'] as const;
@@ -33,7 +34,7 @@ export type SettingToggle = (typeof SETTING_TOGGLES)[number];
  * and the trash does better for a finished conversation.
  */
 /** `unread`: shown unread again, its dot green (19/11). */
-export const SESSION_COMMANDS = ['sleep', 'close', 'unread'] as const;
+const SESSION_COMMANDS = ['sleep', 'close', 'unread'] as const;
 export type SessionCommand = (typeof SESSION_COMMANDS)[number];
 
 /** V1's TabsMode (settings/tabs.ts), in the order its picker offers them. */
@@ -45,7 +46,7 @@ export type LanguageChoice = (typeof LANGUAGE_CHOICES)[number];
 
 export const MAX_NAME = 80;
 /** The most projects an order of the Artifacts tab names. */
-export const MAX_PROJECTS = 500;
+const MAX_PROJECTS = 500;
 /** claude.ai caps nothing we know of; a title longer than this is a paste gone wrong. */
 export const MAX_TITLE = 200;
 /** claude.ai's slugs, as V1 accepts them (artifacts/model.ts): they end up in a URL. */
@@ -152,15 +153,11 @@ export type Action =
  * meantime is not an error: V1's merge drops the change, as it does between
  * two V1 windows.
  */
-export const ACTION_ERRORS = ['v1-missing', 'cloud', 'stale', 'failed'] as const;
+const ACTION_ERRORS = ['v1-missing', 'cloud', 'stale', 'failed'] as const;
 export type ActionError = (typeof ACTION_ERRORS)[number];
 
 /** `count`: how many things an action changed, when it says (the tidying agent's moves). */
 export type ActionResult = { ok: true; count?: number } | { ok: false; error: ActionError };
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
 
 /** Session and folder ids: V1 writes UUIDs, but older files may hold other shapes. Never empty, never a path. */
 function isId(v: unknown): v is string {

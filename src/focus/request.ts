@@ -11,7 +11,7 @@ import { isRecord, nonEmptyString } from '../lib/json';
  * in it is checked here, once, and nothing past this module handles the raw
  * JSON.
  */
-export const REQUEST_KINDS = ['focus', 'reopen', 'close', 'sleep'] as const;
+const REQUEST_KINDS = ['focus', 'reopen', 'close', 'sleep'] as const;
 export type RequestKind = (typeof REQUEST_KINDS)[number];
 
 /** The conversation a request is about, as the asking window knows it. */

@@ -34,7 +34,7 @@ export function systemProcessDeps(registryDir: string, agents: () => AgentMarks 
   };
 }
 
-export function toProcessView(p: SessionProcess): ProcessView {
+function toProcessView(p: SessionProcess): ProcessView {
   const v: ProcessView = { pid: p.pid, label: p.label, kind: p.kind, elapsed: p.elapsed, rss: p.rss, depth: p.depth };
   if (p.agent !== undefined) v.agent = p.agent.type;
   return v;

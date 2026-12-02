@@ -1,5 +1,6 @@
 import { HOOK_EVENTS, LOCAL_EVENTS, type EventName, type SpoolEvent } from './types';
 import { foldedText, isRecord, nonEmptyString } from '../lib/json';
+import { cutShort } from '../lib/text';
 import { isSlug } from '../artifacts/model';
 
 const NAMES: readonly string[] = [...HOOK_EVENTS, ...LOCAL_EVENTS];
@@ -29,8 +30,7 @@ const MAX_TARGET = 80;
  * text (process/agents.ts), and the two sides must be cut alike.
  */
 export function storedTarget(text: string): string {
-  const flat = foldedText(text);
-  return flat.length > MAX_TARGET ? `${flat.slice(0, MAX_TARGET - 1)}…` : flat;
+  return cutShort(foldedText(text), MAX_TARGET);
 }
 
 function isEventName(v: string): v is EventName {

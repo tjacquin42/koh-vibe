@@ -18,6 +18,8 @@ import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileArtifacts, projectKey } from '../../../src/artifacts/projects';
+import { isErrnoException } from '../../../src/lib/errno';
+import { foldedText, isRecord } from '../../../src/lib/json';
 import { updateArtifactProjects } from '../../../src/artifacts/projects-store';
 import { MAX_NAME } from '../shared/actions';
 
@@ -71,17 +73,16 @@ export function parseMoves(answer: string, items: readonly TidyItem[]): Move[] {
   } catch {
     return [];
   }
-  const moves = typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>)['moves'] : undefined;
+  const moves = isRecord(parsed) ? parsed['moves'] : undefined;
   if (!Array.isArray(moves)) return [];
   const bySlug = new Map(items.map((i) => [i.slug, i]));
   const out = new Map<string, Move>();
   for (const m of moves) {
-    if (typeof m !== 'object' || m === null) continue;
-    const slug = (m as Record<string, unknown>)['slug'];
-    const raw = (m as Record<string, unknown>)['project'];
-    if (typeof slug !== 'string' || typeof raw !== 'string') continue;
+    if (!isRecord(m)) continue;
+    const slug = m['slug'];
+    if (typeof slug !== 'string') continue;
     const item = bySlug.get(slug);
-    const project = raw.trim().replace(/\s+/g, ' ');
+    const project = foldedText(m['project']);
     if (item === undefined || project.length === 0 || project.length > MAX_NAME) continue;
     if (item.project !== undefined && projectKey(item.project) === projectKey(project)) continue;
     out.set(slug, { slug, project });
@@ -156,7 +157,7 @@ export async function ensureTidyRulesFile(file: string, rules: readonly string[]
     // `wx`: written only if absent, without a check-then-write race.
     await writeFile(file, HEADER + rules.map((r) => `- ${r}\n`).join(''), { encoding: 'utf8', flag: 'wx' });
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    if (!isErrnoException(err) || err.code !== 'EEXIST') throw err;
   }
 }
 
