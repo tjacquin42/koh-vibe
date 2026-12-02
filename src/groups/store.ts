@@ -15,11 +15,10 @@ export async function readGroups(file: string): Promise<GroupsState> {
  * history (closed/store.ts):
  * 1. `withFileQueue`: two calls on the same file from THIS process never race against each
  *    other.
- * 2. `commitMerged` always re-reads right before renaming, on every merge round, with no
- *    exception; if the file has changed since the merge (ANOTHER window wrote in the
- *    meantime), the merge is replayed from the new content rather than overwriting that
- *    change — the last round merging and writing the freshest state without re-reading once
- *    more.
+ * 2. `commitMerged` re-reads right before renaming; if the file has changed since the merge
+ *    (ANOTHER window wrote in the meantime), the merge is replayed from the new content
+ *    rather than overwriting that change. It holds no lock, so a write landing between that
+ *    check and the rename is still lost — see `commitMerged` for the two interleavings.
  */
 export function updateGroups(
   file: string,
