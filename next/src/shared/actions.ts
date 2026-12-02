@@ -153,7 +153,7 @@ export type Action =
  * meantime is not an error: V1's merge drops the change, as it does between
  * two V1 windows.
  */
-const ACTION_ERRORS = ['v1-missing', 'cloud', 'stale', 'failed'] as const;
+export const ACTION_ERRORS = ['v1-missing', 'cloud', 'stale', 'failed'] as const;
 export type ActionError = (typeof ACTION_ERRORS)[number];
 
 /** `count`: how many things an action changed, when it says (the tidying agent's moves). */

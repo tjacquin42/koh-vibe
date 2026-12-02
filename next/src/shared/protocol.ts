@@ -372,7 +372,7 @@ export interface ViewContext {
  * conversation is on its way — the view waits for it to show up again.
  * Anything else: nothing is coming, and the view stops waiting at once.
  */
-const REOPEN_OUTCOMES = ['v1', 'unavailable', 'gone', 'failed'] as const;
+export const REOPEN_OUTCOMES = ['v1', 'unavailable', 'gone', 'failed'] as const;
 export type ReopenOutcome = (typeof REOPEN_OUTCOMES)[number];
 
 export type HostMessage =
