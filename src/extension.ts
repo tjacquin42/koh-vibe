@@ -61,6 +61,7 @@ import { sessionLabel } from './ui/labels';
 import { FocusBroker } from './focus/broker';
 import { acknowledgeClickedSession, acknowledgeVisibleSessions } from './focus/acknowledge';
 import { closeSessionHere, needsConfirmation, requestCloseSession, sleepSessionHere } from './close/close';
+import { forgetRow, removeRow, type RowDeps } from './close/rows';
 import { closeSessionTab, vscodeTabs, type CloseOutcome } from './close/tabs';
 import { hooksInstalled } from './hooks/settings-file';
 import { removeRetiredFiles, upgradeInstalledHooks } from './hooks/upgrade';
@@ -731,38 +732,16 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     return rememberClosed(closedPath, toClosedEntry(source, Date.now())).then(() => undefined);
   };
 
-  /** The row of a tab just closed: gone for good, and never back through the memento. */
-  const remove = async (id: string): Promise<void> => {
-    // Marked BEFORE the file goes, and for every row rather than the dormant
-    // ones alone: a removed file is exactly what the rescan brings back, and
-    // the tab this removal has just closed is itself what starts one — its
-    // process is still registered, and still alive, for a moment or for good.
-    windowTabs.dismiss(id);
-    await removeSession(dirs, id);
-    await render();
+  // What leaving the list means for a row (close/rows.ts).
+  const rowDeps: RowDeps = {
+    tabs: windowTabs,
+    read: (id) => readSession(dirs, id),
+    removeFile: (id) => removeSession(dirs, id),
+    hide: (id) => hideSession(dirs, id),
+    render: () => render(),
   };
-
-  const forget = async (id: string): Promise<void> => {
-    // Three kinds of row, three ways out. An open one is hidden, not removed:
-    // a removed file is exactly what the rescan brings back. An ended one is
-    // removed for good — nothing runs behind it. A dormant tab has no file
-    // at all: it leaves this window's memory, and stays out. The folder
-    // assignment is kept either way: a conversation that comes back comes
-    // back where it was filed.
-    const wasDormant = windowTabs.dormantOf(id) !== undefined;
-    if (wasDormant) windowTabs.dismiss(id);
-    const s = await readSession(dirs, id);
-    if (s !== undefined) {
-      // A dormant row over an ended file: the file goes with it.
-      if (s.endedAt !== undefined) {
-        // Same reason as `remove`: nothing but this mark keeps the rescan
-        // from writing the file back the moment it is gone.
-        windowTabs.dismiss(id);
-        await removeSession(dirs, id);
-      } else if (!wasDormant) await hideSession(dirs, id);
-    }
-    await render();
-  };
+  const remove = (id: string): Promise<void> => removeRow(id, rowDeps);
+  const forget = (id: string): Promise<void> => forgetRow(id, rowDeps);
 
   /**
    * The session as its ROW shows it — that is the one that was clicked.
