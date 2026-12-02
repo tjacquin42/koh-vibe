@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { showBusy } from './busy';
 
 /**
  * Where the extension's views live. In the editor's window, as always; or
@@ -14,8 +15,15 @@ import * as vscode from 'vscode';
 export interface ViewHost {
   createTreeView<T>(viewId: string, options: vscode.TreeViewOptions<T>): vscode.TreeView<T>;
   registerWebviewViewProvider(viewId: string, provider: vscode.WebviewViewProvider): vscode.Disposable;
-  /** A progress bar over a view, around `task`. */
-  withViewProgress<R>(viewId: string, task: () => Thenable<R>): Thenable<R>;
+  /**
+   * Runs `task` — a rescan — under the loading indicator of the sessions
+   * view: the spinning icon in its title, its progress bar, and the floor
+   * that keeps both up long enough to be seen (ui/busy.ts). Where no view
+   * shows it there is no indicator at all, and above all no floor: the new
+   * views wait for the engine to start before their first list, and waited
+   * out a spinner nobody saw.
+   */
+  busy<R>(task: () => Promise<R>): Promise<R>;
   createStatusBarItem(alignment: vscode.StatusBarAlignment, priority: number): vscode.StatusBarItem;
   /**
    * Where what failed is written: the extension's one channel of the Output
@@ -34,10 +42,21 @@ function ownOutput(): () => vscode.OutputChannel {
   return () => (channel ??= vscode.window.createOutputChannel(OUTPUT_CHANNEL));
 }
 
+/**
+ * Raised while a rescan runs: the title of the sessions view shows a spinning
+ * icon where the Refresh button was (package.json switches the two on this
+ * context key).
+ */
+const RESCANNING = 'kohVibe.rescanning';
+
 export const editorViews: ViewHost = {
   createTreeView: (viewId, options) => vscode.window.createTreeView(viewId, options),
   registerWebviewViewProvider: (viewId, provider) => vscode.window.registerWebviewViewProvider(viewId, provider),
-  withViewProgress: (viewId, task) => vscode.window.withProgress({ location: { viewId } }, task),
+  busy: (task) =>
+    showBusy(task, {
+      setBusy: (on) => vscode.commands.executeCommand('setContext', RESCANNING, on),
+      progress: (run) => vscode.window.withProgress({ location: { viewId: 'kohVibe.sessions' } }, run),
+    }),
   createStatusBarItem: (alignment, priority) => vscode.window.createStatusBarItem(alignment, priority),
   output: ownOutput(),
 };
@@ -93,7 +112,7 @@ function hiddenStatusBarItem(alignment: vscode.StatusBarAlignment, priority: num
 export const noViews: ViewHost = {
   createTreeView: () => hiddenTreeView(),
   registerWebviewViewProvider: () => ({ dispose: () => undefined }),
-  withViewProgress: (_viewId, task) => task(),
+  busy: (task) => task(),
   createStatusBarItem: (alignment, priority) => hiddenStatusBarItem(alignment, priority),
   output: ownOutput(),
 };

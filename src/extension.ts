@@ -40,7 +40,6 @@ import { OpenedHere } from './claude/opened-here';
 import { ClosedTree } from './ui/closed-tree';
 import { registerCloudViews } from './ui/cloud-views';
 import { Reopening } from './ui/reopening';
-import { showBusy } from './ui/busy';
 import { dropEndedWithoutTranscript, ensureDirs, hideSession, pruneRejected, readSession, readSessions, removeSession, writeSession } from './spool/persist';
 import { appendLocalEvent, SpoolWatcher } from './spool/watcher';
 import { readGroups } from './groups/store';
@@ -182,17 +181,6 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   // only source saying that a conversation is alive when its hooks are silent.
   const claudeRoot = claudeHome();
   const registryDir = claudeSessionsDir(claudeRoot);
-  // The loading indicator around a rescan: while the flag is raised, the
-  // title shows a spinning icon where the Refresh button was (package.json
-  // switches the two on this context key), and the view runs its progress
-  // bar. Visible at startup too, since the first rescan precedes the first
-  // render.
-  const RESCANNING = 'kohVibe.rescanning';
-  const busy = {
-    setBusy: (on: boolean) => vscode.commands.executeCommand('setContext', RESCANNING, on),
-    progress: <T>(task: () => Promise<T>) =>
-      views.withViewProgress('kohVibe.sessions', task),
-  };
   // The editor's own memory of its tabs, kept next to our workspace storage:
   // the one place that knows about a restored Claude tab nobody has opened.
   const stateDb = context.storageUri === undefined ? undefined : join(dirname(context.storageUri.fsPath), 'state.vscdb');
@@ -605,15 +593,15 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
 
   /**
    * Refresh, in full: the registry, then the screen — under the loading
-   * indicator for the whole of it, and never shorter than MIN_BUSY_MS. This
-   * is what the button, the startup passes and the vanish watch all run.
+   * indicator of whoever shows one (ui/view-host.ts). This is what the
+   * button, the startup passes and the vanish watch all run.
    */
   const refreshAll = (): Promise<string[]> =>
-    showBusy<string[]>(async () => {
+    views.busy(async () => {
       const added = await rescan();
       await render();
       return added;
-    }, busy);
+    });
 
   const vanish = new VanishWatch(
     () => void refreshAll(),
