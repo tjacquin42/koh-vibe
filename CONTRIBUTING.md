@@ -54,6 +54,12 @@ works against the real API — a stub that drifted from its signatures would pro
 `scripts/make-icons.cjs` regenerates both icons from the point table it contains: that table
 is the source of the drawing.
 
+The hook payloads under `test/fixtures/hooks` are real ones. `python3 scripts/capture-fixtures.py`
+captures a fresh set: it drives one short Claude Code session through a pseudo-terminal, in a
+throwaway folder with a spool of its own — the permission prompt and the two notifications
+included, which a headless run never raises. Nothing of yours is loaded or written. What it
+leaves is raw: neutralise a payload by hand before it becomes a fixture.
+
 To try your build for real, from the integrated terminal of the editor you want it in:
 
 ```bash

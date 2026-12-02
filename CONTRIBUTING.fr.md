@@ -57,6 +57,13 @@ ses signatures ne prouverait plus rien.
 `scripts/make-icons.cjs` regénère les deux icônes à partir de la table de points qu'il
 contient : c'est elle, la source du dessin.
 
+Les charges utiles de hooks sous `test/fixtures/hooks` sont réelles.
+`python3 scripts/capture-fixtures.py` en capture un jeu neuf : il pilote une courte session
+Claude Code à travers un pseudo-terminal, dans un dossier jetable avec son propre spool —
+demande de permission et les deux notifications comprises, qu'une session sans interface ne
+déclenche jamais. Rien de chez vous n'est chargé ni écrit. Ce qu'il laisse est brut :
+neutralisez une charge utile à la main avant d'en faire une fixture.
+
 Pour essayer votre build pour de vrai, depuis le terminal intégré de l'éditeur où vous la
 voulez :
 

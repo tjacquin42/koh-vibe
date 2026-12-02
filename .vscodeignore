@@ -7,7 +7,7 @@
 # (e.g. `out/**`) or an exact file (e.g. `bin/koh-vibe-bridge`), never a bare
 # folder name (`!scripts`): vsce automatically expands that to `scripts/**`
 # and then brings the whole folder back in, not just the targeted file —
-# which would have pulled bump-version.sh and capture-fixtures.sh into the
+# which would have pulled bump-version.sh and capture-fixtures.py into the
 # package.
 **
 
