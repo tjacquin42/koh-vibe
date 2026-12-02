@@ -51,7 +51,7 @@ export class ActiveTab {
 
   /**
    * The conversations whose tab is open in this window (15/11), read the way
-   * The engine reads its restored tabs (extension.ts `refreshDormant`): the memento
+   * the engine reads its restored tabs (src/extension.ts `refreshDormant`): the memento
    * ties a tab to its conversation, and only a title still on a Claude tab
    * counts — the memento is persisted state, and may still hold a tab closed
    * a moment ago.

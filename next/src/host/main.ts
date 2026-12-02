@@ -4,8 +4,8 @@
  * (`kohVibe.interface`), the new one by default (14/11).
  *
  * - new: the web views, over the engine without its tree views
- *   (extension.ts, engine.ts);
- * - classic: the engine with its tree views, as Koh-Vibe 1 was.
+ *   (host/extension.ts, engine.ts);
+ * - classic: the engine with its tree views.
  *
  * The engine — hooks, spool, sounds, folders — is the same under both, so
  * switching loses nothing; it takes a reload, since the engine is wired at

@@ -70,7 +70,7 @@ export interface MenuDeps {
   sheet(sessionId: string): void;
   reopen(sessionId: string): void;
   openUrl(url: string): void;
-  /** Where the settings say artifacts open (extension.ts `openArtifact`). */
+  /** Where the settings say artifacts open (artifact-open.ts). */
   openArtifact(slug: string): void;
   ask(prompt: string, value: string): Thenable<string | undefined>;
   pickColor(current: string | undefined): Thenable<FolderColor | null | undefined>;
