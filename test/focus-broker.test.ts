@@ -8,7 +8,7 @@ import { spoolDirs, type SpoolDirs } from '../src/paths';
 import { ensureDirs } from '../src/spool/persist';
 import { FocusBroker } from '../src/focus/broker';
 import type { Session } from '../src/events/types';
-import type { ClosedEntry } from '../src/closed/model';
+import type { EditorClosedEntry } from '../src/closed/reopen';
 
 const session = (over: Partial<Session> = {}): Session => ({
   id: 's1',
@@ -349,8 +349,40 @@ describe('FocusBroker — consuming requests (I3)', () => {
   });
 });
 
+describe('FocusBroker — a request nothing can be made of', () => {
+  beforeEach(() => setWorkspaceFolders([{ uri: { fsPath: '/Users/dev/projet' } }]));
+
+  const consumed = async (name: string, body: string): Promise<void> => {
+    await writeFile(join(dirs.requests, name), body, 'utf8');
+    makeBroker().start();
+    await vi.waitFor(async () => expect(await readdir(dirs.requests)).toEqual([]));
+  };
+
+  it('is discarded when it cannot be read, instead of being read again at every pass', async () => {
+    await consumed('focus-s9.json', '{ cassé');
+  });
+
+  it('is discarded when it carries no date: it could never grow stale', async () => {
+    const run = vi.spyOn(vscode.commands, 'executeCommand').mockResolvedValue(undefined);
+    await consumed('focus-s9.json', JSON.stringify({ sessionId: 's9', cwd: '/Users/dev/ailleurs', label: 'x', origin: 'vscode' }));
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('never puts on a command line an id that is not one', async () => {
+    // The one path from a request to a shell: an editor conversation this
+    // window's list does not hold is resumed in a terminal, by its id.
+    listed = false;
+    const terminal = vi.spyOn(vscode.window, 'createTerminal');
+    await consumed(
+      'reopen-s9.json',
+      JSON.stringify({ sessionId: 's9; touch /tmp/koh-vibe-pwned', cwd: '/Users/dev/projet', label: 'projet', origin: 'vscode', at: Date.now() }),
+    );
+    expect(terminal).not.toHaveBeenCalled();
+  });
+});
+
 describe('requestReopen', () => {
-  const entry = (over: Partial<ClosedEntry> = {}): ClosedEntry => ({
+  const entry = (over: Partial<EditorClosedEntry> = {}): EditorClosedEntry => ({
     id: 's1',
     cwd: '/Users/dev/projet',
     project: 'projet',
@@ -475,12 +507,6 @@ describe('requestReopen', () => {
     expect(await readdir(dirs.requests)).toEqual(['reopen-s1.json']);
   });
 
-  it('does nothing for a terminal-origin entry, and never writes a request — the caller opens the terminal locally', async () => {
-    setWorkspaceFolders([{ uri: { fsPath: '/Users/dev/autre' } }]);
-    await makeBroker().requestReopen(entry({ origin: 'terminal' }));
-    expect(await readdir(dirs.requests)).toEqual([]);
-  });
-
   it('consumes a reopen request written for a folder it holds', async () => {
     setWorkspaceFolders([{ uri: { fsPath: '/Users/dev/projet' } }]);
     const run = vi.spyOn(vscode.commands, 'executeCommand').mockResolvedValue(undefined);
@@ -511,26 +537,6 @@ describe('requestReopen', () => {
       expect(await readdir(dirs.requests)).toEqual([]);
     });
     expect(terminal).not.toHaveBeenCalled();
-  });
-
-  it('explains rather than staying silent for an origin reopenPlan cannot turn into a command, even when this window holds the folder', async () => {
-    setWorkspaceFolders([{ uri: { fsPath: '/Users/dev/projet' } }]);
-    const info = vi.spyOn(vscode.window, 'showInformationMessage').mockResolvedValue(undefined);
-    const run = vi.spyOn(vscode.commands, 'executeCommand').mockResolvedValue(undefined);
-    await makeBroker().requestReopen(entry({ origin: 'sdk' }));
-    expect(info).toHaveBeenCalled();
-    expect(run).not.toHaveBeenCalled();
-    expect(await readdir(dirs.requests)).toEqual([]);
-  });
-
-  it('explains locally rather than writing a request when no window holds the folder either, since no window could reopen this origin', async () => {
-    setWorkspaceFolders([{ uri: { fsPath: '/Users/dev/autre' } }]);
-    const info = vi.spyOn(vscode.window, 'showInformationMessage').mockResolvedValue(undefined);
-    const run = vi.spyOn(vscode.commands, 'executeCommand').mockResolvedValue(undefined);
-    await makeBroker().requestReopen(entry({ origin: 'unknown' }));
-    expect(info).toHaveBeenCalled();
-    expect(run).not.toHaveBeenCalled();
-    expect(await readdir(dirs.requests)).toEqual([]);
   });
 
   it('warns instead of leaving a rejection unhandled when the editor command is missing on the local path', async () => {

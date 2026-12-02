@@ -593,23 +593,14 @@ describe('drain — the artifacts it hands to the filing by project', () => {
 });
 
 describe('SpoolWatcher', () => {
-  it('start() tolerates a missing events folder, without throwing, and still arms the periodic safety net', () => {
-    // Verified only structurally, never through the actual firing of start()'s
-    // implicit `void this.tick()`: that background tick does exist (it aims to
-    // consume whatever might already be sitting there), but observing it would
-    // have required waiting for its resolution with no deterministic way to do
-    // so — exactly the kind of timing dependency we eliminate, not reduce. The
-    // behaviour « an event dropped afterwards is indeed consumed » is proven
-    // separately below, without ever calling start().
+  it('starts on a spool that is not there yet, without throwing', () => {
+    // What happens next — the watch setting itself once the folder appears,
+    // the timer that calls back whatever is heard — is the folder watch's
+    // business, and proven there (folder-watch.test.ts).
     const missingDirs = spoolDirs(join(home, 'pas-encore-cree'));
-    const onChange = vi.fn();
-    const onError = vi.fn();
-    const watcher = new SpoolWatcher(missingDirs, onChange, onError, () => NOW, async () => undefined, () => 'keep', async () => true, async () => () => false);
-    const internal = watcher as unknown as { watcher?: unknown; timer?: NodeJS.Timeout };
+    const watcher = new SpoolWatcher(missingDirs, vi.fn(), vi.fn(), () => NOW, async () => undefined, () => 'keep', async () => true, async () => () => false);
 
     expect(() => watcher.start()).not.toThrow();
-    expect(internal.watcher).toBeUndefined(); // fs.watch failed on a missing folder
-    expect(internal.timer).toBeDefined(); // the safety net is still armed
 
     watcher.stop();
   });
@@ -642,40 +633,22 @@ describe('SpoolWatcher', () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
-  it('stop() closes the FSWatcher and clears the safety-net timer; the trigger is driven by tick(), never by fs.watch or a delay', async () => {
+  it('consumes what is dropped while it runs, and nothing once stopped', async () => {
     const onChange = vi.fn();
-    const onError = vi.fn();
-    const watcher = new SpoolWatcher(dirs, onChange, onError, () => NOW, async () => undefined, () => 'keep', async () => true, async () => () => false);
-    const internal = watcher as unknown as {
-      watcher?: { close: () => void };
-      timer?: NodeJS.Timeout;
-      tick: () => Promise<void>;
-    };
-
+    const watcher = new SpoolWatcher(dirs, onChange, vi.fn(), () => NOW, async () => undefined, () => 'keep', async () => true, async () => () => false);
     try {
-      // Consumption is proven by a direct call to tick(), on a watcher not
-      // yet started: no implicit trigger from start() (itself a background
-      // void this.tick()) can race with this call.
-      await dropEvent('1-1-SessionStart.json', hook('SessionStart', 1));
-      await internal.tick();
-      expect(onChange).toHaveBeenCalledTimes(1);
-      expect((await readSessions(dirs)).get('s1')?.startedAt).toBe(1);
-
-      // fs.watch and the timer are verified only structurally — their
-      // existence, then their actual closing by stop() — never by their
-      // actual firing: waiting for a real fs.watch to notice a file is
-      // exactly what made this test flaky (already observed failing once
-      // in development).
       watcher.start();
-      expect(internal.watcher).toBeDefined();
-      expect(internal.timer).toBeDefined();
-      const closeSpy = vi.spyOn(internal.watcher as { close: () => void }, 'close');
+      // Dropped again until heard: a watch set a moment ago may not be listening yet.
+      await vi.waitFor(async () => {
+        await dropEvent('1-1-SessionStart.json', hook('SessionStart', 1));
+        expect(onChange).toHaveBeenCalled();
+      });
 
       watcher.stop();
+      await dropEvent('2-1-Stop.json', hook('Stop', 2));
+      await new Promise((resolve) => setTimeout(resolve, 100));
 
-      expect(closeSpy).toHaveBeenCalledOnce();
-      expect(internal.watcher).toBeUndefined();
-      expect(internal.timer).toBeUndefined();
+      expect(readdirSync(dirs.events)).toContain('2-1-Stop.json');
     } finally {
       watcher.stop();
     }

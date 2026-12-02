@@ -1,4 +1,3 @@
-import { watch, type FSWatcher } from 'node:fs';
 import { readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { SpoolDirs } from '../paths';
@@ -10,6 +9,7 @@ import { capEndedSessions, ensureDirs, readSession, removeSession, writeSession,
 import { MAX_ENDED } from '../store/open';
 import { type AbandonSignal, GUARD_TIMEOUT_MS, ReentrantGuard } from '../lib/reentrant-guard';
 import { isErrnoException } from '../lib/errno';
+import { watchFolder } from '../lib/folder-watch';
 import { writeAtomic } from '../lib/shared-file';
 
 export interface DrainResult {
@@ -253,7 +253,7 @@ export async function drain(
         // reason — rather than lose it.
         rejected += 1;
         rejectedPermanently.push(name);
-        const reason = `Échec à ${age} ms d'âge (> ${MAX_EVENT_AGE_MS} ms) : ${err instanceof Error ? err.message : String(err)}`;
+        const reason = `Still failing at ${age} ms old (> ${MAX_EVENT_AGE_MS} ms): ${err instanceof Error ? err.message : String(err)}`;
         await writeFile(join(dirs.rejected, `${name}.reason.txt`), reason, 'utf8').catch(() => undefined);
         await rename(path, join(dirs.rejected, name)).catch(() => undefined);
       } else {
@@ -342,8 +342,7 @@ export async function appendLocalEvent(dirs: SpoolDirs, input: LocalEventInput):
 
 /** Watches the spool and calls `onChange` after every drain that did something. */
 export class SpoolWatcher {
-  private watcher: FSWatcher | undefined;
-  private timer: NodeJS.Timeout | undefined;
+  private watching: { dispose(): void } | undefined;
   private readonly guard = new ReentrantGuard(GUARD_TIMEOUT_MS);
 
   constructor(
@@ -368,27 +367,14 @@ export class SpoolWatcher {
 
   start(): void {
     void this.tick();
-    try {
-      this.watcher = watch(this.dirs.events, () => this.schedule());
-    } catch {
-      // The folder does not exist yet (e.g. first open before any hook).
-      // drain() already tolerates its absence; the 5s safety net below is
-      // enough to take over as soon as it appears.
-      this.watcher = undefined;
-    }
-    // Safety net: fs.watch can miss events on some volumes.
-    this.timer = setInterval(() => this.schedule(), 5_000);
+    // drain() tolerates a spool that is not there yet, and the watch sets
+    // itself once it is (lib/folder-watch.ts).
+    this.watching = watchFolder(this.dirs.events, () => void this.tick());
   }
 
   stop(): void {
-    this.watcher?.close();
-    this.watcher = undefined;
-    if (this.timer !== undefined) clearInterval(this.timer);
-    this.timer = undefined;
-  }
-
-  private schedule(): void {
-    void this.tick();
+    this.watching?.dispose();
+    this.watching = undefined;
   }
 
   private tick(): Promise<void> {
@@ -401,7 +387,7 @@ export class SpoolWatcher {
         // silence.
         this.onError(
           new Error(
-            `${res.rejectedPermanently.length} événement(s) écarté(s) définitivement (échec persistant au-delà de ${MAX_EVENT_AGE_MS} ms)`,
+            `${res.rejectedPermanently.length} event(s) set aside for good (still failing past ${MAX_EVENT_AGE_MS} ms)`,
           ),
         );
       }

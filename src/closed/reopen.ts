@@ -1,7 +1,25 @@
 import * as vscode from 'vscode';
 import type { ClosedEntry } from './model';
 import { sessionLabel } from '../ui/labels';
-import { isEditorOrigin } from '../events/origin';
+import { isEditorOrigin, type EditorOrigin } from '../events/origin';
+
+/** A closed conversation of the editor: the only kind that comes back in a tab, and travels between windows for it. */
+export type EditorClosedEntry = ClosedEntry & { origin: EditorOrigin };
+
+function isEditorEntry(entry: ClosedEntry): entry is EditorClosedEntry {
+  return isEditorOrigin(entry.origin);
+}
+
+/**
+ * What a terminal runs to resume a conversation: found by its id, whatever
+ * the folder. The id reaches a command line here and nowhere else — safe
+ * because every id is checked where it is read: at the spool boundary, when
+ * `closed.json` is read back, and in a request from another window
+ * (`isValidSessionId`).
+ */
+export function resumeCommand(sessionId: string): string {
+  return `claude --resume ${sessionId}`;
+}
 
 export type ReopenPlan =
   | { kind: 'command'; command: string; args: readonly string[] }
@@ -17,13 +35,9 @@ export type ReopenPlan =
  * `origin` is not typed `Origin`: the remote path — the window consuming a
  * request written by another one — has only what an untrusted JSON file
  * carried, not a `ClosedEntry`.
- *
- * The session id reaches a command line in the terminal branch. It is safe
- * because every id has passed `isValidSessionId` twice: once at the spool
- * boundary, once when `closed.json` was read back.
  */
 export function reopenPlan(origin: unknown, sessionId: string, cwd: string, label: string, listed: boolean): ReopenPlan {
-  const terminal: ReopenPlan = { kind: 'terminal', cwd, name: label, command: `claude --resume ${sessionId}` };
+  const terminal: ReopenPlan = { kind: 'terminal', cwd, name: label, command: resumeCommand(sessionId) };
   if (isEditorOrigin(origin)) {
     // `listed`: whether Claude Code's session list, in the window that runs
     // the command, holds this id (claude/listed.ts). When it does not, the
@@ -70,41 +84,38 @@ export type ReopenOutcome = 'terminal' | 'editor' | 'explain' | 'failed';
  * `requestReopen` is injected rather than importing `FocusBroker` directly —
  * the same shape as `checkHooksInstalled`/`onDrop` on `SessionsTree`, or the
  * `archive` callback on `SpoolWatcher`: this function does not need to know
- * HOW a `command`-kind plan reaches another window, only that something
- * does, so a test can drive it without constructing a broker.
+ * HOW an editor conversation reaches the window that can show it, only that
+ * something does, so a test can drive it without constructing a broker.
  *
- * The `terminal` case is handled HERE, not delegated to `requestReopen`:
- * `FocusBroker.requestReopen` deliberately does nothing for it — the caller
- * opens the terminal locally, before `requestReopen` is even invoked.
+ * Only an editor conversation is handed over. Everything else is settled
+ * HERE, where the click happened: a terminal opens locally, and an origin
+ * nothing can reopen is explained.
  */
 export async function reopenClosedSession(
   entry: ClosedEntry,
-  requestReopen: (e: ClosedEntry) => Promise<void>,
+  requestReopen: (e: EditorClosedEntry) => Promise<void>,
 ): Promise<ReopenOutcome> {
-  // `listed` is the broker's question, asked in the window that will run the
-  // command; here it only sorts the origins, so `true` keeps the editor ones
-  // on the editor path.
-  const plan = reopenPlan(entry.origin, entry.id, entry.cwd, sessionLabel(entry), true);
-  if (plan.kind === 'explain') {
-    void vscode.window.showInformationMessage(plan.message);
-    return 'explain';
+  if (isEditorEntry(entry)) {
+    // The tab can only come back in a window that holds the project: the
+    // broker takes care of that, locally or by request. The catch stays — an
+    // unhandled rejection would be worse — but a silently swallowed failure
+    // here (full disk, `requests/` removed at runtime) would leave the click
+    // doing and saying nothing, on a section whose only gesture IS this one.
+    return requestReopen(entry).then(
+      () => 'editor' as const,
+      () => {
+        void vscode.window.showErrorMessage(vscode.l10n.t('Koh-Vibe: could not reopen « {0} ».', sessionLabel(entry)));
+        return 'failed' as const;
+      },
+    );
   }
+  // `listed` is the question of the window that runs an editor command: it
+  // changes nothing for the origins left here.
+  const plan = reopenPlan(entry.origin, entry.id, entry.cwd, sessionLabel(entry), true);
   if (plan.kind === 'terminal') {
     openResumeTerminal(plan);
     return 'terminal';
   }
-  // The tab can only come back in a window that holds the project: the
-  // broker takes care of that, locally or by request. The catch stays — an
-  // unhandled rejection would be worse — but a silently swallowed failure
-  // here (full disk, `requests/` removed at runtime) would leave the click
-  // doing and saying nothing, on a section whose only gesture IS this one.
-  return requestReopen(entry).then(
-    () => 'editor' as const,
-    () => {
-      void vscode.window.showErrorMessage(
-        vscode.l10n.t('Koh-Vibe: could not reopen « {0} ».', sessionLabel(entry)),
-      );
-      return 'failed' as const;
-    },
-  );
+  if (plan.kind === 'explain') void vscode.window.showInformationMessage(plan.message);
+  return 'explain';
 }

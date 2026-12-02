@@ -1,4 +1,4 @@
-import { existsSync, watch, type FSWatcher } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { readdir, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -6,12 +6,13 @@ import * as vscode from 'vscode';
 import type { SpoolDirs } from '../paths';
 import type { Session } from '../events/types';
 import { isEditorOrigin } from '../events/origin';
-import type { ClosedEntry } from '../closed/model';
 import { claims } from './claims';
 import { focusPlan, focusPlanFor, type FocusPlan } from './plan';
-import { openResumeTerminal, reopenPlan } from '../closed/reopen';
+import { parseRequest, requestFileName, requestKindOf, serializeRequest, type RequestKind, type RequestSubject, type WindowRequest } from './request';
+import { openResumeTerminal, reopenPlan, resumeCommand, type EditorClosedEntry } from '../closed/reopen';
 import { closePlan } from '../close/plan';
 import { sessionLabel } from '../ui/labels';
+import { watchFolder } from '../lib/folder-watch';
 import { GUARD_TIMEOUT_MS, ReentrantGuard } from '../lib/reentrant-guard';
 import { writeAtomic } from '../lib/shared-file';
 
@@ -36,8 +37,7 @@ export interface CloseHandlers {
 }
 
 export class FocusBroker {
-  private watcher: FSWatcher | undefined;
-  private timer: NodeJS.Timeout | undefined;
+  private watching: { dispose(): void } | undefined;
   private readonly guard = new ReentrantGuard(GUARD_TIMEOUT_MS);
   // Two flags, not one: a warning already shown for a focus click must not
   // silence the one a reopen click deserves later, and vice versa — a user
@@ -99,12 +99,8 @@ export class FocusBroker {
    * tells them apart (`focus-` versus `reopen-`), and a `set` keyed by id
    * would overwrite the other's entry.
    */
-  private async postRequest(
-    prefix: 'focus' | 'reopen' | 'close' | 'sleep',
-    s: { id: string; cwd: string; origin: unknown; label: string; fresh?: boolean },
-    onUnconsumed: () => void | Promise<void>,
-  ): Promise<void> {
-    const name = await this.writeRequest(prefix, s);
+  private async postRequest(kind: RequestKind, s: RequestSubject, onUnconsumed: () => void | Promise<void>): Promise<void> {
+    const name = await this.writeRequest(kind, s);
 
     const existing = this.fallbacks.get(name);
     if (existing !== undefined) clearTimeout(existing);
@@ -123,20 +119,9 @@ export class FocusBroker {
   }
 
   /** Writes one request file, without a fallback: see `postRequest`. */
-  private async writeRequest(
-    prefix: 'focus' | 'reopen' | 'close' | 'sleep',
-    s: { id: string; cwd: string; origin: unknown; label: string; fresh?: boolean },
-  ): Promise<string> {
-    const name = join(this.dirs.requests, `${prefix}-${s.id}.json`);
-    const body = JSON.stringify({
-      sessionId: s.id,
-      cwd: s.cwd,
-      label: s.label,
-      origin: s.origin,
-      ...(s.fresh === true ? { fresh: true } : {}),
-      at: Date.now(),
-    });
-    await writeAtomic(name, body);
+  private async writeRequest(kind: RequestKind, s: RequestSubject): Promise<string> {
+    const name = join(this.dirs.requests, requestFileName(kind, s.id));
+    await writeAtomic(name, serializeRequest(s, Date.now()));
     return name;
   }
 
@@ -179,44 +164,25 @@ export class FocusBroker {
   }
 
   /**
-   * Asks for a closed conversation to come back.
+   * Asks for a closed conversation of the editor to come back in a tab.
    *
-   * Only the editor path travels: the Claude Code extension resolves the
-   * working folder of a resumed session from the WINDOW's `workspaceFolders`,
-   * not from the id, so reopening from a window that does not hold the project
-   * would silently resume the conversation against the wrong one. A terminal
-   * reopen has no such constraint — `createTerminal` takes the folder
-   * explicitly — and is handled by the caller, locally, before we are reached.
+   * Only the editor path travels, and the type says so: the Claude Code
+   * extension resolves the working folder of a resumed session from the
+   * WINDOW's `workspaceFolders`, not from the id, so reopening from a window
+   * that does not hold the project would silently resume the conversation
+   * against the wrong one. A terminal reopen has no such constraint —
+   * `createTerminal` takes the folder explicitly — and an origin nothing can
+   * reopen has nowhere to travel to: both are settled where the click
+   * happened (closed/reopen.ts `reopenClosedSession`).
    */
-  async requestReopen(entry: ClosedEntry): Promise<void> {
+  async requestReopen(entry: EditorClosedEntry): Promise<void> {
     const label = sessionLabel(entry);
-    // Sorting the origins only (`listed` is asked below, where it matters).
-    const plan = reopenPlan(entry.origin, entry.id, entry.cwd, label, true);
-    if (plan.kind === 'terminal') {
-      // The caller opens the terminal locally, before requestReopen is even
-      // called: createTerminal takes the folder explicitly, so this branch
-      // never needs another window — there is nothing left to do here.
-      return;
-    }
-    if (plan.kind === 'explain') {
-      // No window can reopen this — the blocker is the entry's ORIGIN (e.g.
-      // sdk, unknown), not which one claims the folder. `reopenPlan` would
-      // still return `explain` from any window, so travelling to another one
-      // — writing a request file, arming the "no window has it open" fallback
-      // — would only move the same refusal somewhere the user is not looking.
-      void vscode.window.showInformationMessage(plan.message);
-      return;
-    }
     if (claims(this.folders(), entry.cwd)) {
       // The editor command only when this window's list holds the id: it
-      // would otherwise open a blank conversation. Going through
-      // `focusSession` rather than calling `executeCommand` directly gives
-      // this local path the same one-time missing-command warning as the
-      // remote one below.
+      // would otherwise open a blank conversation. Through `focusSession`,
+      // for the same one-time missing-command warning as the remote path.
       if (await this.listed(entry.id)) {
-        const local = reopenPlan(entry.origin, entry.id, entry.cwd, label, true);
-        if (local.kind === 'terminal') openResumeTerminal(local);
-        else await this.focusSession(local, 'reopen');
+        await this.focusSession(focusPlan(entry.id, entry.origin, label), 'reopen');
         return;
       }
       // On the project's own folder and still not listed: hidden from Claude
@@ -242,7 +208,7 @@ export class FocusBroker {
    * folder that is gone — a removed worktree — still goes to a terminal:
    * `claude --resume` finds the conversation by its id whatever the folder.
    */
-  private async openProjectWindow(entry: ClosedEntry, label: string): Promise<void> {
+  private async openProjectWindow(entry: EditorClosedEntry, label: string): Promise<void> {
     if (!existsSync(entry.cwd)) return resumeInTerminal(entry.cwd, entry.id, label, 'gone');
     try {
       await this.writeRequest('reopen', { ...entry, label });
@@ -330,29 +296,14 @@ export class FocusBroker {
 
   start(): void {
     void this.tick();
-    try {
-      this.watcher = watch(this.dirs.requests, () => this.schedule());
-    } catch {
-      // The folder does not exist yet (e.g. ensureDirs has not run yet on
-      // this machine). The periodic safety net below takes over as soon as
-      // it appears.
-      this.watcher = undefined;
-    }
-    // Safety net: fs.watch can miss events on certain volumes.
-    this.timer = setInterval(() => this.schedule(), 5_000);
+    this.watching = watchFolder(this.dirs.requests, () => void this.tick());
   }
 
   stop(): void {
-    this.watcher?.close();
-    this.watcher = undefined;
-    if (this.timer !== undefined) clearInterval(this.timer);
-    this.timer = undefined;
+    this.watching?.dispose();
+    this.watching = undefined;
     for (const t of this.fallbacks.values()) clearTimeout(t);
     this.fallbacks.clear();
-  }
-
-  private schedule(): void {
-    void this.tick();
   }
 
   private tick(): Promise<void> {
@@ -404,95 +355,102 @@ export class FocusBroker {
     }
     const folders = this.folders();
     const now = Date.now();
-    for (const name of names.filter(
-      (n) =>
-        n.startsWith('focus-') || n.startsWith('reopen-') || n.startsWith('close-') || n.startsWith('sleep-'),
-    )) {
+    for (const name of names) {
+      // Anything else in the folder — a request still being staged — is left alone.
+      const kind = requestKindOf(name);
+      if (kind === undefined) continue;
       const path = join(this.dirs.requests, name);
       try {
-        const parsed: unknown = JSON.parse(await readFile(path, 'utf8'));
-        const at = (parsed as { at?: unknown }).at;
-        if (typeof at === 'number' && now - at > STALE_REQUEST_MS) {
-          // Too old to be honoured out of context: discarded without
-          // triggering a focus.
+        const request = parseRequest(kind, await readFile(path, 'utf8'));
+        // Nothing any window could honour, or too old to be honoured out of
+        // context: discarded without triggering anything. Left there, it
+        // would be read again at every pass, by every window, for ever.
+        if (request === undefined || now - request.at > STALE_REQUEST_MS) {
           await unlink(path);
           continue;
         }
-        const cwd = (parsed as { cwd?: unknown }).cwd;
-        if (typeof cwd !== 'string' || !claims(folders, cwd)) continue;
-        const rawLabel = (parsed as { label?: unknown }).label;
-        const label = typeof rawLabel === 'string' && rawLabel.length > 0 ? rawLabel : 'session';
-        const sessionId = (parsed as { sessionId?: unknown }).sessionId;
-        if (typeof sessionId !== 'string' || sessionId.length === 0) {
-          await unlink(path);
-          continue;
-        }
-        // This window only has what the request carries, not the Session
-        // object: the plan is rebuilt via `focusPlan`/`reopenPlan`, the same
-        // rule as the local path, never a copy that could drift. `cwd` is
-        // already proven to be a `string` earlier in the loop — otherwise the
-        // request would have been ignored before reaching here.
-        const origin = (parsed as { origin?: unknown }).origin;
-        if (name.startsWith('close-') || name.startsWith('sleep-')) {
-          await unlink(path);
-          // Neither request should ever carry a non-editor origin: `closePlan`
-          // turns those into a plain forget before any file is written.
-          // Honouring one would close a tab in a window where the user asked
-          // for nothing. No message on success, unlike focus and reopen: the
-          // effect is already visible on both sides — a tab disappears here, a
-          // row disappears where the click happened.
-          if (closePlan(origin).kind === 'tab') {
-            await this.closeTabHere(name.startsWith('close-') ? 'close' : 'sleep', sessionId, label);
-          }
-          continue;
-        }
-        const isReopen = name.startsWith('reopen-');
-        // A focus this window cannot show is left for the one that can — the
-        // window that wrote it, a window on the home folder, is one of them.
-        // Its fallback removes it when nobody takes it. A fresh conversation
-        // is in no list yet: the claim is all there is to go by.
-        const fresh = (parsed as { fresh?: unknown }).fresh === true;
-        if (!isReopen && isEditorOrigin(origin) && !fresh && !(await this.listed(sessionId))) continue;
-        const plan = isReopen
-          ? reopenPlan(origin, sessionId, cwd, label, await this.listed(sessionId))
-          : focusPlan(sessionId, origin, label);
-        if (plan.kind === 'terminal') {
-          // A reopen request never carries a terminal origin — that case is
-          // handled where the click happened, without a file — and a request
-          // that does is not honoured: it would open a terminal in a window
-          // where the user asked for nothing. An EDITOR conversation this
-          // window's list does not hold is different only on the project's
-          // own folder: no window will list it, and the terminal is the only
-          // way back. From a parent folder, it is left for a window on the
-          // project, which the clicking window opens if none answers.
-          const editorReopen = isReopen && isEditorOrigin(origin);
-          if (editorReopen && !this.isOn(cwd)) continue;
-          await unlink(path);
-          if (editorReopen) resumeInTerminal(cwd, sessionId, label, 'hidden');
-          continue;
-        }
-        await unlink(path);
-        // A single announcement, never two that would contradict each
-        // other: "requested" (or "reopening") in front of a command that is
-        // actually going to open something, `focusSession`'s explanation
-        // otherwise.
-        //
-        // `void`, never `await`: this thenable only settles when the toast
-        // closes (click or disappearance), sometimes seconds later. Focus
-        // is the central gesture of the click (spec §6); the message is
-        // only information, it must never delay it.
-        if (plan.kind === 'command') {
-          void vscode.window.showInformationMessage(
-            isReopen
-              ? vscode.l10n.t('Koh-Vibe: reopening « {0} »', label)
-              : vscode.l10n.t('Koh-Vibe: « {0} » requested', label),
-          );
-        }
-        await this.focusSession(plan, isReopen ? 'reopen' : 'focus');
+        if (!claims(folders, request.cwd)) continue;
+        if (request.kind === 'focus') await this.showHere(path, request);
+        else if (request.kind === 'reopen') await this.reopenHere(path, request);
+        else await this.closeHere(path, request, request.kind);
       } catch {
+        // One request that fails — consumed by another window meanwhile —
+        // must not keep the others from being read.
         continue;
       }
     }
+  }
+
+  /**
+   * A close or a sleep asked by another window. Neither should ever carry a
+   * non-editor origin: `closePlan` turns those into a plain forget before any
+   * file is written. Honouring one would close a tab in a window where the
+   * user asked for nothing. No message on success, unlike focus and reopen:
+   * the effect is already visible on both sides — a tab disappears here, a
+   * row disappears where the click happened.
+   */
+  private async closeHere(path: string, request: WindowRequest, action: 'close' | 'sleep'): Promise<void> {
+    await unlink(path);
+    if (closePlan(request.origin).kind === 'tab') await this.closeTabHere(action, request.sessionId, request.label);
+  }
+
+  /**
+   * A focus asked by another window. This window only has what the request
+   * carries, not the `Session`: the plan is rebuilt by `focusPlan`, the same
+   * rule as the local path, never a copy that could drift.
+   */
+  private async showHere(path: string, request: WindowRequest): Promise<void> {
+    const { sessionId, origin, label } = request;
+    // A focus this window cannot show is left for the one that can — the
+    // window that wrote it, a window on the home folder, is one of them.
+    // Its fallback removes it when nobody takes it. A fresh conversation
+    // is in no list yet: the claim is all there is to go by.
+    if (isEditorOrigin(origin) && !request.fresh && !(await this.listed(sessionId))) return;
+    await unlink(path);
+    await this.announced(focusPlan(sessionId, origin, label), 'focus', label);
+  }
+
+  /** A reopen asked by another window, under `reopenPlan` — the rule of the local path. */
+  private async reopenHere(path: string, request: WindowRequest): Promise<void> {
+    const { sessionId, cwd, origin, label } = request;
+    const plan = reopenPlan(origin, sessionId, cwd, label, await this.listed(sessionId));
+    if (plan.kind === 'terminal') {
+      // A reopen request never carries a terminal origin — that case is
+      // handled where the click happened, without a file — and a request
+      // that does is not honoured: it would open a terminal in a window
+      // where the user asked for nothing. An EDITOR conversation this
+      // window's list does not hold is different only on the project's
+      // own folder: no window will list it, and the terminal is the only
+      // way back. From a parent folder, it is left for a window on the
+      // project, which the clicking window opens if none answers.
+      const editor = isEditorOrigin(origin);
+      if (editor && !this.isOn(cwd)) return;
+      await unlink(path);
+      if (editor) resumeInTerminal(cwd, sessionId, label, 'hidden');
+      return;
+    }
+    await unlink(path);
+    await this.announced(plan, 'reopen', label);
+  }
+
+  /**
+   * Says what is about to open, then opens it. A single announcement, never
+   * two that would contradict each other: "requested" (or "reopening") in
+   * front of a command that is actually going to open something,
+   * `focusSession`'s explanation otherwise.
+   *
+   * `void`, never `await`: this thenable only settles when the toast closes
+   * (click or disappearance), sometimes seconds later. Focus is the central
+   * gesture of the click (spec §6); the message is only information, it must
+   * never delay it.
+   */
+  private async announced(plan: FocusPlan, gesture: 'focus' | 'reopen', label: string): Promise<void> {
+    if (plan.kind === 'command') {
+      void vscode.window.showInformationMessage(
+        gesture === 'reopen' ? vscode.l10n.t('Koh-Vibe: reopening « {0} »', label) : vscode.l10n.t('Koh-Vibe: « {0} » requested', label),
+      );
+    }
+    await this.focusSession(plan, gesture);
   }
 }
 
@@ -506,7 +464,7 @@ type NoTab = 'hidden' | 'gone' | 'noWindow';
  * a terminal in its place says why.
  */
 function resumeInTerminal(cwd: string, id: string, label: string, why: NoTab): void {
-  openResumeTerminal({ cwd, name: label, command: `claude --resume ${id}` });
+  openResumeTerminal({ cwd, name: label, command: resumeCommand(id) });
   void vscode.window.showWarningMessage(
     why === 'hidden'
       ? vscode.l10n.t('Koh-Vibe: « {0} » is hidden from Claude Code’s list here, so it cannot come back in a tab — resumed in a terminal.', label)

@@ -1,5 +1,5 @@
-import { watch, type FSWatcher } from 'node:fs';
 import { sep } from 'node:path';
+import { watchFolder } from '../../../src/lib/folder-watch';
 
 export interface Disposable {
   dispose(): void;
@@ -30,13 +30,13 @@ export function isRelevant(relative: string | null): boolean {
 }
 
 /**
- * Calls `onChange` after koh-vibe's state changes, debounced, plus on a slow
- * timer. Never throws: a home that does not exist yet just means no events
- * until the poll finds it.
+ * Calls `onChange` after koh-vibe's state changes — a burst of changes once,
+ * when it has gone quiet — and on a slow timer besides. Never throws: a home
+ * that does not exist yet just means nothing heard until it does
+ * (src/lib/folder-watch.ts).
  */
 export function watchHome(home: string, onChange: () => void, opts: WatchOptions = {}): Disposable {
   const debounceMs = opts.debounceMs ?? 120;
-  const pollMs = opts.pollMs ?? 5_000;
   let timer: NodeJS.Timeout | undefined;
   const fire = (): void => {
     if (timer !== undefined) clearTimeout(timer);
@@ -45,24 +45,11 @@ export function watchHome(home: string, onChange: () => void, opts: WatchOptions
       onChange();
     }, debounceMs);
   };
-  let watcher: FSWatcher | undefined;
-  try {
-    watcher = watch(home, { recursive: true }, (_event, name) => {
-      if (isRelevant(name === null ? null : name.toString())) fire();
-    });
-    watcher.on('error', () => {
-      watcher?.close();
-      watcher = undefined;
-    });
-  } catch {
-    watcher = undefined;
-  }
-  const poll = setInterval(onChange, pollMs);
+  const watching = watchFolder(home, fire, { recursive: true, relevant: isRelevant, everyMs: opts.pollMs ?? 5_000 });
   return {
     dispose(): void {
       if (timer !== undefined) clearTimeout(timer);
-      clearInterval(poll);
-      watcher?.close();
+      watching.dispose();
     },
   };
 }
