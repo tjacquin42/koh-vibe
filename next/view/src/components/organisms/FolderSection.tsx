@@ -5,6 +5,7 @@ import type { ViewCtx } from '../../context';
 import { UNFILED } from '../../format';
 import { cx } from '../../lib/cx';
 import { FOLDER_COLORS } from '../../lib/colors';
+import { leftBox, startDrag } from '../../lib/dnd';
 import { menuContext } from '../../lib/menu-context';
 import { dropOrder, sortSessions } from '../../sections';
 import { Dot } from '../atoms/Icon';
@@ -60,7 +61,7 @@ export function FolderSection({ ctx, f, byId, dnd }: { ctx: ViewCtx; f: FolderVi
       if (over === undefined) setOver('end');
     },
     onDragLeave: (e: DragEvent) => {
-      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(undefined);
+      if (leftBox(e)) setOver(undefined);
     },
     onDrop: (e: DragEvent) => {
       if (!accepts || drag === undefined) return;
@@ -97,8 +98,7 @@ export function FolderSection({ ctx, f, byId, dnd }: { ctx: ViewCtx; f: FolderVi
       className={cx('drag-row', over === s.id && draggingSession && 'drop-line', draggingSession && drag.id === s.id && 'dragging')}
       draggable
       onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', s.id);
+        startDrag(e, s.id);
         setDrag({ kind: 'session', id: s.id });
       }}
       onDragEnd={end}
@@ -190,8 +190,7 @@ export function FolderSection({ ctx, f, byId, dnd }: { ctx: ViewCtx; f: FolderVi
           : {
               draggable: true,
               onDragStart: (e) => {
-                e.dataTransfer.effectAllowed = 'move';
-                e.dataTransfer.setData('text/plain', f.name);
+                startDrag(e, f.name);
                 setDrag({ kind: 'folder', id: f.id });
               },
               onDragEnd: end,

@@ -3,6 +3,7 @@ import { MAX_NAME } from '../../../../src/shared/actions';
 import type { ArtifactView } from '../../../../src/shared/protocol';
 import type { ViewCtx } from '../../context';
 import { cx } from '../../lib/cx';
+import { inLowerHalf, leftBox, startDrag } from '../../lib/dnd';
 import { menuContext } from '../../lib/menu-context';
 import { IconButton } from '../atoms/IconButton';
 import { NameInput } from '../molecules/Inline';
@@ -53,8 +54,7 @@ export function ProjectSection({ ctx, project, items, dnd, made = false }: { ctx
   const sideOf = (e: DragEvent<HTMLElement>): 'before' | 'after' => {
     // Onto « Other »: after every project, which is right above it.
     if (project === undefined) return 'before';
-    const r = e.currentTarget.getBoundingClientRect();
-    return e.clientY > r.top + r.height / 2 ? 'after' : 'before';
+    return inLowerHalf(e) ? 'after' : 'before';
   };
   const sectionProps: HTMLAttributes<HTMLElement> = {
     onDragOver: (e: DragEvent<HTMLElement>) => {
@@ -71,7 +71,7 @@ export function ProjectSection({ ctx, project, items, dnd, made = false }: { ctx
       if (!over) setOver(true);
     },
     onDragLeave: (e: DragEvent) => {
-      if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+      if (!leftBox(e)) return;
       setOver(false);
       setSide(undefined);
     },
@@ -149,8 +149,7 @@ export function ProjectSection({ ctx, project, items, dnd, made = false }: { ctx
                 : {
                     draggable: true,
                     onDragStart: (e: DragEvent<HTMLHeadingElement>) => {
-                      e.dataTransfer.effectAllowed = 'move';
-                      e.dataTransfer.setData('text/plain', project);
+                      startDrag(e, project);
                       dnd.setMoving(project);
                     },
                     onDragEnd: () => dnd.setMoving(undefined),

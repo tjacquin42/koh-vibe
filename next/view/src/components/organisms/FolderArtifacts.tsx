@@ -1,11 +1,13 @@
-import { useEffect, useState, type DragEvent } from 'react';
+import { useEffect, useState } from 'react';
 import type { FolderArtifactView } from '../../../../src/shared/protocol';
 import type { ViewCtx } from '../../context';
 import { cx } from '../../lib/cx';
+import { inLowerHalf, leftBox, startDrag } from '../../lib/dnd';
 import { menuContext } from '../../lib/menu-context';
 import { placeIn } from '../../sections';
 import { Icon } from '../atoms/Icon';
 import { IconButton } from '../atoms/IconButton';
+import { ArtifactFrame } from '../molecules/ArtifactFrame';
 import { ArtifactLine } from '../molecules/ArtifactLine';
 import { SubGroup } from '../molecules/SubGroup';
 import type { Dnd } from './folder-dnd';
@@ -33,10 +35,6 @@ export function FolderArtifacts({ ctx, folder, artifacts, dnd }: { ctx: ViewCtx;
     if (drag === undefined) setOver(undefined);
   }, [drag]);
   const mine = drag?.kind === 'artifact' && drag.from === folder ? drag.slug : undefined;
-  const sideOf = (e: DragEvent<HTMLElement>): boolean => {
-    const r = e.currentTarget.getBoundingClientRect();
-    return e.clientY > r.top + r.height / 2;
-  };
   return (
     <SubGroup
       folded={ctx.isFolded(key)}
@@ -51,21 +49,14 @@ export function FolderArtifacts({ ctx, folder, artifacts, dnd }: { ctx: ViewCtx;
         const name = a.title || t('artifacts.untitled');
         const busy = ctx.isBusy(a.slug);
         return (
-          <div
+          <ArtifactFrame
             key={a.slug}
-            className={cx(
-              'arow',
-              busy && 'busy',
-              drag?.kind === 'artifact' && drag.slug === a.slug && 'dragging',
-              dnd.landed === a.slug && 'landed',
-              over?.slug === a.slug && (over.after ? 'drop-below' : 'drop-above'),
-            )}
-            aria-busy={busy}
-            data-kv-menu={listed === undefined ? undefined : menuContext('kvnArtifact', { kvnSlug: a.slug, kvnTitle: listed.title, kvnPinned: listed.pinned })}
+            busy={busy}
+            menu={listed === undefined ? undefined : menuContext('kvnArtifact', { kvnSlug: a.slug, kvnTitle: listed.title, kvnPinned: listed.pinned })}
+            className={cx(drag?.kind === 'artifact' && drag.slug === a.slug && 'dragging', dnd.landed === a.slug && 'landed', over?.slug === a.slug && (over.after ? 'drop-below' : 'drop-above'))}
             draggable
             onDragStart={(e) => {
-              e.dataTransfer.effectAllowed = 'move';
-              e.dataTransfer.setData('text/plain', name);
+              startDrag(e, name);
               setDrag({ kind: 'artifact', slug: a.slug, title: a.title, from: folder });
             }}
             onDragEnd={() => setDrag(undefined)}
@@ -73,11 +64,11 @@ export function FolderArtifacts({ ctx, folder, artifacts, dnd }: { ctx: ViewCtx;
               if (mine === undefined || mine === a.slug) return;
               e.preventDefault();
               e.dataTransfer.dropEffect = 'move';
-              const after = sideOf(e);
+              const after = inLowerHalf(e);
               if (over?.slug !== a.slug || over.after !== after) setOver({ slug: a.slug, after });
             }}
             onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null) && over?.slug === a.slug) setOver(undefined);
+              if (leftBox(e) && over?.slug === a.slug) setOver(undefined);
             }}
             onDrop={(e) => {
               if (mine === undefined || mine === a.slug) return;
@@ -86,17 +77,15 @@ export function FolderArtifacts({ ctx, folder, artifacts, dnd }: { ctx: ViewCtx;
               setOver(undefined);
               setDrag(undefined);
               const list = artifacts.map((x) => x.slug);
-              const next = placeIn(list, mine, a.slug, sideOf(e));
+              const next = placeIn(list, mine, a.slug, inLowerHalf(e));
               if (next.join() !== list.join()) void ctx.track(mine, ctx.act({ kind: 'artifact.folderOrder', folder, slugs: next }));
             }}
           >
-            <div className="arow-line">
-              <ArtifactLine name={name} openLabel={`${name} — ${t('artifacts.open')}`} onOpen={() => ctx.bridge.post({ type: 'openArtifact', slug: a.slug })} />
-              <span className="tools">
-                <IconButton icon="close" label={t('folder.artifactOut')} onClick={() => void ctx.track(a.slug, ctx.act({ kind: 'artifact.folder', slug: a.slug, title: a.title }))} />
-              </span>
-            </div>
-          </div>
+            <ArtifactLine ctx={ctx} slug={a.slug} name={name} />
+            <span className="tools">
+              <IconButton icon="close" label={t('folder.artifactOut')} onClick={() => void ctx.track(a.slug, ctx.act({ kind: 'artifact.folder', slug: a.slug, title: a.title }))} />
+            </span>
+          </ArtifactFrame>
         );
       })}
     </SubGroup>
