@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseSpoolFile } from '../src/events/parse';
-import { reduce, reduceAll } from '../src/store/reduce';
+import { reduce } from '../src/store/reduce';
+import { reduceAll } from './reduce-all';
 import type { EventName, SpoolEvent } from '../src/events/types';
 
 let clock = 1000;

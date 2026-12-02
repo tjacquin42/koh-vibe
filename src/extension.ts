@@ -325,7 +325,10 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
    * every time: another window may have filed it a moment ago. A filed
    * conversation is never taken off the list but by the user's own gesture.
    */
-  const filedNow = async (id: string): Promise<boolean> => isFiled(await readGroups(groupsPath), id);
+  const filedNow = async (): Promise<(id: string) => boolean> => {
+    const groups = await readGroups(groupsPath);
+    return (id) => isFiled(groups, id);
+  };
   /**
    * Brings back the conversations whose process runs but whose state file is
    * gone (see claude/rescan.ts), then takes stock of the dormant tabs. Never
@@ -1120,7 +1123,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         void vscode.window.showInformationMessage(
           vscode.l10n.t('Koh-Vibe: « {0} » never got a message — nothing to resume.', sessionLabel(s)),
         );
-        return filedNow(s.id).then((filed) => (filed ? undefined : remove(s.id)));
+        return filedNow().then((isFiledNow) => (isFiledNow(s.id) ? undefined : remove(s.id)));
       });
       return;
     }

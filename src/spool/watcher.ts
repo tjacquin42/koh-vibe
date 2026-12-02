@@ -6,7 +6,7 @@ import type { PublishedArtifact } from '../artifacts/publish';
 import type { LocalEvent, Session, SpoolEvent } from '../events/types';
 import { parseSpoolFile } from '../events/parse';
 import { reduce } from '../store/reduce';
-import { capEndedSessions, ensureDirs, readSession, removeSession, writeSession, type IsFiled } from './persist';
+import { capEndedSessions, ensureDirs, readSession, removeSession, writeSession, type FiledNow } from './persist';
 import { MAX_ENDED } from '../store/open';
 import { type AbandonSignal, GUARD_TIMEOUT_MS, ReentrantGuard } from '../lib/reentrant-guard';
 import { isErrnoException } from '../lib/errno';
@@ -137,8 +137,8 @@ export async function drain(
   // panel it opens, and drops it moments later — so its row goes, whatever
   // the policy, and the history never hears of it. Absent, every end counts.
   hasTranscript?: (s: Session) => Promise<boolean>,
-  // Whether a folder holds the conversation. Absent, nothing is filed.
-  filed?: IsFiled,
+  // Which conversations a folder holds. Absent, nothing is filed.
+  filed?: FiledNow,
 ): Promise<DrainResult> {
   let names: string[] = [];
   try {
@@ -215,7 +215,7 @@ export async function drain(
       // the list, ended. Not one that never got a message — a folder's « + »
       // files the session before its first prompt, and one closed right away
       // never was a conversation to keep.
-      const kept = ended && !blank && filed !== undefined && (await filed(ev.sessionId));
+      const kept = ended && !blank && filed !== undefined && (await filed())(ev.sessionId);
       if (ended && current !== undefined && archive !== undefined && !blank) {
         await archive(current);
       }
@@ -364,7 +364,7 @@ export class SpoolWatcher {
     private readonly endPolicy: () => EndPolicy,
     private readonly hasTranscript: (s: Session) => Promise<boolean>,
     // Read at every pass too: filing is done in any window, at any time.
-    private readonly filed: IsFiled,
+    private readonly filed: FiledNow,
   ) {}
 
   start(): void {

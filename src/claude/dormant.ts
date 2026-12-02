@@ -3,6 +3,7 @@ import type { Session } from '../events/types';
 import { isValidSessionId } from '../events/parse';
 import { isRecord } from '../lib/json';
 import { blankSession } from '../store/blank';
+import { resumed } from '../store/open';
 import { CLAUDE_PANEL_VIEW_TYPE } from './panel';
 
 /** A Claude Code panel as the editor persisted it: which conversation, under which title. */
@@ -138,10 +139,7 @@ export function shownSession(onDisk: Session | undefined, restored: Session | un
   if (restored === undefined) return onDisk;
   if (onDisk === undefined) return restored;
   if (onDisk.endedAt === undefined) return onDisk;
-  // What it had not been seen as yet comes back with its tab (19/11): the end was the editor quitting.
-  const { endedAt: _over, endedStatus, ...rest } = onDisk;
-  const status = endedStatus === 'waiting' || endedStatus === 'done_unseen' ? endedStatus : 'idle';
-  const next: Session = { ...rest, status, dormant: true };
+  const next: Session = { ...resumed(onDisk), dormant: true };
   if (next.title === undefined && restored.title !== undefined) next.title = restored.title;
   return next;
 }

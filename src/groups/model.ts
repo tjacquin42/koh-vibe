@@ -359,8 +359,7 @@ export function groupIdOf(s: GroupsState, sessionId: string): string | undefined
  * not the end of its session, not a cap, not a transcript gone missing.
  */
 export function isFiled(s: GroupsState, sessionId: string): boolean {
-  const g = groupIdOf(s, sessionId);
-  return g !== undefined && g.length > 0;
+  return groupIdOf(s, sessionId) !== undefined;
 }
 
 export function sessionOrderOf(s: GroupsState, groupId: string | undefined): readonly string[] {

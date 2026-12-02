@@ -1,25 +1,9 @@
 import { link, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { SpoolDirs } from '../paths';
-import type { Origin, Session, Status } from '../events/types';
+import { isOrigin, isStatus, type Session } from '../events/types';
 import { isErrnoException } from '../lib/errno';
-
-// Record<Status, true> and Record<Origin, true>: if the union gains a member on
-// events/types.ts's side without these tables being updated, compilation fails —
-// the type guard cannot silently drift from Session's contract.
-const STATUSES: Record<Status, true> = {
-  running: true,
-  waiting: true,
-  done_unseen: true,
-  idle: true,
-};
-const ORIGINS: Record<Origin, true> = {
-  vscode: true,
-  terminal: true,
-  desktop: true,
-  sdk: true,
-  unknown: true,
-};
+import { isRecord } from '../lib/json';
 
 export async function ensureDirs(dirs: SpoolDirs): Promise<void> {
   for (const dir of [dirs.events, dirs.sessions, dirs.requests, dirs.rejected, dirs.backups]) {
@@ -88,16 +72,29 @@ function persisted(s: Session): Session {
   return rest;
 }
 
+/** Where a session's state lives. */
+function fileOf(dirs: SpoolDirs, id: string): string {
+  return join(dirs.sessions, `${id}.json`);
+}
+
+/**
+ * Writes a session beside its place, under a name of its own, and says
+ * where: the first half of an atomic write. What follows — a rename over the
+ * target, or a link that refuses to replace it — is the caller's choice.
+ */
+async function staged(dirs: SpoolDirs, s: Session): Promise<string> {
+  const seq = (writeSessionSeq += 1);
+  const tmp = join(dirs.sessions, `.tmp-${s.id}-${process.pid}-${seq}`);
+  await writeFile(tmp, JSON.stringify(persisted(s)), 'utf8');
+  return tmp;
+}
+
 /**
  * Atomic write: a concurrent reader sees the old file or the new one,
  * never a half-written file.
  */
 export async function writeSession(dirs: SpoolDirs, s: Session): Promise<void> {
-  const seq = (writeSessionSeq += 1);
-  const target = join(dirs.sessions, `${s.id}.json`);
-  const tmp = join(dirs.sessions, `.tmp-${s.id}-${process.pid}-${seq}`);
-  await writeFile(tmp, JSON.stringify(persisted(s)), 'utf8');
-  await rename(tmp, target);
+  await rename(await staged(dirs, s), fileOf(dirs, s.id));
 }
 
 /**
@@ -112,12 +109,9 @@ export async function writeSession(dirs: SpoolDirs, s: Session): Promise<void> {
  * temporary file is removed either way.
  */
 export async function createSession(dirs: SpoolDirs, s: Session): Promise<boolean> {
-  const seq = (writeSessionSeq += 1);
-  const target = join(dirs.sessions, `${s.id}.json`);
-  const tmp = join(dirs.sessions, `.tmp-${s.id}-${process.pid}-${seq}`);
-  await writeFile(tmp, JSON.stringify(persisted(s)), 'utf8');
+  const tmp = await staged(dirs, s);
   try {
-    await link(tmp, target);
+    await link(tmp, fileOf(dirs, s.id));
     return true;
   } catch (err) {
     if (isErrnoException(err) && err.code === 'EEXIST') return false;
@@ -142,8 +136,13 @@ export async function hideSession(dirs: SpoolDirs, id: string): Promise<boolean>
   return true;
 }
 
-/** Whether a folder holds the conversation (groups/model.ts, `isFiled`), as the shared file says right now. */
-export type IsFiled = (sessionId: string) => Promise<boolean>;
+/**
+ * Which conversations a folder holds (groups/model.ts `isFiled`), as the
+ * shared file says right now. Read once, then asked of as many ids as a pass
+ * needs: the answer costs reading and parsing the folders file, and a cap
+ * over fifty ended rows used to ask it fifty times.
+ */
+export type FiledNow = () => Promise<(sessionId: string) => boolean>;
 
 /**
  * Keeps at most `max` ended conversations — the most recently ended ones —
@@ -153,15 +152,11 @@ export type IsFiled = (sessionId: string) => Promise<boolean>;
  * brought back to life meanwhile is not an ended one any more. Returns the
  * ids removed.
  */
-export async function capEndedSessions(
-  dirs: SpoolDirs,
-  max: number,
-  filed: IsFiled = async () => false,
-): Promise<string[]> {
-  const all = await readSessions(dirs);
+export async function capEndedSessions(dirs: SpoolDirs, max: number, filed?: FiledNow): Promise<string[]> {
+  const [all, isFiled] = await Promise.all([readSessions(dirs), filed?.()]);
   const ended: Array<Session & { endedAt: number }> = [];
   for (const s of all.values()) {
-    if (s.endedAt === undefined || (await filed(s.id))) continue;
+    if (s.endedAt === undefined || isFiled?.(s.id) === true) continue;
     ended.push({ ...s, endedAt: s.endedAt });
   }
   ended.sort((a, b) => b.endedAt - a.endedAt || (a.id < b.id ? -1 : 1));
@@ -184,11 +179,16 @@ export async function capEndedSessions(
 export async function dropEndedWithoutTranscript(
   dirs: SpoolDirs,
   hasTranscript: (s: Session) => Promise<boolean>,
-  filed: IsFiled,
+  filed: FiledNow,
 ): Promise<string[]> {
   const removed: string[] = [];
+  // Asked at the first row that has nothing to resume, and only then: most
+  // passes find none.
+  let isFiled: ((sessionId: string) => boolean) | undefined;
   for (const s of (await readSessions(dirs)).values()) {
-    if (s.endedAt === undefined || (await hasTranscript(s)) || (await filed(s.id))) continue;
+    if (s.endedAt === undefined || (await hasTranscript(s))) continue;
+    isFiled ??= await filed();
+    if (isFiled(s.id)) continue;
     await removeSession(dirs, s.id);
     removed.push(s.id);
   }
@@ -197,26 +197,42 @@ export async function dropEndedWithoutTranscript(
 
 export async function removeSession(dirs: SpoolDirs, id: string): Promise<void> {
   try {
-    await unlink(join(dirs.sessions, `${id}.json`));
+    await unlink(fileOf(dirs, id));
   } catch {
     // already removed by another window: harmless
   }
 }
 
 function isSession(v: unknown): v is Session {
-  if (typeof v !== 'object' || v === null) return false;
-  const o = v as Record<string, unknown>;
   return (
-    typeof o['id'] === 'string' &&
-    typeof o['cwd'] === 'string' &&
-    typeof o['project'] === 'string' &&
-    typeof o['origin'] === 'string' &&
-    o['origin'] in ORIGINS &&
-    typeof o['status'] === 'string' &&
-    o['status'] in STATUSES &&
-    typeof o['toolCount'] === 'number' &&
-    typeof o['lastEventAt'] === 'number'
+    isRecord(v) &&
+    typeof v['id'] === 'string' &&
+    typeof v['cwd'] === 'string' &&
+    typeof v['project'] === 'string' &&
+    isOrigin(v['origin']) &&
+    isStatus(v['status']) &&
+    typeof v['toolCount'] === 'number' &&
+    typeof v['lastEventAt'] === 'number'
   );
+}
+
+/**
+ * The session a state file holds, or nothing: unreadable, not a session, or
+ * one that names another id than its file — the file's name is what every
+ * later read and write of that session goes by.
+ *
+ * `dormant` is ignored on read just as it is never written: a file left by a
+ * version that still wrote the flag heals itself, instead of waiting for a
+ * manual repair. The invariant only holds if it is total — forbidding the
+ * write repairs nothing of what is already written.
+ */
+async function readFileOf(dirs: SpoolDirs, id: string): Promise<Session | undefined> {
+  try {
+    const parsed: unknown = JSON.parse(await readFile(fileOf(dirs, id), 'utf8'));
+    return isSession(parsed) && parsed.id === id ? persisted(parsed) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -225,35 +241,24 @@ function isSession(v: unknown): v is Session {
  * before reducing it, rather than holding it from a snapshot taken before a
  * sequence of `await`s (see `drain`).
  */
-export async function readSession(dirs: SpoolDirs, id: string): Promise<Session | undefined> {
-  try {
-    const parsed: unknown = JSON.parse(await readFile(join(dirs.sessions, `${id}.json`), 'utf8'));
-    // Ignored on read just as on write: a file left by a version that was
-    // still writing the flag heals itself, instead of waiting for a manual
-    // repair. The invariant only holds if it is total — forbidding the
-    // write repairs nothing of what is already written.
-    return isSession(parsed) ? persisted(parsed) : undefined;
-  } catch {
-    return undefined;
-  }
+export function readSession(dirs: SpoolDirs, id: string): Promise<Session | undefined> {
+  return readFileOf(dirs, id);
 }
 
+/**
+ * Every session on disk, by id. The files are read together rather than one
+ * after the other: this runs at every render, in every window, over a
+ * hundred files on a machine that has been used for a while. An unreadable
+ * one is left out — it will be rewritten on the next event.
+ */
 export async function readSessions(dirs: SpoolDirs): Promise<Map<string, Session>> {
-  const out = new Map<string, Session>();
   let names: string[];
   try {
     names = await readdir(dirs.sessions);
   } catch {
-    return out;
+    return new Map();
   }
-  for (const name of names) {
-    if (!name.endsWith('.json')) continue;
-    try {
-      const parsed: unknown = JSON.parse(await readFile(join(dirs.sessions, name), 'utf8'));
-      if (isSession(parsed)) out.set(parsed.id, persisted(parsed));
-    } catch {
-      // unreadable file: ignored, it will be rewritten on the next event
-    }
-  }
-  return out;
+  const ids = names.filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -'.json'.length));
+  const read = await Promise.all(ids.map((id) => readFileOf(dirs, id)));
+  return new Map(read.flatMap((s) => (s === undefined ? [] : [[s.id, s] as const])));
 }

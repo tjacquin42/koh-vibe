@@ -1,5 +1,22 @@
-export type Status = 'running' | 'waiting' | 'done_unseen' | 'idle';
-export type Origin = 'vscode' | 'terminal' | 'desktop' | 'sdk' | 'unknown';
+/**
+ * The two closed vocabularies of a session, each as the list its type is
+ * derived from: a member added to one is a member of the other, and the
+ * guards below — what every file read back from disk goes through — cannot
+ * drift from the types. Membership is asked of the list, never of an object's
+ * keys: `'toString' in {}` is true.
+ */
+export const STATUSES = ['running', 'waiting', 'done_unseen', 'idle'] as const;
+export type Status = (typeof STATUSES)[number];
+export const ORIGINS = ['vscode', 'terminal', 'desktop', 'sdk', 'unknown'] as const;
+export type Origin = (typeof ORIGINS)[number];
+
+export function isStatus(v: unknown): v is Status {
+  return (STATUSES as readonly unknown[]).includes(v);
+}
+
+export function isOrigin(v: unknown): v is Origin {
+  return (ORIGINS as readonly unknown[]).includes(v);
+}
 
 export const HOOK_EVENTS = [
   'SessionStart',

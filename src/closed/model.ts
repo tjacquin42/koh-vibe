@@ -1,6 +1,6 @@
 import { isValidSessionId } from '../events/parse';
 import { isRecord } from '../lib/json';
-import type { Origin } from '../events/types';
+import { isOrigin, type Origin } from '../events/types';
 
 /**
  * How many closed conversations the view keeps. Deliberately fixed: a setting
@@ -50,16 +50,6 @@ export interface ClosedState {
    */
   unknown: Readonly<Record<string, unknown>>;
 }
-
-// Record<Origin, true> rather than a list: if the union gains a member in
-// events/types.ts without this table being updated, compilation fails.
-const ORIGINS: Record<Origin, true> = {
-  vscode: true,
-  terminal: true,
-  desktop: true,
-  sdk: true,
-  unknown: true,
-};
 
 const KNOWN = new Set(['version', 'closed']);
 
@@ -136,12 +126,6 @@ function text(v: unknown): string | undefined {
   if (typeof v !== 'string') return undefined;
   const t = v.trim();
   return t.length > 0 ? t : undefined;
-}
-
-// A type predicate rather than a cast: the value comes from a file nobody
-// guarantees, and the compiler has to see it being checked.
-function isOrigin(v: unknown): v is Origin {
-  return typeof v === 'string' && v in ORIGINS;
 }
 
 /** An absent, unreadable or malformed file is an empty list: the view renders regardless. */

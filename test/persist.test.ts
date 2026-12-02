@@ -16,7 +16,7 @@ import {
   writeSession,
 } from '../src/spool/persist';
 import { shownSession } from '../src/claude/dormant';
-import { reduceAll } from '../src/store/reduce';
+import { reduceAll } from './reduce-all';
 import type { Session, SpoolEvent } from '../src/events/types';
 
 let home: string;
@@ -129,6 +129,23 @@ describe('persist', () => {
     expect(back.size).toBe(1);
     expect(back.get('a')).toEqual(session('a'));
     expect(back.has('b')).toBe(false);
+  });
+
+  it('refuses a status or an origin that is only the name of something every object has', async () => {
+    // `'toString' in {}` is true: a lookup in a plain object took these for
+    // members of the union, and the row then carried a status no view knows.
+    for (const [id, over] of [['s-status', { status: 'toString' }], ['s-origin', { origin: 'constructor' }]] as const) {
+      await writeFile(join(dirs.sessions, `${id}.json`), JSON.stringify({ ...session(id), ...over }), 'utf8');
+      expect(await readSession(dirs, id), id).toBeUndefined();
+    }
+    expect((await readSessions(dirs)).size).toBe(0);
+  });
+
+  it('reads a session under the name of its file, never under an id the file claims for itself', async () => {
+    // A file copied or renamed by hand: the map is keyed by what `readSession(id)` would find.
+    await writeFile(join(dirs.sessions, 'real.json'), JSON.stringify(session('someone-else')), 'utf8');
+    expect([...(await readSessions(dirs)).keys()]).toEqual([]);
+    expect(await readSession(dirs, 'real')).toBeUndefined();
   });
 
   it('leaves no temporary file even for concurrent writes with no wait between them', async () => {

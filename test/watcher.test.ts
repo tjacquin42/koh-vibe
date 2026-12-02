@@ -342,7 +342,7 @@ describe('drain — permanent failure (N3)', () => {
 
     const onChange = vi.fn();
     const onError = vi.fn();
-    const watcher = new SpoolWatcher(dirs, onChange, onError, () => createdAt + MAX_EVENT_AGE_MS + 1, async () => undefined, () => 'keep', async () => true, async () => false);
+    const watcher = new SpoolWatcher(dirs, onChange, onError, () => createdAt + MAX_EVENT_AGE_MS + 1, async () => undefined, () => 'keep', async () => true, async () => () => false);
     const internal = watcher as unknown as { tick: () => Promise<void> };
 
     await internal.tick();
@@ -604,7 +604,7 @@ describe('SpoolWatcher', () => {
     const missingDirs = spoolDirs(join(home, 'pas-encore-cree'));
     const onChange = vi.fn();
     const onError = vi.fn();
-    const watcher = new SpoolWatcher(missingDirs, onChange, onError, () => NOW, async () => undefined, () => 'keep', async () => true, async () => false);
+    const watcher = new SpoolWatcher(missingDirs, onChange, onError, () => NOW, async () => undefined, () => 'keep', async () => true, async () => () => false);
     const internal = watcher as unknown as { watcher?: unknown; timer?: NodeJS.Timeout };
 
     expect(() => watcher.start()).not.toThrow();
@@ -618,7 +618,7 @@ describe('SpoolWatcher', () => {
     const missingDirs = spoolDirs(join(home, 'pas-encore-cree'));
     const onChange = vi.fn();
     const onError = vi.fn();
-    const watcher = new SpoolWatcher(missingDirs, onChange, onError, () => NOW, async () => undefined, () => 'keep', async () => true, async () => false);
+    const watcher = new SpoolWatcher(missingDirs, onChange, onError, () => NOW, async () => undefined, () => 'keep', async () => true, async () => () => false);
     const internal = watcher as unknown as { tick: () => Promise<void> };
 
     // The events folder does not exist yet when this SpoolWatcher is
@@ -645,7 +645,7 @@ describe('SpoolWatcher', () => {
   it('stop() closes the FSWatcher and clears the safety-net timer; the trigger is driven by tick(), never by fs.watch or a delay', async () => {
     const onChange = vi.fn();
     const onError = vi.fn();
-    const watcher = new SpoolWatcher(dirs, onChange, onError, () => NOW, async () => undefined, () => 'keep', async () => true, async () => false);
+    const watcher = new SpoolWatcher(dirs, onChange, onError, () => NOW, async () => undefined, () => 'keep', async () => true, async () => () => false);
     const internal = watcher as unknown as {
       watcher?: { close: () => void };
       timer?: NodeJS.Timeout;
@@ -684,7 +684,7 @@ describe('SpoolWatcher', () => {
   it('the non-reentrancy guard loses no file: an event dropped during a drain ends up consumed', async () => {
     const onChange = vi.fn();
     const onError = vi.fn();
-    const watcher = new SpoolWatcher(dirs, onChange, onError, () => NOW, async () => undefined, () => 'keep', async () => true, async () => false);
+    const watcher = new SpoolWatcher(dirs, onChange, onError, () => NOW, async () => undefined, () => 'keep', async () => true, async () => () => false);
     const internal = watcher as unknown as { guard: { running: boolean }; tick: () => Promise<void> };
 
     // Simulates a drain already in progress.
@@ -710,7 +710,7 @@ describe('SpoolWatcher', () => {
       throw new Error('bug dans onChange');
     });
     const onError = vi.fn();
-    const watcher = new SpoolWatcher(dirs, onChange, onError, () => NOW, async () => undefined, () => 'keep', async () => true, async () => false);
+    const watcher = new SpoolWatcher(dirs, onChange, onError, () => NOW, async () => undefined, () => 'keep', async () => true, async () => () => false);
     const internal = watcher as unknown as { guard: { running: boolean }; tick: () => Promise<void> };
 
     await dropEvent('1-1-SessionStart.json', hook('SessionStart', 1));
@@ -800,7 +800,7 @@ describe("drain — the end policy (the 'persistent sessions' setting)", () => {
 
   it('the watcher hands the policy to every pass, as read at that moment', async () => {
     let policy: 'keep' | 'remove' = 'remove';
-    const watcher = new SpoolWatcher(dirs, () => undefined, () => undefined, () => NOW, async () => undefined, () => policy, async () => true, async () => false);
+    const watcher = new SpoolWatcher(dirs, () => undefined, () => undefined, () => NOW, async () => undefined, () => policy, async () => true, async () => () => false);
     const internal = watcher as unknown as { tick: () => Promise<void> };
     await dropEvent('1-1-SessionStart.json', hook('SessionStart', 1));
     await dropEvent('2-1-SessionEnd.json', hook('SessionEnd', 2));
@@ -816,7 +816,7 @@ describe("drain — the end policy (the 'persistent sessions' setting)", () => {
 });
 
 describe('drain — a filed conversation never leaves its folder', () => {
-  const filedS1 = async (id: string): Promise<boolean> => id === 's1';
+  const filedS1 = async () => (id: string): boolean => id === 's1';
 
   it("'remove' leaves it in the list, ended, like 'keep' does", async () => {
     await dropEvent('1-1-SessionStart.json', hook('SessionStart', 1));
@@ -843,7 +843,7 @@ describe('drain — a filed conversation never leaves its folder', () => {
     for (let i = 1; i <= MAX_ENDED; i += 1) await writeSession(dirs, { ...session(`e${i}`, i), endedAt: i });
     await dropEvent('1-1-SessionStart.json', hook('SessionStart', 100));
     await dropEvent('2-1-SessionEnd.json', hook('SessionEnd', 101));
-    await drain(dirs, NOW, undefined, undefined, 'keep', async () => true, async (id) => id === 'filed-old');
+    await drain(dirs, NOW, undefined, undefined, 'keep', async () => true, async () => (id: string) => id === 'filed-old');
     const left = await readSessions(dirs);
     expect(left.has('filed-old')).toBe(true);
     expect(left.has('e1')).toBe(false);
@@ -914,11 +914,11 @@ describe('drain — a conversation found gone (claude/lost.ts)', () => {
   it("follows the 'remove' policy, and still spares a filed conversation", async () => {
     await started();
     await dropEvent('2-9-Gone.json', local('Gone', 2));
-    await drain(dirs, NOW, undefined, undefined, 'remove', undefined, async () => true);
+    await drain(dirs, NOW, undefined, undefined, 'remove', undefined, async () => () => true);
     expect((await readSessions(dirs)).get('s1')?.endedAt).toBe(2);
     await dropEvent('3-1-UserPromptSubmit.json', hook('UserPromptSubmit', 3));
     await dropEvent('3-9-Gone.json', local('Gone', 3));
-    await drain(dirs, NOW, undefined, undefined, 'remove', undefined, async () => false);
+    await drain(dirs, NOW, undefined, undefined, 'remove', undefined, async () => () => false);
     expect((await readSessions(dirs)).has('s1')).toBe(false);
   });
 

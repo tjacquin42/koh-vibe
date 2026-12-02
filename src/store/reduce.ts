@@ -185,13 +185,3 @@ export function reduce(prev: Session | undefined, ev: SpoolEvent): Session | und
 
   return next;
 }
-
-export function reduceAll(events: readonly SpoolEvent[]): Map<string, Session> {
-  const out = new Map<string, Session>();
-  for (const ev of events) {
-    const next = reduce(out.get(ev.sessionId), ev);
-    if (next === undefined) out.delete(ev.sessionId);
-    else out.set(ev.sessionId, next);
-  }
-  return out;
-}
