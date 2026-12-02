@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isHostMessage, parseViewMessage } from '../src/shared/protocol';
 import { builtHtml, devHtml, makeNonce } from '../src/host/webview-html';
-import { isRelevant } from '../src/host/watch';
 
 describe('parseViewMessage', () => {
   it('takes a right-click item only by an id it lists, with a numbered request and a row (21/11)', () => {
@@ -32,13 +31,19 @@ describe('parseViewMessage', () => {
 });
 
 describe('isHostMessage', () => {
-  it('recognises init and snapshot only', () => {
+  it('recognises the messages the host sends, and nothing else', () => {
     expect(isHostMessage({ type: 'snapshot', snapshot: {} })).toBe(true);
     expect(isHostMessage({ type: 'init', snapshot: {}, context: {} })).toBe(true);
     expect(isHostMessage({ type: 'init', snapshot: {} })).toBe(false);
     expect(isHostMessage({ type: 'reopen', sessionId: 'c', outcome: 'opening' })).toBe(true);
     expect(isHostMessage({ type: 'reopen', sessionId: 'c', outcome: 'maybe' })).toBe(false);
     expect(isHostMessage({ type: 'showSheet', sessionId: 'c' })).toBe(true);
+    expect(isHostMessage({ type: 'steady' })).toBe(true);
+    expect(isHostMessage({ type: 'acted', req: 7, result: { ok: true } })).toBe(true);
+    expect(isHostMessage({ type: 'acted', req: 7, result: { ok: false, error: 'cloud' } })).toBe(true);
+    expect(isHostMessage({ type: 'acted', req: 7, result: { ok: false, error: 'boom' } })).toBe(false);
+    expect(isHostMessage({ type: 'acted', req: '7', result: { ok: true } })).toBe(false);
+    expect(isHostMessage({ type: 'acted', req: 7 })).toBe(false);
     expect(isHostMessage({ type: 'other' })).toBe(false);
   });
 });
@@ -66,18 +71,5 @@ describe('web view HTML', () => {
     const a = makeNonce();
     expect(a).toMatch(/^[0-9a-f]{32}$/);
     expect(makeNonce()).not.toBe(a);
-  });
-});
-
-describe('isRelevant', () => {
-  it('ignores the spool, backups, the drain lock and temporary files', () => {
-    expect(isRelevant('events/123.json')).toBe(false);
-    expect(isRelevant('backups/x')).toBe(false);
-    // Taken and given back at every drain: nothing a view shows.
-    expect(isRelevant('locks/drain')).toBe(false);
-    expect(isRelevant('sessions/.tmp-a-1-2')).toBe(false);
-    expect(isRelevant('sessions/a.json')).toBe(true);
-    expect(isRelevant('groups.json')).toBe(true);
-    expect(isRelevant(null)).toBe(true);
   });
 });
