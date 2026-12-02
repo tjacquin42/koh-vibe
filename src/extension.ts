@@ -11,7 +11,7 @@ import { rescanLiveSessions } from './claude/rescan';
 import { snapshot, tableOf, type ProcTable } from './process/scan';
 import { processesBySession } from './process/sessions';
 import { findOrphans, reattachDetached, subtreeOf, type Orphan } from './process/orphans';
-import { AgentIndex, withAgents, type AgentMarks } from './process/agents';
+import { withAgents } from './process/agents';
 import { killAll, killPlan } from './process/kill';
 import { copyableCommand, type SessionProcess } from './process/classify';
 import { ProcessesTree, orphanOfNode } from './ui/process-tree';
@@ -69,9 +69,16 @@ import { claudeTabsOf, closeSessionTab, vscodeTabs, type CloseOutcome } from './
 import { hooksInstalled } from './hooks/settings-file';
 import { removeRetiredFiles, upgradeInstalledHooks } from './hooks/upgrade';
 import type { Session } from './events/types';
+import { watchFolder } from './lib/folder-watch';
 import { GUARD_TIMEOUT_MS, ReentrantGuard } from './lib/reentrant-guard';
 
 const REFRESH_MS = 2_000;
+/**
+ * How long the list waits after the state moved before it is drawn again.
+ * A session is written beside its place, then renamed there, and a drain
+ * writes several in a row: one render for the burst, not one per file.
+ */
+const STATE_SETTLE_MS = 30;
 /**
  * A second look at the registry after activation. When the editor starts,
  * Claude Code restores its tabs and spawns their processes over several
@@ -133,8 +140,6 @@ async function offerSkillUpdate(paths: ReturnType<typeof skillPaths>): Promise<v
  * it only ever lived in the events it drained.
  */
 export interface Engine {
-  /** Which commands a subagent is running right now (process/agents.ts). */
-  readonly agents: AgentMarks;
   /**
    * What the transcripts were read as, by session — names, branch, counters.
    * The engine's own map, not a copy: a pass over the transcripts made through
@@ -600,10 +605,10 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   // SpoolWatcher.tick() and FocusBroker.tick().
   const renderGuard = new ReentrantGuard(GUARD_TIMEOUT_MS);
 
-  // Which commands are running for a subagent, fed by the drain below. Per
-  // window and never persisted: it describes this instant, and a claim read
-  // back from disk would mark the wrong process.
-  const agents = new AgentIndex();
+  // Every conversation as the last render read it, the hidden ones included:
+  // what each remembers of the commands its subagents run (`agentCalls`) is
+  // what marks them among its processes.
+  let lastRead: ReadonlyMap<string, Session> = new Map();
   // The conversations the last render displayed. Read by `orphanRoots` and by
   // the Processes view, which names the conversation each server belongs to.
   let lastShown: ReadonlyMap<string, Session> = new Map();
@@ -635,7 +640,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     }
     lastTable = await snapshot();
     const live = await readLiveSessions(registryDir);
-    lastProcesses = withAgents(processesBySession(lastTable, live), agents);
+    lastProcesses = withAgents(processesBySession(lastTable, live), (id) => lastRead.get(id)?.agentCalls, Date.now());
     // The orphan hunt costs a second reading — one `lsof` over a handful of
     // candidates — and only the Processes view shows its result. It is skipped
     // whenever that view is closed, exactly as the whole scan is skipped when
@@ -747,6 +752,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         // What the tab bar shows and the spool does not: this window's dormant
         // tabs — over an ended row, never over an open one (mergeDormant).
         mergeDormant(map, dormant.values());
+        lastRead = map;
         // A conversation leaving the list while its process still runs comes
         // back a few seconds later (store/vanish.ts).
         vanish.observe(openSessions(map).keys());
@@ -982,14 +988,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   const watcher = new SpoolWatcher(
     dirs,
     (result) => {
-      // Every tool call this pass drained, before it is forgotten: the files
-      // are already unlinked, and this is the only place the agent behind a
-      // command is ever visible (process/agents.ts).
-      for (const call of result.toolCalls) agents.note(call);
-      // Here rather than where the processes are scanned: under Koh-Vibe 2 no
-      // view of this engine is ever visible, and that scan never runs.
-      agents.prune(Date.now());
-      // Same reason: a publish is only ever seen here, once.
+      // A publish is only ever seen here, once: its event is already gone.
       if (result.published.length > 0) void cloud.filePublished(result.published).then(() => render());
       void render();
     },
@@ -1009,6 +1008,10 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     hasTranscript,
     filedNow,
   );
+  // Read before the first drain, which `start` runs at once: what an end does
+  // to its row is a setting, and a default would decide it for every
+  // conversation that ended while no window was open.
+  settings = await readSettings(settingsPath);
   watcher.start();
   broker.start();
 
@@ -1025,7 +1028,22 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     await acknowledgeVisibleSessions(dirs, workspaceFolders());
   });
 
-  const ticker = setInterval(() => void render(), REFRESH_MS);
+  // Drawn again when the state moves, and every REFRESH_MS whatever happens
+  // (ages, processes, what no file says). One window drains the spool at a
+  // time (spool/lock.ts): the others learn of a conversation that now waits
+  // from the state it wrote, and must not wait for their timer to say so.
+  let settling: NodeJS.Timeout | undefined;
+  const stateWatch = watchFolder(
+    dirs.sessions,
+    () => {
+      settling ??= setTimeout(() => {
+        settling = undefined;
+        void render();
+      }, STATE_SETTLE_MS);
+    },
+    // A file being staged is not the state yet: the rename that follows is.
+    { everyMs: REFRESH_MS, relevant: (name) => name === null || !name.startsWith('.tmp-') },
+  );
   const lateRescan = setTimeout(() => void refreshAll(), RESCAN_LATE_MS);
   // A Claude tab opened or closed changes the dormant set of this window: take
   // stock again, but only when the count of Claude tabs moved — the event fires
@@ -1168,7 +1186,12 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     status,
     { dispose: () => watcher.stop() },
     { dispose: () => broker.stop() },
-    { dispose: () => clearInterval(ticker) },
+    {
+      dispose: () => {
+        stateWatch.dispose();
+        clearTimeout(settling);
+      },
+    },
     { dispose: () => clearTimeout(lateRescan) },
     { dispose: () => vanish.dispose() },
     { dispose: () => reopening.dispose() },
@@ -1626,7 +1649,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   // away — ended by a window reload before its tab was resumed, or removed by
   // hand — is back on screen at once.
   await refreshAll();
-  return { agents, transcripts, named };
+  return { transcripts, named };
 }
 
 export function deactivate(): void {

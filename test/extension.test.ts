@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -242,20 +242,87 @@ describe('the engine without its views (Koh-Vibe 2, after the switch-over)', () 
   );
 });
 
-describe('what the engine hands to the interface that runs it', () => {
+describe('the settings, known before the first event is drained', () => {
   it(
-    'knows which command a subagent is running, from the hooks it drained',
+    'takes an ended conversation off the list at start-up when sessions are not persistent',
     async () => {
-      const engine = await activate(fakeContext(), noViews);
+      // The first drain runs as the window opens. It used to run on the
+      // default settings — persistent — until the first render had read the
+      // real ones: an end drained in between kept its row, greyed, for good.
+      const home = process.env['KOH_VIBE_HOME'] ?? '';
+      mkdirSync(join(home, 'sessions'), { recursive: true });
+      mkdirSync(join(home, 'events'), { recursive: true });
+      const transcript = join(root, 'transcript.jsonl');
+      writeFileSync(transcript, '{}\n');
+      writeFileSync(join(home, 'settings.json'), JSON.stringify({ version: 1, persistent: false }));
+      writeFileSync(
+        join(home, 'sessions', 's1.json'),
+        JSON.stringify({ id: 's1', cwd: root, project: 'koh', origin: 'terminal', status: 'idle', toolCount: 1, lastEventAt: 1, transcriptPath: transcript }),
+      );
+      const at = Date.now();
+      writeFileSync(
+        join(home, 'events', `${at}-0000000001-SessionEnd.json`),
+        JSON.stringify({ event: 'SessionEnd', at, entrypoint: 'cli', termProgram: '', payload: { session_id: 's1', cwd: root } }),
+      );
+
+      await activate(fakeContext(), noViews);
+
+      await vi.waitFor(() => expect(readdirSync(join(home, 'events')).filter((f) => f.endsWith('.json'))).toEqual([]), { timeout: 8_000, interval: 50 });
+      expect((await readSessions(spoolDirs(home))).has('s1')).toBe(false);
+    },
+    15_000,
+  );
+});
+
+describe('a window that did not drain the event', () => {
+  it(
+    'shows what another window wrote without waiting for its own timer',
+    async () => {
+      // One window drains the spool at a time (spool/lock.ts): the others
+      // learn of a conversation that now waits from the state it wrote. The
+      // two-second timer is frozen here, so nothing but that can redraw.
+      vi.useFakeTimers({ toFake: ['setInterval'] });
+      try {
+        await activate(fakeContext());
+        expect(statusBarItems[0]?.visible).toBe(false);
+
+        const home = process.env['KOH_VIBE_HOME'] ?? '';
+        mkdirSync(join(home, 'sessions'), { recursive: true });
+        const waiting = JSON.stringify({ id: 's1', cwd: root, project: 'koh', origin: 'terminal', status: 'waiting', toolCount: 0, lastEventAt: Date.now() });
+        // Written again until seen: a watch set a moment ago may not be listening yet.
+        for (let turn = 0; turn < 80 && statusBarItems[0]?.visible !== true; turn += 1) {
+          writeFileSync(join(home, 'sessions', 's1.json'), waiting);
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+
+        expect(statusBarItems[0]?.visible).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+    15_000,
+  );
+});
+
+describe('a command a subagent runs, from the real bridge to the state every window reads', () => {
+  it(
+    'is kept with its conversation once the hook is drained',
+    async () => {
+      await activate(fakeContext(), noViews);
       const home = process.env['KOH_VIBE_HOME'];
       if (home === undefined) throw new Error('KOH_VIBE_HOME was not set');
-      expect(engine.agents.markOf('pnpm dev')).toBeUndefined();
       execFileSync(join(__dirname, '..', 'bin', 'koh-vibe-bridge'), ['PreToolUse'], {
         input: JSON.stringify({ session_id: 'with-agent', cwd: root, tool_name: 'Bash', tool_input: { command: 'pnpm dev' }, agent_id: 'a75a44d961c4d575b', agent_type: 'general-purpose' }),
         env: { ...process.env, KOH_VIBE_HOME: home, CLAUDE_CODE_ENTRYPOINT: 'claude-vscode' },
         encoding: 'utf8',
       });
-      await vi.waitFor(() => expect(engine.agents.markOf('pnpm dev')).toEqual({ id: 'a75a44d961c4d575b', type: 'general-purpose' }), { timeout: 8_000, interval: 100 });
+      await vi.waitFor(
+        async () =>
+          expect((await readSessions(spoolDirs(home))).get('with-agent')?.agentCalls).toMatchObject([
+            { target: 'pnpm dev', id: 'a75a44d961c4d575b', type: 'general-purpose' },
+          ]),
+        { timeout: 8_000, interval: 100 },
+      );
     },
     15_000,
   );

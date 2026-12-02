@@ -1,6 +1,7 @@
 import { originOf } from '../events/origin';
 import { blankSession } from './blank';
 import { HOOK_EVENTS, type EventName, type HookEvent, type Session, type SpoolEvent } from '../events/types';
+import { agentCallsAfter } from '../process/agents';
 
 /** Only a Claude Code hook event describes a session that exists: one of
  * our local events (`Ack`) reacts to a session already seen, and must
@@ -34,6 +35,7 @@ function end(next: Session, base: Session, at: number): void {
   delete next.inFlightSince;
   delete next.currentAction;
   delete next.pendingPermission;
+  delete next.agentCalls;
 }
 
 /**
@@ -65,6 +67,12 @@ export function reduce(prev: Session | undefined, ev: SpoolEvent): Session | und
     delete next.endedStatus;
     delete next.markedUnread;
   }
+
+  // Which commands its subagents run (process/agents.ts): before the
+  // statuses, so that an end, below, clears them with everything else in flight.
+  const calls = agentCallsAfter(base.agentCalls, ev, late);
+  if (calls === undefined) delete next.agentCalls;
+  else next.agentCalls = calls;
 
   switch (ev.event) {
     case 'SessionEnd':

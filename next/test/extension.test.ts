@@ -59,7 +59,7 @@ function sidebar(): FakeWebviewView {
 
 /** The engine as the views see it: nothing drained, the transcripts gone over. */
 function fakeEngine(over: Partial<Engine> = {}): Engine {
-  return { agents: { markOf: () => undefined }, transcripts: new Map<string, TranscriptStats>(), named: Promise.resolve(), ...over };
+  return { transcripts: new Map<string, TranscriptStats>(), named: Promise.resolve(), ...over };
 }
 
 /** Conversation « c » of the fake home, given a transcript that names it « Carnet ». Returns the transcript's size. */

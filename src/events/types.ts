@@ -84,6 +84,19 @@ export interface SpoolEvent {
   artifactId?: string;
 }
 
+/**
+ * A command a subagent is running for a conversation — what the process view
+ * marks (process/agents.ts). `target` is the command as the spool keeps it:
+ * the only thing that ties a hook event to a process.
+ */
+export interface AgentCall {
+  target: string;
+  id: string;
+  /** The kind of agent Claude Code resolved, e.g. `general-purpose`. */
+  type: string;
+  at: number;
+}
+
 export interface Session {
   id: string;
   cwd: string;
@@ -98,6 +111,12 @@ export interface Session {
   /** Set on PreToolUse, cleared on PostToolUse. Suspends expiry. */
   inFlightSince?: number;
   toolCount: number;
+  /**
+   * The commands its subagents are running right now. Kept with the state
+   * rather than in the window that drained the event: one window drains
+   * (spool/lock.ts), and every window shows the processes.
+   */
+  agentCalls?: AgentCall[];
   tokens?: { input: number; output: number };
   startedAt?: number;
   lastEventAt: number;

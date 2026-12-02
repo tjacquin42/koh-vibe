@@ -6,7 +6,7 @@ import { isErrnoException } from '../lib/errno';
 import { isRecord } from '../lib/json';
 
 export async function ensureDirs(dirs: SpoolDirs): Promise<void> {
-  for (const dir of [dirs.events, dirs.sessions, dirs.requests, dirs.rejected, dirs.backups]) {
+  for (const dir of [dirs.events, dirs.sessions, dirs.requests, dirs.rejected, dirs.backups, dirs.locks]) {
     await mkdir(dir, { recursive: true });
   }
 }

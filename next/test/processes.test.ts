@@ -15,12 +15,12 @@ const rows = [
   row(30, 1, 'node server.js'),
 ];
 
-function deps(agents?: ProcessDeps['agents']): ProcessDeps {
+function deps(): ProcessDeps {
   const live = new Map<string, LiveSession>([
     ['a', { pid: 10, sessionId: 'a', cwd: '/w/a', entrypoint: 'cli' }],
     ['b', { pid: 20, sessionId: 'b', cwd: '/w/b', entrypoint: 'cli' }],
   ]);
-  return { table: async () => tableOf(rows), live: async () => live, ...(agents === undefined ? {} : { agents }) };
+  return { table: async () => tableOf(rows), live: async () => live };
 }
 
 describe('scanProcesses', () => {
@@ -38,10 +38,10 @@ describe('scanProcesses', () => {
 
 describe('scanProcesses — what a subagent started', () => {
   it('marks the command a subagent ran with the agent’s kind, and everything under it', async () => {
-    // The engine knows it from the hooks (V1 process/agents.ts): the tool shell
-    // that ran « pnpm dev », hence the server it started.
-    const agents = { markOf: (command: string) => (command === 'pnpm dev' ? { id: 'a1', type: 'general-purpose' } : undefined) };
-    const v = await scanProcesses(deps(() => agents), 5);
+    // Its conversation remembers it (Session.agentCalls): the tool shell that
+    // ran « pnpm dev », hence the server it started.
+    const callsOf = (id: string) => (id === 'a' ? [{ target: 'pnpm dev', id: 'a1', type: 'general-purpose', at: 1 }] : undefined);
+    const v = await scanProcesses(deps(), 5, callsOf);
     expect(v.bySession['a']?.map((p) => [p.pid, p.agent])).toEqual([
       [11, undefined],
       [12, 'general-purpose'],
@@ -49,11 +49,8 @@ describe('scanProcesses — what a subagent started', () => {
     ]);
   });
 
-  it('marks nothing while the engine has not started, or when no subagent ran anything', async () => {
-    const none = { markOf: () => undefined };
-    for (const d of [deps(), deps(() => undefined), deps(() => none)]) {
-      expect((await scanProcesses(d, 5)).bySession['a']?.every((p) => p.agent === undefined)).toBe(true);
-    }
+  it('marks nothing when no subagent ran anything', async () => {
+    expect((await scanProcesses(deps(), 5)).bySession['a']?.every((p) => p.agent === undefined)).toBe(true);
   });
 });
 

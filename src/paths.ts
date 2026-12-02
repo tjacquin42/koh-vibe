@@ -6,6 +6,13 @@ export interface SpoolDirs {
   requests: string;
   rejected: string;
   backups: string;
+  /**
+   * Where a window says it is the one draining (spool/lock.ts). A folder of
+   * its own, so that a lock taken and given back is not a change in any
+   * folder somebody watches: put in the spool, it woke the very watcher that
+   * had just drained.
+   */
+  locks: string;
 }
 
 /** The variable when it is set and not empty, else `<HOME>/<suffix>` — the one rule of the three roots below. */
@@ -39,6 +46,7 @@ export function spoolDirs(home: string): SpoolDirs {
     requests: join(home, 'requests'),
     rejected: join(events, 'rejected'),
     backups: join(home, 'backups'),
+    locks: join(home, 'locks'),
   };
 }
 

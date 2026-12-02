@@ -71,9 +71,11 @@ describe('web view HTML', () => {
 });
 
 describe('isRelevant', () => {
-  it('ignores the spool, backups and temporary files', () => {
+  it('ignores the spool, backups, the drain lock and temporary files', () => {
     expect(isRelevant('events/123.json')).toBe(false);
     expect(isRelevant('backups/x')).toBe(false);
+    // Taken and given back at every drain: nothing a view shows.
+    expect(isRelevant('locks/drain')).toBe(false);
     expect(isRelevant('sessions/.tmp-a-1-2')).toBe(false);
     expect(isRelevant('sessions/a.json')).toBe(true);
     expect(isRelevant('groups.json')).toBe(true);

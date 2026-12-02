@@ -2,7 +2,6 @@ import * as vscode from 'vscode';
 import { readFileSync } from 'node:fs';
 import { hooksInstalled } from '../../../src/hooks/settings-file';
 import { realEngine, startEngine, type StartEngine } from './engine';
-import type { Engine } from '../../../src/extension';
 import { ActiveTab } from './active-tab';
 import { adapted, asCustomizations, type IdeBackup } from './ide-theme';
 import { DEFAULT_THEME, readStoredTheme, storedTheme } from '../shared/theme';
@@ -303,12 +302,8 @@ export function activate(context: vscode.ExtensionContext): void {
   const home = kohVibeHome();
   const output = vscode.window.createOutputChannel('Koh-Vibe Next');
   // The engine runs here, without its views (engine.ts); kept for what only it knows.
-  let engine: Engine | undefined;
   const engineStarted = startEngine(context, engineDeps.current, (line) => output.appendLine(`${new Date().toISOString()} ${line}`));
-  void engineStarted.then((started) => {
-    engine = started;
-  });
-  const procs = processDeps.current ?? systemProcessDeps(claudeSessionsDir(claudeHome()), () => engine?.agents);
+  const procs = processDeps.current ?? systemProcessDeps(claudeSessionsDir(claudeHome()));
   const rulesFile = tidyRulesFile(home);
   const oldRules: unknown = context.globalState.get(OLD_TIDY_RULES_KEY);
   if (Array.isArray(oldRules)) {
@@ -407,7 +402,7 @@ export function activate(context: vscode.ExtensionContext): void {
         hooksInstalled: await hooksInstalled(claudeSettings.current ?? claudeSettingsFile()),
         ...(names === undefined ? {} : { transcripts: names }),
         // Shown by the Processes tab and by a conversation's sheet, and read for them only (16/11).
-        processes: async () => (showing('processes') || sheetFor !== undefined ? scanProcesses(procs, Date.now()) : undefined),
+        processes: async (callsOf) => (showing('processes') || sheetFor !== undefined ? scanProcesses(procs, Date.now(), callsOf) : undefined),
         activity: async (known) => {
           if (cockpit === undefined) {
             activity = undefined;

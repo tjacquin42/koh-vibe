@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { spoolDirs, type SpoolDirs } from '../src/paths';
-import { ensureDirs, readSessions, writeSession } from '../src/spool/persist';
+import { ensureDirs, readSessions, removeSession, writeSession } from '../src/spool/persist';
+import { takeDrainLock } from '../src/spool/lock';
 import { appendLocalEvent, drain, MAX_EVENT_AGE_MS, SpoolWatcher } from '../src/spool/watcher';
 import { MAX_ENDED } from '../src/store/open';
 import type { Session } from '../src/events/types';
@@ -217,7 +218,7 @@ describe('drain — write failures (C2)', () => {
   it('a write failure does not make drain() throw: the event is deferred, not lost, not classed invalid', async () => {
     await dropEvent('1-1-SessionStart.json', hook('SessionStart', 1));
     const err = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
-    writeFileOverride.current = () => Promise.reject(err);
+    writeFileOverride.current = (path) => (path.startsWith(dirs.sessions) ? Promise.reject(err) : undefined);
 
     const res = await drain(dirs, NOW);
     writeFileOverride.current = undefined;
@@ -254,7 +255,7 @@ describe('drain — write failures (C2)', () => {
   it('a transient failure resolves on its own: the next drain, without the failure, applies the event left aside', async () => {
     await dropEvent('1-1-SessionStart.json', hook('SessionStart', 1));
     const err = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
-    writeFileOverride.current = () => Promise.reject(err);
+    writeFileOverride.current = (path) => (path.startsWith(dirs.sessions) ? Promise.reject(err) : undefined);
     const first = await drain(dirs, NOW);
     expect(first.deferred).toBe(1);
 
@@ -301,7 +302,7 @@ describe('drain — permanent failure (N3)', () => {
     const createdAt = 10_000_000;
     await dropEvent(`${createdAt}-1-SessionStart.json`, hook('SessionStart', 1));
     const err = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
-    writeFileOverride.current = () => Promise.reject(err);
+    writeFileOverride.current = (path) => (path.startsWith(dirs.sessions) ? Promise.reject(err) : undefined);
 
     // Still well under the threshold.
     const res = await drain(dirs, createdAt + MAX_EVENT_AGE_MS - 1);
@@ -338,7 +339,7 @@ describe('drain — permanent failure (N3)', () => {
     const createdAt = 10_000_000;
     await dropEvent(`${createdAt}-1-SessionStart.json`, hook('SessionStart', 1));
     const err = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
-    writeFileOverride.current = () => Promise.reject(err);
+    writeFileOverride.current = (path) => (path.startsWith(dirs.sessions) ? Promise.reject(err) : undefined);
 
     const onChange = vi.fn();
     const onError = vi.fn();
@@ -378,23 +379,23 @@ describe('drain — spool directory gone (M9)', () => {
   });
 });
 
-describe('drain — convergence between windows (I1)', () => {
-  it("a window writing from a stale base does not resurrect a session deleted in the meantime by another one (non-persistent sessions)", async () => {
-    // Sets s1 up as « done, unseen », as reduce foresees.
+describe('drain — the state is read again for each event (I1)', () => {
+  it('does not bring back a conversation removed while the pass was under way', async () => {
+    // One window drains at a time, but the drain is not the only thing that
+    // writes a session: another window removes a row at a click. A pass that
+    // held the state from its start would write the row back.
     await dropEvent('1-1-SessionStart.json', hook('SessionStart', 1));
     await dropEvent('2-1-Stop.json', hook('Stop', 2));
     await drain(dirs, NOW);
     expect((await readSessions(dirs)).get('s1')?.status).toBe('done_unseen');
 
-    // Window A: an Ack waiting to be processed. Intercepted right after it
-    // has read the CONTENT of this file — the same interleaving point a real
-    // `await` between two processes would have. Fires only once: window B
-    // has to be able to reread this same file without getting stuck on it.
+    // The pass is stopped right after it has read the CONTENT of the event —
+    // the point where a real `await` lets another process in.
     await dropEvent('3-1-Ack.json', hook('Ack', 3));
     let triggered = false;
-    let releaseA: () => void = () => undefined;
+    let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {
-      releaseA = resolve;
+      release = resolve;
     });
     let reachedGate: () => void = () => undefined;
     const reached = new Promise<void>((resolve) => {
@@ -408,24 +409,14 @@ describe('drain — convergence between windows (I1)', () => {
       return gate.then(() => real);
     };
 
-    const drainA = drain(dirs, NOW, undefined, undefined, 'remove');
+    const pass = drain(dirs, NOW);
     await reached;
-
-    // Window B: drops the SessionEnd and drains the whole spool while A is
-    // paused. B also sees the Ack file (not yet deleted by A): that does not
-    // matter, its reduction is pure and B ends up removing s1.
-    await dropEvent('4-1-SessionEnd.json', hook('SessionEnd', 4));
-    const resB = await drain(dirs, NOW, undefined, undefined, 'remove');
-    expect(resB.applied).toBeGreaterThanOrEqual(1);
-    expect((await readSessions(dirs)).size).toBe(0);
-
-    releaseA();
-    const resA = await drainA;
+    await removeSession(dirs, 's1');
+    release();
+    const res = await pass;
     readFileOverride.current = undefined;
 
-    expect(resA.applied).toBe(1);
-    // The SessionEnd was applied and its file deleted by B: the session
-    // must not come back because A writes from a base read before B.
+    expect(res.applied).toBe(1);
     expect((await readSessions(dirs)).size).toBe(0);
     expect(readdirSync(dirs.events).filter((f) => f.endsWith('.json'))).toHaveLength(0);
   });
@@ -472,16 +463,19 @@ describe("drain — late write after abandonment (N2 continued)", () => {
     const drainO = drain(dirs, NOW, signal);
     await reached; // O has started reading sessions/s1.json; not yet delivered.
 
-    // A « more recent pass » processes a Stop for the same session, in
+    // The guardian gives up on O (simulated here without a timer: this is
+    // exactly what ReentrantGuard.run() does internally at the moment of the
+    // timeout). Only then can another pass start in this window — and the
+    // spool O was holding is its to take (spool/lock.ts).
+    signal.abandoned = true;
+
+    // That « more recent pass » processes a Stop for the same session, in
     // full — final state: done_unseen.
     await dropEvent('3-1-Stop.json', hook('Stop', 3));
     await drain(dirs, NOW);
     expect((await readSessions(dirs)).get('s1')?.status).toBe('done_unseen');
 
-    // The guardian (simulated here without a timer: this is exactly what
-    // ReentrantGuard.run() does internally at the moment of the timeout) decides
-    // to abandon O, then lets it resume with its stale read.
-    signal.abandoned = true;
+    // O resumes, with its stale read.
     releaseO();
     const resO = await drainO;
     readFileOverride.current = undefined;
@@ -496,10 +490,9 @@ describe("drain — late write after abandonment (N2 continued)", () => {
     // O applied nothing itself: it gave up before writing.
     expect(resO.applied).toBe(0);
     // The fresh pass that processed the Stop also saw 2-1-PostToolUse.json
-    // in its own listing (O had not yet deleted it) and so processed it
-    // itself along the way — redundant but harmless reprocessing, consistent
-    // with the lock-free convergence model. events/ is therefore empty:
-    // the event was never lost, only processed by the other side.
+    // in its own listing (O had not yet deleted it) and processed it: the
+    // event was never lost, only applied by the pass that took over — once.
+    expect(final.get('s1')?.toolCount).toBe(1);
     expect(readdirSync(dirs.events).filter((f) => f.endsWith('.json'))).toHaveLength(0);
   });
 
@@ -533,13 +526,13 @@ describe("drain — late write after abandonment (N2 continued)", () => {
     const drainO = drain(dirs, NOW, signal, undefined, 'keep', slowTranscript);
     await reached; // O has read the state and is waiting on the transcript.
 
-    // A fresh pass handles the end AND the prompt that followed it: the
-    // conversation is running again, and the end is history.
+    // Given up on; then a fresh pass handles the end AND the prompt that
+    // followed it: the conversation is running again, and the end is history.
+    signal.abandoned = true;
     await dropEvent('3-1-UserPromptSubmit.json', hook('UserPromptSubmit', 3));
     await drain(dirs, NOW, undefined, undefined, 'keep', async () => true);
     expect((await readSessions(dirs)).get('s1')?.status).toBe('running');
 
-    signal.abandoned = true;
     releaseO();
     const resO = await drainO;
 
@@ -558,24 +551,21 @@ describe("drain — late write after abandonment (N2 continued)", () => {
   });
 });
 
-describe('drain — the tool calls it hands to the process view', () => {
-  it('collects the Bash calls it applied, with the agent behind them, and nothing else', async () => {
+describe('drain — the commands a subagent runs', () => {
+  it('are kept with the conversation, for every window that shows its processes', async () => {
+    // The event is gone once drained, and one window drains: the mark cannot
+    // live in the window that happened to see it go by.
     await dropEvent(
       '1-1-PreToolUse.json',
       hook('PreToolUse', 1, { tool_name: 'Bash', tool_input: { command: 'pnpm dev' }, agent_id: 'a1', agent_type: 'general-purpose' }),
     );
-    // Not a Bash call: it starts no process, and the process view has no use for it.
     await dropEvent('2-1-PreToolUse.json', hook('PreToolUse', 2, { tool_name: 'Read', tool_input: { file_path: '/x' } }));
+    await drain(dirs, NOW);
+    expect((await readSessions(dirs)).get('s1')?.agentCalls).toEqual([{ target: 'pnpm dev', id: 'a1', type: 'general-purpose', at: 1 }]);
+
     await dropEvent('3-1-PostToolUse.json', hook('PostToolUse', 3, { tool_name: 'Bash', tool_input: { command: 'pnpm dev' } }));
-    // Rejected, never applied — and so never handed over either.
-    await dropEvent('4-1-PreToolUse.json', 'not an event');
-    const res = await drain(dirs, NOW);
-    expect(res.applied).toBe(3);
-    expect(res.rejected).toBe(1);
-    expect(res.toolCalls.map((c) => [c.event, c.toolTarget, c.agentId])).toEqual([
-      ['PreToolUse', 'pnpm dev', 'a1'],
-      ['PostToolUse', 'pnpm dev', undefined],
-    ]);
+    await drain(dirs, NOW);
+    expect((await readSessions(dirs)).get('s1')).not.toHaveProperty('agentCalls');
   });
 });
 
@@ -588,7 +578,93 @@ describe('drain — the artifacts it hands to the filing by project', () => {
     const res = await drain(dirs, NOW);
     expect(res.applied).toBe(2);
     expect(res.published).toEqual([{ slug: '5f0c2b9e-7d41-4a8e-9c3b-1e6a0d2f4b70', cwd: '/Users/dev/projet' }]);
-    expect(res.toolCalls).toEqual([]);
+  });
+});
+
+describe('drain — several windows on one spool', () => {
+  const tools = async (n: number): Promise<void> => {
+    await dropEvent('1000-0000000001-SessionStart.json', hook('SessionStart', 1000));
+    for (let i = 0; i < n; i += 1) {
+      await dropEvent(`${2000 + i}-0000000001-PostToolUse.json`, hook('PostToolUse', 2000 + i, { tool_name: 'Read' }));
+    }
+  };
+  const left = (): string[] => readdirSync(dirs.events).filter((f) => f !== 'rejected');
+
+  it('applies each event once, whatever the number of windows that ask', async () => {
+    // Measured before: four windows draining the same burst counted between
+    // 7 and 13 % of the tools twice — and, once that was mended alone, lost a
+    // few to a window writing an older state over a newer one.
+    await tools(200);
+
+    const passes = await Promise.all([1, 2, 3, 4].map(() => drain(dirs, NOW)));
+
+    expect((await readSessions(dirs)).get('s1')?.toolCount).toBe(200);
+    expect(passes.map((p) => p.applied).sort((x, y) => x - y)).toEqual([0, 0, 0, 201]);
+    expect(left()).toEqual([]);
+  });
+
+  it('leaves the spool alone while another window drains it, and takes its turn after', async () => {
+    const theirs = await takeDrainLock(dirs, NOW, () => true);
+    await tools(3);
+
+    expect((await drain(dirs, NOW)).applied).toBe(0);
+    expect(await readSessions(dirs)).toEqual(new Map());
+
+    await theirs?.release();
+    expect((await drain(dirs, NOW)).applied).toBe(4);
+  });
+
+  it('takes over from a window that died while draining', async () => {
+    await writeFile(join(dirs.locks, 'drain'), JSON.stringify({ pid: 99_999_999, at: NOW }), 'utf8');
+    await tools(3);
+
+    expect((await drain(dirs, NOW)).applied).toBe(4);
+    expect(left()).toEqual([]);
+  });
+
+  it('drains what lands while it drains: nobody else will, as long as it holds the spool', async () => {
+    await dropEvent('1-1-SessionStart.json', hook('SessionStart', 1));
+    await dropEvent('2-1-SessionEnd.json', hook('SessionEnd', 2));
+    let landed = false;
+    // Asked in the middle of the pass, for the end above: the moment a hook of another conversation fires.
+    const hasTranscript = async (): Promise<boolean> => {
+      if (!landed) {
+        landed = true;
+        await dropEvent('3-2-SessionStart.json', hook('SessionStart', 3, { session_id: 's2' }));
+      }
+      return true;
+    };
+
+    const pass = await drain(dirs, NOW, undefined, undefined, 'keep', hasTranscript);
+
+    expect(pass.applied).toBe(3);
+    expect((await readSessions(dirs)).has('s2')).toBe(true);
+    expect(left()).toEqual([]);
+  });
+
+  it('gives the spool back whatever happens to the pass: given up on, or failing', async () => {
+    await tools(2);
+    expect((await drain(dirs, NOW, { abandoned: true })).applied).toBe(0);
+    expect(readdirSync(dirs.locks)).toEqual([]);
+
+    writeFileOverride.current = (path) => (path.includes(`${join(home, 'sessions')}`) ? Promise.reject(new Error('disk full')) : undefined);
+    expect((await drain(dirs, NOW)).deferred).toBe(3);
+    writeFileOverride.current = undefined;
+    expect(readdirSync(dirs.locks)).toEqual([]);
+
+    // And the next pass has its turn.
+    expect((await drain(dirs, NOW)).applied).toBe(3);
+  });
+
+  it('takes no lock for an empty spool: a lock that comes and goes would wake every window for nothing', async () => {
+    const written: string[] = [];
+    writeFileOverride.current = (path) => {
+      written.push(path);
+      return undefined;
+    };
+    await drain(dirs, NOW);
+    writeFileOverride.current = undefined;
+    expect(written).toEqual([]);
   });
 });
 
@@ -633,6 +709,32 @@ describe('SpoolWatcher', () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
+  it('does not drain in a loop while an event keeps failing: taking the spool and giving it back is not news', async () => {
+    // The lock was a file in the very folder the watcher watches. Heard as a
+    // change — the folder itself is reported as changed, whatever the file is
+    // called — each pass that ended on an event it could not apply started
+    // the next one at once: a window spinning for the five minutes it takes
+    // that event to be given up on.
+    await dropEvent('1-1-SessionStart.json', hook('SessionStart', 1));
+    let attempts = 0;
+    writeFileOverride.current = (path) => {
+      if (!path.startsWith(dirs.sessions)) return undefined;
+      attempts += 1;
+      return Promise.reject(new Error('disk full'));
+    };
+    const watcher = new SpoolWatcher(dirs, vi.fn(), vi.fn(), () => NOW, async () => undefined, () => 'keep', async () => true, async () => () => false);
+    try {
+      watcher.start();
+      await vi.waitFor(() => expect(attempts).toBeGreaterThan(0));
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      // The pass at start-up, and at most a few for what the watch heard of the event itself.
+      expect(attempts).toBeLessThan(5);
+    } finally {
+      watcher.stop();
+      writeFileOverride.current = undefined;
+    }
+  });
+
   it('consumes what is dropped while it runs, and nothing once stopped', async () => {
     const onChange = vi.fn();
     const watcher = new SpoolWatcher(dirs, onChange, vi.fn(), () => NOW, async () => undefined, () => 'keep', async () => true, async () => () => false);
@@ -643,6 +745,9 @@ describe('SpoolWatcher', () => {
         await dropEvent('1-1-SessionStart.json', hook('SessionStart', 1));
         expect(onChange).toHaveBeenCalled();
       });
+      // The pass under way drains until the spool is empty, and gives it back:
+      // stopping the watch does not cut a drain short.
+      await vi.waitFor(() => expect(readdirSync(dirs.events)).toEqual(['rejected']));
 
       watcher.stop();
       await dropEvent('2-1-Stop.json', hook('Stop', 2));

@@ -35,6 +35,7 @@ import type { AppSettings } from '../../../src/settings/model';
 import { TEMPORARY_TTL_MS } from '../../../src/store/temporary';
 import type { KnownSession } from './activity/view';
 import { isRecord } from '../../../src/lib/json';
+import type { AgentCallsOf } from './processes';
 import type {
   ActivityView,
   ArtifactView,
@@ -219,7 +220,8 @@ export interface SnapshotExtras {
    * it (the Processes tab, a sheet): it costs a `ps`. Left out by tests: it
    * reads the process table.
    */
-  processes?: () => Promise<ProcessesView | undefined>;
+  /** Given what each conversation remembers of the commands its subagents run: the mark on what they started. */
+  processes?: (callsOf: AgentCallsOf) => Promise<ProcessesView | undefined>;
   /** What the transcripts say; `undefined` while no cockpit is open to show it. */
   activity?: (known: ReadonlyMap<string, KnownSession>) => Promise<ActivityView | undefined>;
   /** The sheet of the conversation the cockpit shows, built after the activity it reads from. */
@@ -326,7 +328,7 @@ export async function buildSnapshot(home: string, now: number, extras: SnapshotE
   if (extras.spend !== undefined) snap.spend = extras.spend;
   if (extras.hooksInstalled !== undefined) snap.hooksInstalled = extras.hooksInstalled;
   if (extras.processes !== undefined) {
-    const processes = await extras.processes();
+    const processes = await extras.processes((id) => all.get(id)?.agentCalls);
     if (processes !== undefined) snap.processes = processes;
   }
   if (extras.activity !== undefined) {

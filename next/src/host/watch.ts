@@ -24,7 +24,7 @@ export interface WatchOptions {
 export function isRelevant(relative: string | null): boolean {
   if (relative === null) return true;
   const first = relative.split(sep)[0] ?? '';
-  if (first === 'events' || first === 'backups') return false;
+  if (first === 'events' || first === 'backups' || first === 'locks') return false;
   const base = relative.split(sep).pop() ?? '';
   return !base.startsWith('.tmp-');
 }

@@ -2,9 +2,10 @@ import { readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { SpoolDirs } from '../paths';
 import type { PublishedArtifact } from '../artifacts/publish';
-import type { LocalEvent, Session, SpoolEvent } from '../events/types';
+import type { LocalEvent, Session } from '../events/types';
 import { parseSpoolFile } from '../events/parse';
 import { reduce } from '../store/reduce';
+import { takeDrainLock } from './lock';
 import { capEndedSessions, ensureDirs, readSession, removeSession, writeSession, type FiledNow } from './persist';
 import { MAX_ENDED } from '../store/open';
 import { type AbandonSignal, GUARD_TIMEOUT_MS, ReentrantGuard } from '../lib/reentrant-guard';
@@ -26,19 +27,11 @@ export interface DrainResult {
    * rather than leave it invisible. */
   rejectedPermanently: string[];
   /**
-   * The tool calls this pass saw, reduced to what the process view needs: the
-   * command and the agent behind it, if any.
-   *
-   * Carried out of the drain rather than read again from the spool, because
-   * there is nowhere to read it from — the files are gone by then, and the
-   * session state the events reduce to has no room for something this
-   * short-lived. See process/agents.ts.
-   */
-  toolCalls: SpoolEvent[];
-  /**
    * The artifacts this pass saw published, each with the directory its
    * session ran in — what files a new artifact under that session's project
-   * (artifacts/publish.ts). Carried out for the same reason as `toolCalls`.
+   * (artifacts/publish.ts). Carried out of the drain rather than read again
+   * from the spool, because there is nowhere to read it from: the files are
+   * gone by then.
    */
   published: PublishedArtifact[];
 }
@@ -95,6 +88,25 @@ function eventTimestamp(name: string): number | undefined {
 }
 
 /**
+ * The events waiting in the spool, oldest first: the name starts with the
+ * moment it was dropped, so sorting the names follows time.
+ */
+async function waitingEvents(dirs: SpoolDirs): Promise<string[]> {
+  try {
+    return (await readdir(dirs.events)).filter((n) => n.endsWith('.json') && !n.startsWith('.')).sort();
+  } catch {
+    // The spool has disappeared (e.g. `rm -rf ~/.koh-vibe` while the
+    // extension is running): recreate it rather than staying silent until
+    // the next window reload — ensureDirs is idempotent, safe to call
+    // again here. The bridge, which exits silently when `events/` does not
+    // exist (guarded by `[[ -d "$DIR" ]]`), then drops normally again at
+    // the next hook.
+    await ensureDirs(dirs).catch(() => undefined);
+    return [];
+  }
+}
+
+/**
  * Consumes the whole spool once. Nothing here removes a session for
  * staying quiet: a tab left open for a whole day is still a conversation.
  * Only the user, closing or removing it, takes it off the list — and
@@ -141,46 +153,57 @@ export async function drain(
   // Which conversations a folder holds. Absent, nothing is filed.
   filed?: FiledNow,
 ): Promise<DrainResult> {
-  let names: string[] = [];
-  try {
-    names = await readdir(dirs.events);
-  } catch {
-    // The spool has disappeared (e.g. `rm -rf ~/.koh-vibe` while the
-    // extension is running): recreate it rather than staying silent until
-    // the next window reload — ensureDirs is idempotent, safe to call
-    // again here. The bridge, which exits silently when `events/` does not
-    // exist (guarded by `[[ -d "$DIR" ]]`), then drops normally again at
-    // the next hook.
-    await ensureDirs(dirs).catch(() => undefined);
-    names = [];
-  }
-
-  // The name starts with the timestamp: lexicographic sort follows time.
-  const files = names.filter((n) => n.endsWith('.json') && !n.startsWith('.')).sort();
   let applied = 0;
   let rejected = 0;
   let deferred = 0;
   let endedOne = false;
   const rejectedPermanently: string[] = [];
-  // Collected as they go by, for the process view's agent index: the files
-  // are unlinked moments later, so this pass is the only chance to see them.
-  const toolCalls: SpoolEvent[] = [];
   const published: PublishedArtifact[] = [];
+  const result = (): DrainResult => ({ applied, rejected, deferred, rejectedPermanently, published });
 
-  for (const name of files) {
+  // Nothing waiting, nothing to take: a lock that came and went at every
+  // look would wake every window that watches the spool, for nothing.
+  if ((await waitingEvents(dirs)).length === 0) return result();
+  // One window at a time (spool/lock.ts). Another one is draining: what
+  // waits is its to apply, and this window reads the state it writes.
+  const lock = await takeDrainLock(dirs, now, undefined, signal);
+  if (lock === undefined) return result();
+  try {
+    // Listed again once the spool is ours — the look above may be a drain
+    // old — and again after each pass: what lands meanwhile is this window's
+    // to drain too, since the others leave the spool alone as long as it
+    // holds it. Never the same file twice: one that failed stays for a later
+    // drain, not for this one to spin on.
+    const seen = new Set<string>();
+    for (let files = await waitingEvents(dirs); files.length > 0; files = (await waitingEvents(dirs)).filter((n) => !seen.has(n))) {
+      for (const name of files) {
+        seen.add(name);
+        if ((await applyEvent(name)) === 'abandoned') return result();
+      }
+    }
+    // Ended conversations are kept, up to a point: past MAX_ENDED the oldest
+    // unfiled one goes. Only worth a look when this pass ended one.
+    if (endedOne) await capEndedSessions(dirs, MAX_ENDED, filed);
+    return result();
+  } finally {
+    await lock.release();
+  }
+
+  /** Applies one event of the spool. `'abandoned'`: this execution was given up on, and must write nothing more. */
+  async function applyEvent(name: string): Promise<'done' | 'abandoned'> {
     const path = join(dirs.events, name);
     let raw: string;
     try {
       raw = await readFile(path, 'utf8');
     } catch {
-      continue; // consumed by another window between the readdir and the readFile
+      return 'done'; // consumed by another window between the readdir and the readFile
     }
 
     const ev = parseSpoolFile(raw);
     if (ev === undefined) {
       rejected += 1;
       await rename(path, join(dirs.rejected, name)).catch(() => undefined);
-      continue;
+      return 'done';
     }
 
     try {
@@ -195,7 +218,7 @@ export async function drain(
         // event stays in place, neither applied nor deleted, and will be
         // reprocessed. Nothing else can safely be done by this execution
         // any more: we stop the whole drain, not just this event.
-        return { applied, rejected, deferred, rejectedPermanently, toolCalls, published };
+        return 'abandoned';
       }
 
       // Archive BEFORE writing, for the same reason the state is written
@@ -226,7 +249,7 @@ export async function drain(
       // with the reading above gone stale — putting the conversation back to
       // ended over the prompt that had just woken it.
       if (signal?.abandoned) {
-        return { applied, rejected, deferred, rejectedPermanently, toolCalls, published };
+        return 'abandoned';
       }
       if (next === undefined || blank || (ended && endPolicy === 'remove' && !kept)) {
         // `'remove'` takes the end at face value, late or not: the policy is
@@ -263,14 +286,12 @@ export async function drain(
         // invalid data (it is not, yet).
         deferred += 1;
       }
-      continue;
+      return 'done';
     }
 
     applied += 1;
-    // Only the calls that leave a process behind, and only once applied:
-    // an event that failed to reduce will be retried, and counting it here
-    // would claim a command twice.
-    if (ev.toolName === 'Bash') toolCalls.push(ev);
+    // Only once applied: an event that failed to reduce will be retried, and
+    // counting it here would file an artifact twice.
     if (ev.artifactId !== undefined) published.push({ slug: ev.artifactId, cwd: ev.cwd });
     try {
       await unlink(path);
@@ -286,13 +307,8 @@ export async function drain(
         await rename(path, join(dirs.rejected, name)).catch(() => undefined);
       }
     }
+    return 'done';
   }
-
-  // Ended conversations are kept, up to a point: past MAX_ENDED the oldest
-  // unfiled one goes. Only worth a look when this pass ended one.
-  if (endedOne) await capEndedSessions(dirs, MAX_ENDED, filed);
-
-  return { applied, rejected, deferred, rejectedPermanently, toolCalls, published };
 }
 
 export interface LocalEventInput {
@@ -368,8 +384,11 @@ export class SpoolWatcher {
   start(): void {
     void this.tick();
     // drain() tolerates a spool that is not there yet, and the watch sets
-    // itself once it is (lib/folder-watch.ts).
-    this.watching = watchFolder(this.dirs.events, () => void this.tick());
+    // itself once it is (lib/folder-watch.ts). An event being staged is not
+    // one yet: the rename that follows is what there is to drain.
+    this.watching = watchFolder(this.dirs.events, () => void this.tick(), {
+      relevant: (name) => name === null || !name.startsWith('.'),
+    });
   }
 
   stop(): void {

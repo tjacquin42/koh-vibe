@@ -1,5 +1,5 @@
 import { storedTarget } from '../events/parse';
-import type { SpoolEvent } from '../events/types';
+import type { AgentCall, SpoolEvent } from '../events/types';
 import { copyableCommand, type SessionProcess } from './classify';
 
 /** The agent a process belongs to, as a row shows it. */
@@ -12,13 +12,16 @@ export interface AgentMark {
 /**
  * How long a claim survives without ever being closed.
  *
- * A session that dies in the middle of a command sends no closing event, so
- * its claim would otherwise sit in the index for the life of the window and
- * put an agent's mark on an unrelated command that happens to match. Six hours
- * is far longer than any command anyone watches, and far shorter than a window
- * left open for a week.
+ * A subagent killed in the middle of a command sends no closing event, so its
+ * claim would otherwise stay with the conversation and put an agent's mark on
+ * an unrelated command that happens to match. Six hours is far longer than
+ * any command anyone watches, and far shorter than a conversation left open
+ * for a week.
  */
 const CLAIM_TTL_MS = 6 * 60 * 60 * 1000;
+
+/** How many a conversation remembers: far more than its subagents ever run at once. */
+const MAX_CALLS = 16;
 
 /**
  * The text both sides compare on.
@@ -33,67 +36,41 @@ const CLAIM_TTL_MS = 6 * 60 * 60 * 1000;
  */
 export const agentKey = storedTarget;
 
-interface Claim extends AgentMark {
-  at: number;
-}
-
 /**
- * Which commands are running on behalf of an agent, right now.
+ * The commands a conversation's subagents are running, once `ev` has been
+ * applied — what the reducer keeps in `Session.agentCalls`, or `undefined`
+ * when there is none left.
  *
- * Claude Code says so itself: a tool call made by a subagent carries
+ * Claude Code says which they are: a tool call made by a subagent carries
  * `agent_id` and `agent_type` in its hook payload, under the parent
  * conversation's session id, and a call made by the conversation itself
- * carries neither. The information reaches the extension already — this is
- * where it stops being thrown away.
+ * carries neither. Only `Bash` matters: it is the one tool that leaves a
+ * process behind for the scan to find.
  *
- * Lives in memory, per window, and is never persisted: it describes what is
- * running at this instant, and a stale claim read back from disk would mark
- * the wrong process.
+ * `late`: the event arrived after later ones. A call that begins is then not
+ * taken up — its end may already have gone by, and nothing would ever clear
+ * it; a call that ends still clears.
  */
-export class AgentIndex {
-  private readonly claims = new Map<string, Claim>();
-
-  /**
-   * Takes account of one drained event.
-   *
-   * Only `Bash` matters: it is the one tool that leaves a process behind for
-   * the scan to find. An event without an agent is not merely ignored — it is
-   * the main conversation's own work, and has no claim to record.
-   */
-  note(event: SpoolEvent): void {
-    if (event.toolName !== 'Bash') return;
-    const key = agentKey(event.toolTarget ?? '');
-    if (key.length === 0) return;
-    if (event.event === 'PostToolUse' || event.event === 'PostToolUseFailure') {
-      // Cleared whoever it belonged to: the command is over — done or failed — and the next
-      // identical one may well be the conversation's own.
-      this.claims.delete(key);
-      return;
-    }
-    if (event.event !== 'PreToolUse') return;
-    const id = event.agentId;
-    if (id === undefined) return;
-    // Last claim wins. Two agents running the exact same command are
-    // indistinguishable by construction — the command is the only link — and
-    // the cost is the right icon on the wrong one of two identical rows.
-    this.claims.set(key, { id, type: event.agentType ?? '', at: event.at });
-  }
-
-  markOf(command: string): AgentMark | undefined {
-    const claim = this.claims.get(agentKey(command));
-    return claim === undefined ? undefined : { id: claim.id, type: claim.type };
-  }
-
-  /** Drops the claims nothing ever closed. Called after each drain that noted some. */
-  prune(now: number): void {
-    for (const [key, claim] of this.claims) {
-      if (now - claim.at > CLAIM_TTL_MS) this.claims.delete(key);
-    }
-  }
+export function agentCallsAfter(calls: readonly AgentCall[] | undefined, ev: SpoolEvent, late: boolean): AgentCall[] | undefined {
+  const target = ev.toolName === 'Bash' ? agentKey(ev.toolTarget ?? '') : '';
+  const begins = ev.event === 'PreToolUse' && ev.agentId !== undefined && !late;
+  const ends = ev.event === 'PostToolUse' || ev.event === 'PostToolUseFailure';
+  if (target.length === 0 || (!begins && !ends)) return calls === undefined || calls.length === 0 ? undefined : [...calls];
+  // Cleared whoever it belonged to: the command is over — done or failed —
+  // and the next identical one may well be the conversation's own. Replaced
+  // when it begins again: two agents running the exact same command are
+  // indistinguishable by construction, and the last one wins.
+  const kept = (calls ?? []).filter((c) => c.target !== target && ev.at - c.at <= CLAIM_TTL_MS);
+  if (begins && ev.agentId !== undefined) kept.push({ target, id: ev.agentId, type: ev.agentType ?? '', at: ev.at });
+  return kept.length === 0 ? undefined : kept.slice(-MAX_CALLS);
 }
 
-/** What a reader of the index needs: which agent a command runs for. */
-export type AgentMarks = Pick<AgentIndex, 'markOf'>;
+/** The agent a command of a conversation is running for, among the calls the conversation remembers. */
+export function agentOf(calls: readonly AgentCall[] | undefined, command: string, now: number): AgentMark | undefined {
+  const key = agentKey(command);
+  const call = calls?.find((c) => c.target === key && now - c.at <= CLAIM_TTL_MS);
+  return call === undefined ? undefined : { id: call.id, type: call.type };
+}
 
 /**
  * Attaches the agent behind each command to the processes it left running.
@@ -108,17 +85,21 @@ export type AgentMarks = Pick<AgentIndex, 'markOf'>;
  */
 export function withAgents(
   processes: ReadonlyMap<string, SessionProcess[]>,
-  index: AgentMarks,
+  // What each conversation remembers (`Session.agentCalls`): a command is
+  // looked for among its own conversation's calls, never another's.
+  callsOf: (sessionId: string) => readonly AgentCall[] | undefined,
+  now: number,
 ): ReadonlyMap<string, SessionProcess[]> {
   const out = new Map<string, SessionProcess[]>();
   let marked = false;
   for (const [sessionId, procs] of processes) {
+    const calls = callsOf(sessionId);
     const marks = new Map<number, AgentMark>();
     const next = procs.map((proc) => {
       // Inherited first: a child of a marked process belongs to the same agent,
       // whatever its own command says. The walk trusts the order
       // `descendantsOf` returns — a parent always precedes its children.
-      const mark = marks.get(proc.ppid) ?? index.markOf(copyableCommand(proc.command));
+      const mark = marks.get(proc.ppid) ?? agentOf(calls, copyableCommand(proc.command), now);
       if (mark === undefined) return proc;
       marks.set(proc.pid, mark);
       marked = true;
