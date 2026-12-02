@@ -10,9 +10,9 @@ import * as vscode from 'vscode';
 // (paths.ts: kohVibeHome, legacyHome, claudeHome). Without this, activating
 // the extension in a test would read the machine's real ~/.claude.
 
-// render() unconditionally calls refreshFromApi(home, false) with no way to
-// inject a fake UsageDeps from here — unlike test/usage.test.ts, which calls
-// refreshFromApi directly. Replacing the keychain read is the only way to
+// render() unconditionally calls refreshIfDue(home) with no way to inject a
+// fake UsageDeps from here — unlike test/usage.test.ts, which calls it
+// directly. Replacing the keychain read is the only way to
 // keep activate() from ever reaching the real keychain or network — see
 // test/oauth.test.ts for the same call, exercised directly.
 vi.mock('../src/usage/oauth', () => ({

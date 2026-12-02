@@ -1,6 +1,7 @@
 import { rmSync } from 'node:fs';
-import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { writeAtomic } from '../lib/shared-file';
 import { foreignFingerprint, releaseStatusLine, upgradeHooks, wrappedStatusLine } from './installer';
 import { rewritten } from './settings-file';
 
@@ -27,9 +28,7 @@ export async function upgradeInstalledHooks(settingsPath: string, backupsDir: st
     if (JSON.stringify(foreignFingerprint(before)) !== JSON.stringify(foreignFingerprint(after))) return false;
     await mkdir(backupsDir, { recursive: true });
     await copyFile(settingsPath, join(backupsDir, `settings-${now}.json`));
-    const tmp = `${settingsPath}.koh-vibe-${now}.tmp`;
-    await writeFile(tmp, rewritten(raw, after), 'utf8');
-    await rename(tmp, settingsPath);
+    await writeAtomic(settingsPath, rewritten(raw, after));
     return true;
   } catch {
     return false;

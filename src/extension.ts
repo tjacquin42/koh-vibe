@@ -31,7 +31,7 @@ import { closedSource } from './closed/source';
 import { readSettings, writeSettings } from './settings/store';
 import { defaultSettings, settingsPatch, type AppSettings } from './settings/model';
 import { migrateLegacyHome } from './store/migrate';
-import { readUsage, refreshFromApi } from './usage/reader';
+import { readUsage, refreshIfDue, refreshNow } from './usage/reader';
 import { chimeFor, statusesOf } from './sound/model';
 import { playChime } from './sound/player';
 import { FooterTree, SETTING_TOGGLES, tabsModeLabel, type SettingToggle } from './ui/footer-tree';
@@ -691,7 +691,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         // Queries the API at most every REFRESH_AFTER_MS, whatever the number
         // of windows: the reading is cached in a shared file, and this render
         // only reads the freshest of the two.
-        void refreshFromApi(home, false);
+        void refreshIfDue(home);
         usageView.setUsage(await readUsage(home));
         // The cloud views read their shared caches — and ask claude.ai, at
         // their own pace, only while they are open.
@@ -1361,9 +1361,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       await render();
     }),
     vscode.commands.registerCommand('kohVibe.refreshUsage', async () => {
-      // `force`: without it this button would wait for the deadline like an
-      // ordinary render, and would refresh nothing.
-      const reading = await refreshFromApi(home, true);
+      const reading = await refreshNow(home);
       await render();
       if (reading === undefined) {
         void vscode.window.showInformationMessage(

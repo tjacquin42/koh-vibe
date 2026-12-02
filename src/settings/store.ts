@@ -27,6 +27,6 @@ function toSettings(raw: string | undefined): AppSettings {
  */
 export function writeSettings(file: string, patch: Partial<AppSettings>): Promise<AppSettings> {
   return withFileQueue(file, () =>
-    commitMerged(file, 'settings', (latestRaw) => ({ ...toSettings(latestRaw), ...patch }), serializeSettings),
+    commitMerged(file, (latestRaw) => ({ ...toSettings(latestRaw), ...patch }), serializeSettings),
   );
 }

@@ -1,5 +1,5 @@
 import { existsSync, watch, type FSWatcher } from 'node:fs';
-import { readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { readdir, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import * as vscode from 'vscode';
@@ -13,6 +13,7 @@ import { openResumeTerminal, reopenPlan } from '../closed/reopen';
 import { closePlan } from '../close/plan';
 import { sessionLabel } from '../ui/labels';
 import { GUARD_TIMEOUT_MS, ReentrantGuard } from '../lib/reentrant-guard';
+import { writeAtomic } from '../lib/shared-file';
 
 // A request older than this delay is no longer honoured: it would be
 // consumed out of any context (e.g. by the periodic safety net, or by an
@@ -47,12 +48,6 @@ export class FocusBroker {
   private warnedMissingReopenCommand = false;
   private consumeFailureWarned = false;
   private readonly fallbacks = new Map<string, NodeJS.Timeout>();
-  // `process.pid` is constant for the whole lifetime of the extension's
-  // process (unlike the bridge, where one process equals one call): a
-  // counter incremented synchronously on every call to `request` is too,
-  // even for two clicks with no `await` between them — same defect, same
-  // treatment as `appendLocalEvent` (spool/watcher.ts).
-  private requestSeq = 0;
 
   constructor(
     private readonly dirs: SpoolDirs,
@@ -132,9 +127,7 @@ export class FocusBroker {
     prefix: 'focus' | 'reopen' | 'close' | 'sleep',
     s: { id: string; cwd: string; origin: unknown; label: string; fresh?: boolean },
   ): Promise<string> {
-    const seq = (this.requestSeq += 1);
     const name = join(this.dirs.requests, `${prefix}-${s.id}.json`);
-    const tmp = join(this.dirs.requests, `.tmp-${prefix}-${s.id}-${process.pid}-${seq}`);
     const body = JSON.stringify({
       sessionId: s.id,
       cwd: s.cwd,
@@ -143,8 +136,7 @@ export class FocusBroker {
       ...(s.fresh === true ? { fresh: true } : {}),
       at: Date.now(),
     });
-    await writeFile(tmp, body, 'utf8');
-    await rename(tmp, name);
+    await writeAtomic(name, body);
     return name;
   }
 

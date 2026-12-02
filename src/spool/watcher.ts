@@ -10,6 +10,7 @@ import { capEndedSessions, ensureDirs, readSession, removeSession, writeSession,
 import { MAX_ENDED } from '../store/open';
 import { type AbandonSignal, GUARD_TIMEOUT_MS, ReentrantGuard } from '../lib/reentrant-guard';
 import { isErrnoException } from '../lib/errno';
+import { writeAtomic } from '../lib/shared-file';
 
 export interface DrainResult {
   applied: number;
@@ -335,10 +336,8 @@ export async function appendLocalEvent(dirs: SpoolDirs, input: LocalEventInput):
     termProgram: 'vscode',
     payload: { session_id: input.sessionId, cwd: input.cwd },
   });
-  const name = `${at}-${pid}-${seq}-${input.event}.json`;
-  const tmp = join(dirs.events, `.tmp-${pid}-${seq}-${input.event}`);
-  await writeFile(tmp, body, 'utf8');
-  await rename(tmp, join(dirs.events, name));
+  // Staged then renamed, like the bridge's: a drain never reads half an event.
+  await writeAtomic(join(dirs.events, `${at}-${pid}-${seq}-${input.event}.json`), body);
 }
 
 /** Watches the spool and calls `onChange` after every drain that did something. */

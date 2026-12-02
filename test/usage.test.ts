@@ -1,10 +1,24 @@
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseUsage } from '../src/usage/model';
-import { forgetAttempts, readUsage, refreshFromApi, REFRESH_AFTER_MS } from '../src/usage/reader';
+import { REFRESH_AFTER_MS } from '../src/cloud/feed';
+import { forgetAttempts, readUsage, refreshIfDue, refreshNow } from '../src/usage/reader';
 import { accessTokenOf } from '../src/usage/oauth';
+
+// How often the cached reading is read: the render asks every two seconds
+// whether a refresh is due, and inside the delay that must cost nothing.
+const { reads } = vi.hoisted(() => ({ reads: { usage: 0 } }));
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  const readFile: typeof actual.readFile = ((...args: Parameters<typeof actual.readFile>) => {
+    if (String(args[0]).endsWith('usage.json')) reads.usage += 1;
+    return actual.readFile(...args);
+  }) as typeof actual.readFile;
+  return { ...actual, readFile };
+});
 
 // The shape actually rendered by Anthropic's usage endpoint, as found cached
 // on disk: a percentage under `utilization`, and an ISO date.
@@ -173,7 +187,7 @@ describe('accessTokenOf', () => {
 });
 
 
-describe('refreshFromApi — the pace', () => {
+describe('the usage reading — its pace', () => {
   const deps = (opts: { token?: string; payload?: unknown; now?: () => number } = {}) => {
     const calls = { token: 0, fetch: 0 };
     return {
@@ -191,73 +205,103 @@ describe('refreshFromApi — the pace', () => {
       },
     };
   };
+  const home = (): Promise<string> => mkdtemp(join(tmpdir(), 'koh-usage-'));
 
   beforeEach(() => forgetAttempts());
 
   it('queries the API and caches the reading', async () => {
-    const h = await mkdtemp(join(tmpdir(), 'koh-usage-'));
+    const h = await home();
     const { deps: d, calls } = deps({ token: 'jeton', payload: API });
-    const r = await refreshFromApi(h, false, d);
+    await refreshIfDue(h, d);
     expect(calls.fetch).toBe(1);
-    expect(r?.usage.fiveHour?.percent).toBe(13);
     // And the reading is readable back by another window.
     expect((await readUsage(h))?.usage.fiveHour?.percent).toBe(13);
   });
 
-  it('does not call the API again until the delay has elapsed', async () => {
-    const h = await mkdtemp(join(tmpdir(), 'koh-usage-'));
+  it('does not call the API again until the delay has elapsed — and reads nothing meanwhile', async () => {
+    const h = await home();
     const { deps: d, calls } = deps({ token: 'jeton', payload: API });
-    await refreshFromApi(h, false, d);
-    await refreshFromApi(h, false, d);
-    await refreshFromApi(h, false, d);
+    await refreshIfDue(h, d);
+    reads.usage = 0;
+    await refreshIfDue(h, d);
+    await refreshIfDue(h, d);
     expect(calls.fetch).toBe(1);
+    expect(reads.usage).toBe(0);
   });
 
   it('does not loop retrying when access to the keychain fails', async () => {
     // The bug this test guards against: a failure writes no file, so there
     // is nothing to date. Counted as a success, the render — which runs every
     // two seconds — would relaunch `security` and an HTTPS request every tick.
-    const h = await mkdtemp(join(tmpdir(), 'koh-usage-'));
+    const h = await home();
     const { deps: d, calls } = deps({ token: undefined });
-    for (let i = 0; i < 5; i++) await refreshFromApi(h, false, d);
+    for (let i = 0; i < 5; i++) await refreshIfDue(h, d);
     expect(calls.token).toBe(1);
     expect(calls.fetch).toBe(0);
   });
 
   it('does not loop retrying when the API answers with anything at all', async () => {
-    const h = await mkdtemp(join(tmpdir(), 'koh-usage-'));
+    const h = await home();
     const { deps: d, calls } = deps({ token: 'jeton', payload: { erreur: 'nope' } });
-    for (let i = 0; i < 5; i++) await refreshFromApi(h, false, d);
+    for (let i = 0; i < 5; i++) await refreshIfDue(h, d);
     expect(calls.fetch).toBe(1);
   });
 
   it('calls the API again once the delay has elapsed', async () => {
-    const h = await mkdtemp(join(tmpdir(), 'koh-usage-'));
+    const h = await home();
     // Clock anchored on the real time: the second guard compares `now` to the
     // file's write date, which comes from the filesystem. A fake clock
     // starting from 1970 would make this cache eternally "fresh".
     let clock = Date.now();
     const { deps: d, calls } = deps({ token: 'jeton', payload: API, now: () => clock });
-    await refreshFromApi(h, false, d);
+    await refreshIfDue(h, d);
     clock += REFRESH_AFTER_MS + 1_000;
-    await refreshFromApi(h, false, d);
+    await refreshIfDue(h, d);
     expect(calls.fetch).toBe(2);
   });
 
-  it('forces a refresh on demand, without waiting for the deadline', async () => {
-    const h = await mkdtemp(join(tmpdir(), 'koh-usage-'));
+  it('takes the reading another window just cached as its own: no request, and no read again before it is due', async () => {
+    const h = await home();
+    const readAt = Date.now() - 60_000;
+    await writeFile(join(h, 'usage.json'), JSON.stringify(API), 'utf8');
+    await utimes(join(h, 'usage.json'), readAt / 1000, readAt / 1000);
+    let clock = Date.now();
+    const { deps: d, calls } = deps({ token: 'jeton', payload: API, now: () => clock });
+
+    await refreshIfDue(h, d);
+    reads.usage = 0;
+    await refreshIfDue(h, d);
+    expect(calls.fetch).toBe(0);
+    expect(reads.usage).toBe(0);
+
+    // Due five minutes after THAT reading, not after our first look at it.
+    clock = readAt + REFRESH_AFTER_MS + 1_000;
+    await refreshIfDue(h, d);
+    expect(calls.fetch).toBe(1);
+  });
+
+  it('asks right away on demand, without waiting for the deadline, and returns the new reading', async () => {
+    const h = await home();
     const { deps: d, calls } = deps({ token: 'jeton', payload: API });
-    await refreshFromApi(h, false, d);
-    await refreshFromApi(h, true, d);
+    await refreshIfDue(h, d);
+    const r = await refreshNow(h, d);
     expect(calls.fetch).toBe(2);
+    expect(r?.usage.fiveHour?.percent).toBe(13);
   });
 
   it('keeps the previous reading when the new attempt fails', async () => {
-    const h = await mkdtemp(join(tmpdir(), 'koh-usage-'));
-    let clock = Date.now();
-    await refreshFromApi(h, false, deps({ token: 'jeton', payload: API, now: () => clock }).deps);
-    clock += REFRESH_AFTER_MS + 1_000;
-    const r = await refreshFromApi(h, false, deps({ token: undefined, now: () => clock }).deps);
+    const h = await home();
+    await refreshNow(h, deps({ token: 'jeton', payload: API }).deps);
+    const r = await refreshNow(h, deps({ token: undefined }).deps);
     expect(r?.usage.fiveHour?.percent).toBe(13);
+  });
+
+  it('returns the new reading even when it could not be kept', async () => {
+    // The state root is gone: nothing can be written, and the figure the API
+    // just gave is still the one to show.
+    const h = join(await home(), 'gone');
+    const r = await refreshNow(h, deps({ token: 'jeton', payload: API }).deps);
+    expect(r?.usage.fiveHour?.percent).toBe(13);
+    expect(await readUsage(h)).toBeUndefined();
   });
 });

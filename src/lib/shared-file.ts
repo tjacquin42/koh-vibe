@@ -1,11 +1,12 @@
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 /**
  * The write machinery shared by every state file that several windows edit
- * concurrently (`groups.json`, `closed.json`). It was duplicated verbatim in
- * `groups/store.ts` and `closed/store.ts`; a fix landing in one copy could be
- * forgotten in the other — the exact precedent that produced `ReentrantGuard`.
+ * concurrently — the folders, the closed history, the settings, the artifact
+ * projects. It was duplicated verbatim in the first two stores; a fix landing
+ * in one copy could be forgotten in the other — the exact precedent that
+ * produced `ReentrantGuard`.
  *
  * What lives here is the mechanism only: the per-file queue, the re-read →
  * merge → write-if-unchanged loop, the atomic rename. What "merge" MEANS —
@@ -76,19 +77,18 @@ export async function readRaw(file: string): Promise<string | undefined> {
  */
 export async function commitMerged<S>(
   file: string,
-  tmpPrefix: string,
   mergeWith: (latestRaw: string | undefined) => S,
   serialize: (s: S) => string,
 ): Promise<S> {
   let latestRaw = await readRaw(file);
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const merged = mergeWith(latestRaw);
-    const outcome = await writeIfUnchanged(file, tmpPrefix, serialize(merged), latestRaw);
+    const outcome = await writeIfUnchanged(file, serialize(merged), latestRaw);
     if (outcome.committed) return merged;
     latestRaw = outcome.raw;
   }
   const merged = mergeWith(latestRaw);
-  await writeUnconditionally(file, tmpPrefix, serialize(merged));
+  await writeAtomic(file, serialize(merged));
   return merged;
 }
 
@@ -104,11 +104,10 @@ export async function commitMerged<S>(
  */
 async function writeIfUnchanged(
   file: string,
-  tmpPrefix: string,
   content: string,
   expectedRaw: string | undefined,
 ): Promise<{ committed: true } | { committed: false; raw: string | undefined }> {
-  const tmp = tmpPath(file, tmpPrefix);
+  const tmp = stagingPath(file);
   try {
     await writeFile(tmp, content, 'utf8');
     const checkRaw = await readRaw(file);
@@ -124,8 +123,18 @@ async function writeIfUnchanged(
   }
 }
 
-async function writeUnconditionally(file: string, tmpPrefix: string, content: string): Promise<void> {
-  const tmp = tmpPath(file, tmpPrefix);
+/**
+ * Replaces `file` with `content` in one step: written beside it, then renamed
+ * over it. A reader — another window, a hook — sees the old file or the new
+ * one, never half of one. Fails if the file cannot be put in place, and
+ * leaves nothing behind then.
+ *
+ * The one way a file shared between windows is written, whether or not it is
+ * merged first: hand-written copies staged under the process id alone, and
+ * two writers of one process then shared a staging file.
+ */
+export async function writeAtomic(file: string, content: string): Promise<void> {
+  const tmp = stagingPath(file);
   try {
     await writeFile(tmp, content, 'utf8');
     await rename(tmp, file);
@@ -135,6 +144,11 @@ async function writeUnconditionally(file: string, tmpPrefix: string, content: st
   }
 }
 
-function tmpPath(file: string, prefix: string): string {
-  return join(dirname(file), `.tmp-${prefix}-${process.pid}-${(seq += 1)}`);
+/**
+ * Where a file is staged: beside it — a rename is only atomic within one
+ * volume — under a name no other writer can pick, this process's other
+ * writers included. `.tmp-` is what every reader of these folders skips.
+ */
+function stagingPath(file: string): string {
+  return join(dirname(file), `.tmp-${basename(file)}-${process.pid}-${(seq += 1)}`);
 }

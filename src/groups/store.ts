@@ -34,7 +34,7 @@ async function updateGroupsOnce(
 ): Promise<GroupsState> {
   const before = toState(await readRaw(file));
   const after = await fn(before);
-  return commitMerged(file, 'groups', (latestRaw) => merge(latestRaw, before, after), serializeGroups);
+  return commitMerged(file, (latestRaw) => merge(latestRaw, before, after), serializeGroups);
 }
 
 function merge(latestRaw: string | undefined, before: GroupsState, after: GroupsState): GroupsState {
