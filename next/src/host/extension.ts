@@ -28,17 +28,16 @@ import { OUTPUT_CHANNEL } from '../../../src/ui/view-host';
 
 export { COCKPIT_PANEL, SIDEBAR_VIEW };
 
-/** Overridable by tests, which must not read the machine's process table. */
-export const processDeps: { current: ProcessDeps | undefined } = { current: undefined };
-/** Overridable by tests, which must neither read the keychain nor call claude.ai. */
-export const cloudDeps: { current: CloudDeps | undefined } = { current: undefined };
-/** Overridable by tests, which must not read the machine's own Claude Code settings. */
-export const claudeSettings: { current: string | undefined } = { current: undefined };
-
-/** Overridable by tests, which must not run the whole engine in a stubbed editor. */
-export const engineDeps: { current: StartEngine } = { current: realEngine };
-/** Overridable by tests, which must not read the machine's transcripts. */
-export const transcriptsRoot: { current: string | undefined } = { current: undefined };
+/** What a test replaces: it must not read the machine's process table, the keychain, Claude Code's own settings or transcripts, nor run the whole engine in a stubbed editor. */
+export interface Overrides {
+  processes?: ProcessDeps;
+  cloud?: CloudDeps;
+  /** Claude Code's settings file, where its hooks are listed. */
+  claudeSettings?: string;
+  engine?: StartEngine;
+  /** Claude Code's transcripts, `~/.claude/projects`. */
+  transcripts?: string;
+}
 
 /** Tab changes, and group changes — the tab in front changes with the group in front. */
 function watchActiveTab(changed: () => void): vscode.Disposable[] {
@@ -46,7 +45,7 @@ function watchActiveTab(changed: () => void): vscode.Disposable[] {
   return [tabGroups.onDidChangeTabs(changed), tabGroups.onDidChangeTabGroups(changed)];
 }
 
-export function activate(context: vscode.ExtensionContext): void {
+export function activate(context: vscode.ExtensionContext, overrides: Overrides = {}): void {
   const home = kohVibeHome();
   const prefs = new Preferences(context.globalState, () => vscode.env.language);
   const t = hostSay(() => prefs.language(), context.extensionPath);
@@ -54,17 +53,17 @@ export function activate(context: vscode.ExtensionContext): void {
   // engine writes read in the same place, under the product's name.
   const output = vscode.window.createOutputChannel(OUTPUT_CHANNEL);
   // The engine runs here, without its views (engine.ts); kept for what only it knows.
-  const engineStarted = startEngine(context, (c) => engineDeps.current(c, output), (line) => output.appendLine(`${new Date().toISOString()} ${line}`));
-  const procs = processDeps.current ?? systemProcessDeps(claudeSessionsDir(claudeHome()));
+  const engineStarted = startEngine(context, (c) => (overrides.engine ?? realEngine)(c, output), (line) => output.appendLine(`${new Date().toISOString()} ${line}`));
+  const procs = overrides.processes ?? systemProcessDeps(claudeSessionsDir(claudeHome()));
   const rulesFile = tidyRulesFile(home);
   void prefs.moveOldTidyRules(rulesFile, (line) => output.appendLine(line));
   // claude.ai, as the engine calls it: a failed call is written to the output channel
   // (the engine's cloud/log.ts) — never the token, never the body.
-  const cloud = cloudActions(home, cloudDeps.current ?? { send: logged(send, (line) => output.appendLine(line)), credentials: () => readCredentials() });
+  const cloud = cloudActions(home, overrides.cloud ?? { send: logged(send, (line) => output.appendLine(line)), credentials: () => readCredentials() });
   const view = new ViewState();
   // The engine's commands exist once it has started, and only if it did.
   const engineRuns = async (): Promise<boolean> => (await engineStarted) !== undefined;
-  const transcripts = transcriptsRoot.current ?? join(claudeHome(), 'projects');
+  const transcripts = overrides.transcripts ?? join(claudeHome(), 'projects');
   // Where artifacts open (artifact-open.ts): the browser, or the editor's integrated browser.
   const artifacts = artifactOpener({
     kept: () => prefs.artifactOpen(),
@@ -86,7 +85,7 @@ export function activate(context: vscode.ExtensionContext): void {
     processes: procs,
     transcriptsDir: transcripts,
     rulesFile,
-    claudeSettingsFile: () => claudeSettings.current ?? claudeSettingsFile(),
+    claudeSettingsFile: () => overrides.claudeSettings ?? claudeSettingsFile(),
     activeTab,
     editor: { name: vscode.env.appName, showTabs: () => editorConfig().get('showTabs'), focused: () => vscode.window.state.focused },
     refresh: () => hub.refresh(),

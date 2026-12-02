@@ -7,10 +7,8 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type * as vscode from 'vscode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { activate, claudeSettings, cloudDeps, COCKPIT_PANEL, engineDeps, processDeps, SIDEBAR_VIEW, transcriptsRoot } from '../src/host/extension';
-import { realEngine } from '../src/host/engine';
+import { activate, COCKPIT_PANEL, SIDEBAR_VIEW, type Overrides } from '../src/host/extension';
 
-const engineRuns: string[] = [];
 import type { Engine } from '../../src/extension';
 import type { TranscriptStats } from '../../src/transcript/reader';
 import type { ProcessDeps } from '../src/host/processes';
@@ -24,6 +22,8 @@ import { DEFAULT_TUNE, KV_PALETTE, tuneHex } from '../src/shared/theme';
 
 let home: string;
 let subscriptions: { dispose(): unknown }[];
+/** What this test replaces of the machine (extension.ts `Overrides`); set before `start`. */
+let machine: Overrides;
 const globalState = new Map<string, unknown>();
 const savedHome = process.env['KOH_VIBE_HOME'];
 
@@ -43,7 +43,7 @@ function start(mode: ExtensionMode, extensionPath = '/ext'): void {
       },
     },
   };
-  activate(context as unknown as vscode.ExtensionContext);
+  activate(context as unknown as vscode.ExtensionContext, machine);
 }
 
 function messages(view: FakeWebviewView): HostMessage[] {
@@ -90,29 +90,23 @@ beforeEach(async () => {
   recorded.reset();
   globalState.clear();
   fakeProcs.scans = 0;
-  processDeps.current = deps;
   home = await makeHome();
-  // Never the machine's own transcripts: an empty projects directory inside the fake home.
-  transcriptsRoot.current = join(home, 'no-transcripts');
-  // Signed out, and a network that throws: no test reads the keychain or reaches claude.ai.
-  cloudDeps.current = { credentials: async () => undefined, send: () => Promise.reject(new Error('no network in tests')) };
-  // Never the machine's own Claude Code settings.
-  claudeSettings.current = join(home, 'claude-settings.json');
-  // A stand-in: no test runs the whole engine in the stubbed editor.
-  engineRuns.length = 0;
-  engineDeps.current = async () => {
-    engineRuns.push('run');
-    return fakeEngine();
+  machine = {
+    processes: deps,
+    // Never the machine's own transcripts: an empty projects directory inside the fake home.
+    transcripts: join(home, 'no-transcripts'),
+    // Signed out, and a network that throws: no test reads the keychain or reaches claude.ai.
+    cloud: { credentials: async () => undefined, send: () => Promise.reject(new Error('no network in tests')) },
+    // Never the machine's own Claude Code settings.
+    claudeSettings: join(home, 'claude-settings.json'),
+    // A stand-in: no test runs the whole engine in the stubbed editor.
+    engine: async () => fakeEngine(),
   };
   process.env['KOH_VIBE_HOME'] = home;
 });
 
 afterEach(async () => {
   for (const s of subscriptions) s.dispose();
-  processDeps.current = undefined;
-  transcriptsRoot.current = undefined;
-  cloudDeps.current = undefined;
-  engineDeps.current = realEngine;
   if (savedHome === undefined) delete process.env['KOH_VIBE_HOME'];
   else process.env['KOH_VIBE_HOME'] = savedHome;
   await rm(home, { recursive: true, force: true });
@@ -355,7 +349,7 @@ describe('activate', () => {
   });
 
   it('opens the cockpit instead when the engine did not start', async () => {
-    engineDeps.current = async () => {
+    machine.engine = async () => {
       throw new Error('no engine');
     };
     start(ExtensionMode.Production);
@@ -368,7 +362,7 @@ describe('activate', () => {
     // Two channels of the Output panel for one extension — the views' and the
     // engine's — left whoever looked for a failure to guess which.
     let given: vscode.OutputChannel | undefined;
-    engineDeps.current = async (_context, output) => {
+    machine.engine = async (_context, output) => {
       given = output;
       return fakeEngine();
     };
@@ -394,7 +388,7 @@ describe('activate', () => {
   });
 
   it('says so when the engine is not there to resume it', async () => {
-    engineDeps.current = async () => {
+    machine.engine = async () => {
       throw new Error('no engine');
     };
     start(ExtensionMode.Production);
@@ -473,7 +467,7 @@ describe('activate', () => {
   });
 
   it('says when it does, written as the installer writes them', async () => {
-    await writeFile(claudeSettings.current ?? '', JSON.stringify(installHooks({}, '/x/.koh-vibe/bin/koh-vibe-bridge', '/x/.koh-vibe/bin/koh-vibe-rules')));
+    await writeFile(machine.claudeSettings ?? '', JSON.stringify(installHooks({}, '/x/.koh-vibe/bin/koh-vibe-bridge', '/x/.koh-vibe/bin/koh-vibe-rules')));
     start(ExtensionMode.Production);
     const view = sidebar();
     await view.webview.receive({ type: 'ready' });
@@ -606,7 +600,7 @@ describe('activate', () => {
     const named = new Promise<void>((resolve) => {
       goneOver = resolve;
     });
-    engineDeps.current = async () => fakeEngine({ named });
+    machine.engine = async () => fakeEngine({ named });
     start(ExtensionMode.Production);
     const view = sidebar();
 
@@ -624,7 +618,7 @@ describe('activate', () => {
     // Read to its last byte by the engine, under another name than the file
     // holds: the name in the list says whose reading it is.
     const transcripts = new Map<string, TranscriptStats>([['c', { offset: size, input: 0, output: 0, aiTitle: 'Read by the engine', title: 'Read by the engine' }]]);
-    engineDeps.current = async () => fakeEngine({ transcripts });
+    machine.engine = async () => fakeEngine({ transcripts });
     start(ExtensionMode.Production);
     const view = sidebar();
     await view.webview.receive({ type: 'ready' });
@@ -633,7 +627,7 @@ describe('activate', () => {
 
   it('still names the conversations when the engine could not start', async () => {
     await nameC();
-    engineDeps.current = async () => {
+    machine.engine = async () => {
       throw new Error('no engine');
     };
     start(ExtensionMode.Production);
