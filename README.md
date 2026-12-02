@@ -273,8 +273,8 @@ Everything else sits under `~/.koh-vibe/`:
 | | |
 |---|---|
 | `bin/` | the bridge and the folder rules hook, copied when the hooks are installed |
-| `events/` | the spool: one file per event, consumed then deleted |
-| `events/rejected/` | what could not be read, kept rather than dropped |
+| `events/` | the spool: one file per event, consumed then deleted — and trimmed to the most recent ones when no editor is open to consume them |
+| `events/rejected/` | what could not be read, kept two weeks rather than dropped |
 | `sessions/` | the reduced state, one file per session |
 | `requests/` | focus, reopen and close requests, from one window to another |
 | `backups/` | copies of `settings.json` taken before each hook install |

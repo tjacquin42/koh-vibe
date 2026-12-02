@@ -44,7 +44,7 @@ import { ClosedTree, closedIdOfNode } from './ui/closed-tree';
 import { registerCloudViews } from './ui/cloud-views';
 import { Reopening } from './ui/reopening';
 import { showBusy } from './ui/busy';
-import { dropEndedWithoutTranscript, ensureDirs, hideSession, readSession, readSessions, removeSession, writeSession } from './spool/persist';
+import { dropEndedWithoutTranscript, ensureDirs, hideSession, pruneRejected, readSession, readSessions, removeSession, writeSession } from './spool/persist';
 import { appendLocalEvent, SpoolWatcher } from './spool/watcher';
 import {
   applyDrop, colorGroupCommand, createGroupCommand, deleteGroupCommand, fileArtifactsCommand, fileSessionCommand,
@@ -147,6 +147,8 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   // background: its hooks, its status line, and what it left behind (hooks/upgrade.ts).
   void upgradeInstalledHooks(join(homedir(), '.claude', 'settings.json'), dirs.backups);
   void removeRetiredFiles(home);
+  // What could not be read is kept for a while, not for ever (spool/persist.ts).
+  void pruneRejected(dirs, Date.now());
   const groupsPath = groupsFile(home);
   const settingsPath = settingsFile(home);
   const closedPath = closedFile(home);

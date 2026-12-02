@@ -1,4 +1,4 @@
-import { link, mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
+import { link, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { SpoolDirs } from '../paths';
 import type { Origin, Session, Status } from '../events/types';
@@ -25,6 +25,40 @@ export async function ensureDirs(dirs: SpoolDirs): Promise<void> {
   for (const dir of [dirs.events, dirs.sessions, dirs.requests, dirs.rejected, dirs.backups]) {
     await mkdir(dir, { recursive: true });
   }
+}
+
+/** How long an event set aside in `rejected/` is kept for whoever wants to know why. */
+export const REJECTED_KEPT_MS = 14 * 24 * 60 * 60 * 1000;
+
+/**
+ * Removes what has sat in `rejected/` for longer than `REJECTED_KEPT_MS`, and
+ * says how many files went. What cannot be read is kept rather than dropped —
+ * it is the only trace of a payload this version did not understand — but
+ * nothing ever read it back, and nothing bounded it: one file per malformed
+ * event, two when a reason was written beside it, for the life of the
+ * machine. Never fails: a folder that is not there holds nothing to remove.
+ */
+export async function pruneRejected(dirs: SpoolDirs, now: number): Promise<number> {
+  let names: string[];
+  try {
+    names = await readdir(dirs.rejected);
+  } catch {
+    return 0;
+  }
+  const gone = await Promise.all(
+    names.map(async (name) => {
+      const path = join(dirs.rejected, name);
+      try {
+        if (now - (await stat(path)).mtimeMs <= REJECTED_KEPT_MS) return false;
+        await unlink(path);
+        return true;
+      } catch {
+        // Removed by another window between the listing and here.
+        return false;
+      }
+    }),
+  );
+  return gone.filter(Boolean).length;
 }
 
 // `process.pid` alone is not unique per call: this function is exported

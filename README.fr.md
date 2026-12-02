@@ -293,8 +293,8 @@ Tout le reste tient dans `~/.koh-vibe/` :
 | | |
 |---|---|
 | `bin/` | le pont et le hook des règles de dossier, copiés à l'installation des hooks |
-| `events/` | le spool : un fichier par événement, consommé puis effacé |
-| `events/rejected/` | ce qui n'a pas pu être lu, gardé plutôt que jeté |
+| `events/` | le spool : un fichier par événement, consommé puis effacé — et réduit aux plus récents quand aucun éditeur n'est ouvert pour les consommer |
+| `events/rejected/` | ce qui n'a pas pu être lu, gardé deux semaines plutôt que jeté |
 | `sessions/` | l'état réduit, un fichier par session |
 | `requests/` | les demandes de mise au premier plan, de réouverture et de fermeture, d'une fenêtre à l'autre |
 | `backups/` | les copies de `settings.json` prises avant chaque pose de hooks |

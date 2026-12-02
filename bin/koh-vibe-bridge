@@ -4,6 +4,7 @@
 # -f stops the user's startup files from polluting the hooks protocol.
 emulate -L zsh
 zmodload zsh/datetime 2>/dev/null || true
+zmodload -F zsh/stat b:zstat 2>/dev/null || true
 
 EVENT="${1:-unknown}"
 DIR="${KOH_VIBE_HOME:-$HOME/.koh-vibe}/events"
@@ -17,6 +18,30 @@ DIR="${KOH_VIBE_HOME:-$HOME/.koh-vibe}/events"
 # that calls it, neither on stdout, nor on stderr, nor through a nonzero
 # exit code.
 exec 2>/dev/null
+
+# The spool is a queue, not an archive: any open editor empties it within
+# seconds. With none open — days of work in a terminal alone — nothing does,
+# and it would grow without end, one file per tool call. Past SPOOL_MAX
+# events waiting, the oldest go and the SPOOL_KEEP most recent stay: what an
+# editor needs when it finally opens is how things stand now, and reducing
+# weeks of history would keep it busy for minutes.
+#
+# Asked of the folder's link count first — the number of entries it holds,
+# plus two, on the volumes macOS formats: one system call, where listing two
+# thousand names costs each hook tens of milliseconds. Only past the limit is
+# the folder listed; names start with the moment they were dropped, so the
+# glob gives them oldest first. Where the count says nothing (another kind of
+# volume, or no zsh/stat), nothing is trimmed.
+SPOOL_MAX=2000
+SPOOL_KEEP=1500
+LINKS=()
+zstat -A LINKS +nlink "$DIR"
+if (( ${LINKS[1]:-0} - 2 > SPOOL_MAX )); then
+  WAITING=("$DIR"/[0-9]*.json(N))
+  if (( ${#WAITING} > SPOOL_MAX )); then
+    /bin/rm -f -- "${(@)WAITING[1,$(( ${#WAITING} - SPOOL_KEEP ))]}"
+  fi
+fi
 
 STAMP="$(printf '%.0f' $(( ${EPOCHREALTIME:-0} * 1000 )) 2>/dev/null)"
 [[ -n "$STAMP" && "$STAMP" != "0" ]] || STAMP="$(/bin/date +%s)000"

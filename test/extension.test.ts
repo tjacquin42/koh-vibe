@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -180,6 +180,26 @@ describe('activate', () => {
         expect(existsSync(join(home, 'bin', 'koh-vibe-statusline'))).toBe(false);
         expect(existsSync(join(home, 'status.json'))).toBe(false);
       });
+    },
+    10_000,
+  );
+
+  it(
+    'clears out what was set aside in rejected/ too long ago to matter',
+    async () => {
+      const home = process.env['KOH_VIBE_HOME'];
+      if (home === undefined) throw new Error('KOH_VIBE_HOME was not set');
+      const rejected = join(home, 'events', 'rejected');
+      mkdirSync(rejected, { recursive: true });
+      writeFileSync(join(rejected, 'old.json'), 'not an event', 'utf8');
+      writeFileSync(join(rejected, 'recent.json'), 'not an event', 'utf8');
+      const lastYear = Date.now() / 1000 - 365 * 86_400;
+      utimesSync(join(rejected, 'old.json'), lastYear, lastYear);
+
+      await activate(fakeContext());
+
+      await vi.waitFor(() => expect(existsSync(join(rejected, 'old.json'))).toBe(false));
+      expect(existsSync(join(rejected, 'recent.json'))).toBe(true);
     },
     10_000,
   );

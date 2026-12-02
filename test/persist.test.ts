@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,8 +8,10 @@ import {
   createSession,
   ensureDirs,
   hideSession,
+  pruneRejected,
   readSession,
   readSessions,
+  REJECTED_KEPT_MS,
   removeSession,
   writeSession,
 } from '../src/spool/persist';
@@ -188,5 +190,28 @@ describe('persist', () => {
     const shuffled = reduceAll([events[2]!, events[0]!, events[3]!, events[1]!]);
     expect(shuffled.get('a')?.status).toBe(forward.get('a')?.status);
     expect(shuffled.get('a')?.toolCount).toBe(forward.get('a')?.toolCount);
+  });
+});
+
+describe('pruneRejected — what could not be read is kept for a while, not for ever', () => {
+  const NOW = Date.UTC(2026, 11, 1);
+  /** A file set aside `age` ms before NOW. */
+  const setAside = (name: string, age: number): void => {
+    const path = join(dirs.rejected, name);
+    writeFileSync(path, 'not an event');
+    utimesSync(path, (NOW - age) / 1000, (NOW - age) / 1000);
+  };
+
+  it('removes what was set aside longer ago than the delay, its reason with it, and keeps the rest', async () => {
+    setAside('1-1-Stop.json', REJECTED_KEPT_MS + 60_000);
+    setAside('1-1-Stop.json.reason.txt', REJECTED_KEPT_MS + 60_000);
+    setAside('2-1-Stop.json', REJECTED_KEPT_MS - 60_000);
+    expect(await pruneRejected(dirs, NOW)).toBe(2);
+    expect(readdirSync(dirs.rejected)).toEqual(['2-1-Stop.json']);
+  });
+
+  it('says zero, without failing, when the folder is not there', async () => {
+    rmSync(dirs.rejected, { recursive: true, force: true });
+    expect(await pruneRejected(dirs, NOW)).toBe(0);
   });
 });
