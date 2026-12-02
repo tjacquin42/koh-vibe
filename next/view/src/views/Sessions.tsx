@@ -34,7 +34,7 @@ export function SessionsTab({ ctx }: { ctx: ViewCtx }) {
   // Dragging near the list's top or bottom edge scrolls it (hooks/useDragScroll.ts).
   useDragScroll(root, drag !== undefined);
   // Another conversation in front — one just opened above all: its folder
-  // opens and the list brings its row into sight, as V1 revealed it.
+  // opens and the list brings its row into sight, as the classic list reveals it.
   const active = ctx.activeId;
   const shown = useRef<string | undefined>(undefined);
   useEffect(() => {

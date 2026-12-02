@@ -2,7 +2,7 @@ import type { ViewCtx } from '../../context';
 
 /**
  * Claude Code's settings hold no Koh-Vibe hook: no conversation can show up.
- * Said first, with the one button that fixes it — V1's installer, which shows
+ * Said first, with the one button that fixes it — the engine's installer, which shows
  * what it does in a terminal and backs the settings up first.
  */
 export function HooksMissing({ ctx }: { ctx: ViewCtx }) {

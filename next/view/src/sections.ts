@@ -72,7 +72,7 @@ export function placeIn(list: readonly string[], id: string, target: string | un
 
 const ORDER: readonly RoutineGroup[] = ['today', 'tomorrow', 'week', 'later', 'paused'];
 
-/** V1's order: by next run inside each group, by name among the paused. */
+/** The classic list's order: by next run inside each group, by name among the paused. */
 export function routineSections(items: readonly RoutineView[]): { group: RoutineGroup; items: RoutineView[] }[] {
   return ORDER.map((group) => {
     const list = items.filter((r) => r.group === group);

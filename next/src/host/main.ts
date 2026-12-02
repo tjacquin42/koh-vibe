@@ -3,9 +3,9 @@
  * extension, two interfaces, never both — chosen in the settings
  * (`kohVibe.interface`), the new one by default (14/11).
  *
- * - new: Koh-Vibe 2's web views, over V1's engine without its views
+ * - new: the web views, over the engine without its tree views
  *   (extension.ts, engine.ts);
- * - classic: V1 as it was, its tree views included.
+ * - classic: the engine with its tree views, as Koh-Vibe 1 was.
  *
  * The engine — hooks, spool, sounds, folders — is the same under both, so
  * switching loses nothing; it takes a reload, since the engine is wired at

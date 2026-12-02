@@ -64,7 +64,7 @@ export function parseTarget(arg: unknown): MenuTarget | undefined {
 
 export interface MenuDeps {
   act(action: Action): Promise<ActionResult>;
-  /** The click on a conversation: V1 brings its tab forward. */
+  /** The click on a conversation: the engine brings its tab forward. */
   open(sessionId: string): void;
   sheet(sessionId: string): void;
   reopen(sessionId: string): void;
@@ -192,7 +192,7 @@ export async function runMenu(command: string, arg: unknown, deps: MenuDeps): Pr
         if (pid !== undefined) await act({ kind: 'process.copy', pid, what: command.endsWith('Pid') ? 'pid' : 'command' });
         return;
       case 'process.kill':
-        // The action finds it again and asks, with V1's wording (actions.ts).
+        // The action finds it again and asks, with the classic interface's wording (actions.ts).
         if (pid !== undefined) await act({ kind: 'process.kill', pid });
         return;
     }

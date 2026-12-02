@@ -1,13 +1,13 @@
 /**
  * Runs what the view asks to change (shared/actions.ts says which goes where).
  *
- * The shared files are written with V1's own functions — the same ones a V1
- * window calls, with the same merge — so a folder renamed here and a session
- * filed in a V1 window a second later both land. Nothing here writes the
- * spool or a session file: what touches a conversation is V1's command.
- * claude.ai is called through V1's API functions (cloud.ts); there is no V1
- * state to clash with there, only the shared list caches, refreshed after
- * each change.
+ * The shared files are written with the engine's own stores — the same ones
+ * the classic interface calls, with the same merge — so a folder renamed here
+ * and a session filed in another window a second later both land. Nothing
+ * here writes the spool or a session file: what touches a conversation is the
+ * engine's command. claude.ai is called through the engine's API functions
+ * (cloud.ts); nothing is kept of it but the shared list caches, refreshed
+ * after each change.
  */
 import type { ThemeState } from '../shared/theme';
 import { createFolder, deleteFolder, fileArtifacts, orderProjects, renameFolder } from '../../../src/artifacts/projects';
@@ -34,8 +34,8 @@ import type { Action, ActionResult, ArtifactOpen, EditorTabs, LanguageChoice, Se
 import type { CloudActions } from './cloud';
 import type { Located } from './processes';
 
-/** V1's menu commands on a conversation row (src/extension.ts). */
-export const V1_COMMANDS: Record<SessionCommand, string> = {
+/** The engine's commands on a conversation row (src/extension.ts). */
+export const SESSION_COMMAND_IDS: Record<SessionCommand, string> = {
   sleep: 'kohVibe.sleepSession',
   close: 'kohVibe.closeSession',
   unread: 'kohVibe.markUnread',
@@ -49,14 +49,15 @@ export interface ActionDeps {
   settingsFile: string;
   artifactProjectsFile: string;
   newId(): string;
-  hasCommand(command: string): Promise<boolean>;
+  /** Whether the engine started: its commands exist only then (engine.ts). */
+  engineRuns(): Promise<boolean>;
   run(command: string, ...args: unknown[]): Thenable<unknown>;
   copy(text: string, what: Copied): Thenable<void>;
   open(url: string): void;
   cloud: CloudActions;
   /** The process, read again at the click (processes.ts `locateProcess`). */
   locate(pid: number): Promise<Located | undefined>;
-  /** The editor's modal, with V1's wording; true to go ahead. */
+  /** The editor's modal, with the classic interface's wording; true to go ahead. */
   confirmKill(plan: KillPlan): Promise<boolean>;
   kill(targets: readonly SessionProcess[]): number;
   setEditorTabs(mode: EditorTabs): Thenable<void>;
@@ -72,14 +73,19 @@ export interface ActionDeps {
   ideTheme(mode: 'adapt' | 'restore'): Promise<void>;
 }
 
-/** The argument V1's tree passes its menu commands; V1 reads only the id (ui/tree.ts `sessionIdOfNode`). */
+/** The argument the classic tree passes its menu commands; the engine reads only the id (ui/tree.ts `sessionIdOfNode`). */
 const sessionNode = (id: string) => ({ kind: 'session', session: { id } });
 const groupNode = (id: string) => ({ kind: 'group', group: { id } });
 
 const OK: ActionResult = { ok: true };
 
-async function viaV1(deps: ActionDeps, command: string, ...args: unknown[]): Promise<ActionResult> {
-  if (!(await deps.hasCommand(command))) return { ok: false, error: 'v1-missing' };
+/**
+ * What touches a conversation's state goes through the engine's own commands:
+ * it holds what no file says — this window's tabs — and is the one writer of
+ * the spool.
+ */
+async function viaEngine(deps: ActionDeps, command: string, ...args: unknown[]): Promise<ActionResult> {
+  if (!(await deps.engineRuns())) return { ok: false, error: 'engine' };
   await deps.run(command, ...args);
   return OK;
 }
@@ -107,7 +113,7 @@ async function apply(a: Action, deps: ActionDeps): Promise<ActionResult> {
       await deleteGroupCommand(file, a.id);
       return OK;
     case 'folder.rules':
-      return viaV1(deps, a.mode === 'add' ? 'kohVibe.addFolderRule' : 'kohVibe.openFolderRules', groupNode(a.id));
+      return viaEngine(deps, a.mode === 'add' ? 'kohVibe.addFolderRule' : 'kohVibe.openFolderRules', groupNode(a.id));
     case 'folder.move':
       await reorderGroupsCommand(file, a.ids, a.before);
       return OK;
@@ -119,9 +125,9 @@ async function apply(a: Action, deps: ActionDeps): Promise<ActionResult> {
       // row to keep greyed — closing it is what it offers. The view shows no
       // moon there; a click that raced a move lands here.
       if (a.command === 'sleep' && !isFiled(await readGroups(deps.groupsFile), a.id)) return { ok: false, error: 'stale' };
-      return viaV1(deps, V1_COMMANDS[a.command], sessionNode(a.id));
+      return viaEngine(deps, SESSION_COMMAND_IDS[a.command], sessionNode(a.id));
     case 'session.new':
-      return a.folder === undefined ? viaV1(deps, 'kohVibe.newSession') : viaV1(deps, 'kohVibe.newSessionInGroup', groupNode(a.folder));
+      return a.folder === undefined ? viaEngine(deps, 'kohVibe.newSession') : viaEngine(deps, 'kohVibe.newSessionInGroup', groupNode(a.folder));
     case 'session.copyId':
       await deps.copy(a.id, 'id');
       return OK;
@@ -151,7 +157,7 @@ async function apply(a: Action, deps: ActionDeps): Promise<ActionResult> {
       await updateArtifactProjects(deps.artifactProjectsFile, (s) => fileArtifacts(s, a.slugs, a.project));
       return OK;
     case 'artifact.renameProject':
-      // V1's rule (artifacts/projects.ts): what the folder shows is filed into
+      // The engine's rule (artifacts/projects.ts): what the folder shows is filed into
       // it first, and the old name stays an alias of the new one.
       await updateArtifactProjects(deps.artifactProjectsFile, (s) => renameFolder(s, a.from, a.slugs, a.to));
       return OK;
@@ -188,7 +194,7 @@ async function apply(a: Action, deps: ActionDeps): Promise<ActionResult> {
       await deps.ideTheme(a.mode);
       return OK;
     case 'hooks.install':
-      return viaV1(deps, 'kohVibe.installHooks');
+      return viaEngine(deps, 'kohVibe.installHooks');
     case 'cloud.refresh':
       await deps.cloud.refresh(a.what, true);
       return OK;
@@ -202,7 +208,7 @@ async function apply(a: Action, deps: ActionDeps): Promise<ActionResult> {
     }
     case 'routine.pause': {
       const r = await deps.cloud.routine(a.id);
-      // Resuming a spent one-shot might run it at once, unasked (V1 `isSpent`).
+      // Resuming a spent one-shot might run it at once, unasked (`isSpent`).
       if (r === undefined || r.enabled !== a.paused || (!a.paused && isSpent(r, Date.now()))) return { ok: false, error: 'stale' };
       return viaCloud(deps, 'routines', () => deps.cloud.setRoutineEnabled(a.id, !a.paused));
     }

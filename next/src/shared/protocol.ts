@@ -3,7 +3,7 @@
  *
  * Shared by both sides and imported by both bundles, so it must stay free of
  * any runtime dependency: plain types plus the two guards below. The view
- * never sees the V1 types themselves — the host maps them to these shapes,
+ * never sees the engine's types themselves — the host maps them to these shapes,
  * which keeps the view's bundle free of `node:` and `vscode` imports and lets
  * the on-disk format evolve without touching the UI.
  */
@@ -67,7 +67,7 @@ export interface FolderView {
 export interface UsageWindowView {
   /** 0–100. */
   percent: number;
-  /** Epoch MILLISECONDS — the host converts V1's seconds. */
+  /** Epoch MILLISECONDS — the host converts the engine's seconds. */
   resetsAt?: number;
 }
 
@@ -125,7 +125,7 @@ export interface RoutineView {
   /** `owner/name` of each repository it works in. */
   repos: string[];
   /**
-   * A one-shot already fired or past due (V1 `isSpent`): nothing to run, and
+   * A one-shot already fired or past due (`isSpent`): nothing to run, and
    * never resumed — that might run it at once, unasked.
    */
   spent: boolean;
@@ -137,7 +137,7 @@ export type ProcessKind = 'mcp' | 'shell' | 'work';
 
 export interface ProcessView {
   pid: number;
-  /** The command line made readable (V1's `displayCommand`). */
+  /** The command line made readable (the engine's `displayCommand`). */
   label: string;
   kind: ProcessKind;
   /** Seconds since it started. */
@@ -156,7 +156,7 @@ export interface ProcessesView {
   bySession: Record<string, ProcessView[]>;
 }
 
-/** Tokens as the API counts them. `cacheRead` is most of the volume; V1 never saw it. */
+/** Tokens as the API counts them. `cacheRead` is most of the volume; the engine's own counters leave it out. */
 export interface TokenCount {
   input: number;
   output: number;
@@ -198,7 +198,7 @@ export interface ActivitySessionView {
 /**
  * What the transcripts say about the last hours (host/activity). Built only
  * while the cockpit is open: reading transcripts is the costliest thing the
- * V2 does.
+ * views ask for.
  */
 export interface ActivityView {
   at: number;
@@ -278,8 +278,8 @@ export interface ClosedView {
   project: string;
   closedAt: number;
   /**
-   * Whether V1 can bring it back: started in the editor or in a terminal.
-   * Elsewhere (SDK, unknown) V1 only explains it cannot — the row says so
+   * Whether the engine can bring it back: started in the editor or in a terminal.
+   * Elsewhere (SDK, unknown) the engine only explains it cannot — the row says so
    * instead of offering a click that leads nowhere.
    */
   resumable: boolean;
@@ -368,11 +368,13 @@ export interface ViewContext {
 
 /** Host → view. */
 /**
- * What a click on a closed conversation led to. `v1`: V1 took it and the
- * conversation is on its way — the view waits for it to show up again.
- * Anything else: nothing is coming, and the view stops waiting at once.
+ * What a click on a closed conversation led to. `opening`: the engine took
+ * it and the conversation is on its way — the view waits for it to show up
+ * again. Anything else: nothing is coming, and the view stops waiting at
+ * once — `unavailable` when the engine did not start, `gone` when the row is
+ * no longer in the history, `failed` when resuming threw.
  */
-export const REOPEN_OUTCOMES = ['v1', 'unavailable', 'gone', 'failed'] as const;
+export const REOPEN_OUTCOMES = ['opening', 'unavailable', 'gone', 'failed'] as const;
 export type ReopenOutcome = (typeof REOPEN_OUTCOMES)[number];
 
 export type HostMessage =
@@ -383,7 +385,7 @@ export type HostMessage =
   | { type: 'reopen'; sessionId: string; outcome: ReopenOutcome }
   /** The answer to the view's `act` of the same `req`. */
   | { type: 'acted'; req: number; result: ActionResult }
-  /** Opens a conversation's sheet in the cockpit (the sidebar's « sheet » button, or a click without V1). */
+  /** Opens a conversation's sheet in the cockpit (the sidebar's « sheet » button, or a click the engine could not take). */
   | { type: 'showSheet'; sessionId: string };
 
 /** View → host. */
@@ -394,11 +396,11 @@ export type ViewMessage =
   /** The tab the view now shows: the host reads only behind it what only it shows — the processes, the spending, the cloud lists. */
   | { type: 'tab'; tab: SidebarTab }
   /**
-   * Brings a conversation to the front. While V1 is installed the host hands
-   * the click to V1's own command, which owns the acknowledgement it writes.
+   * Brings a conversation to the front: the host hands the click to the
+   * engine's own command, which owns the acknowledgement it writes.
    */
   | { type: 'openSession'; sessionId: string }
-  /** A click on a « Recently closed » row: handed to V1's resume, like openSession. */
+  /** A click on a « Recently closed » row: handed to the engine's resume, like openSession. */
   | { type: 'reopenClosed'; sessionId: string }
   /** Opens the artifact's page on claude.ai in the browser — a link, nothing written. */
   | { type: 'openArtifact'; slug: string }
@@ -413,7 +415,7 @@ export type ViewMessage =
    */
   | { type: 'menu'; req: number; item: string; context: Record<string, unknown> };
 
-/** claude.ai's slugs, as V1 accepts them (artifacts/model.ts): they end up in a URL. */
+/** claude.ai's slugs, as the engine accepts them (artifacts/model.ts): they end up in a URL. */
 const SLUG = /^[A-Za-z0-9_-]{1,128}$/;
 
 /**

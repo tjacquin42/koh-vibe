@@ -146,7 +146,7 @@ describe('routine sections', () => {
     ...(nextRunAt === undefined ? {} : { nextRunAt }),
   });
 
-  it('keeps V1’s order: groups by time, by next run inside, by name among the paused', () => {
+  it('keeps the classic list’s order: groups by time, by next run inside, by name among the paused', () => {
     const s = routineSections([r('z', 'paused'), r('late', 'today', 9), r('early', 'today', 3), r('a', 'paused'), r('w', 'week', 50)]);
     expect(s.map((x) => [x.group, x.items.map((i) => i.id)])).toEqual([
       ['today', ['early', 'late']],

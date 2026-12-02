@@ -283,27 +283,44 @@ describe('activate', () => {
     expect(item?.command).toBe(`${SIDEBAR_VIEW}.focus`);
   });
 
-  it('hands a click on a conversation to V1, which owns what the click writes', async () => {
+  it('hands a click on a conversation to the engine, which owns what the click writes', async () => {
     start(ExtensionMode.Production);
     const got: unknown[] = [];
-    recorded.commands.set('kohVibe.focusSession', (s: unknown) => got.push(s));
+    recorded.commands.set('kohVibe.focusSessionById', (id: unknown) => got.push(id));
     const view = sidebar();
     const before = await fingerprint(home);
     await view.webview.receive({ type: 'openSession', sessionId: 'b' });
-    await vi.waitFor(() => expect(got).toHaveLength(1), { timeout: 1_000, interval: 10 });
-    expect(got[0]).toMatchObject({ id: 'b', cwd: '/work/b', status: 'waiting' });
+    await vi.waitFor(() => expect(got).toEqual(['b']), { timeout: 1_000, interval: 10 });
     expect(recorded.panels).toHaveLength(0);
     expect(await fingerprint(home)).toBe(before);
   });
 
-  it('opens the cockpit instead when V1 is not there', async () => {
+  it('opens the cockpit instead when the engine did not start', async () => {
+    engineDeps.current = async () => {
+      throw new Error('no engine');
+    };
     start(ExtensionMode.Production);
     const view = sidebar();
     await view.webview.receive({ type: 'openSession', sessionId: 'b' });
     await vi.waitFor(() => expect(recorded.panels).toHaveLength(1), { timeout: 1_000, interval: 10 });
   });
 
-  it('hands a closed conversation to V1 to resume, and tells the view', async () => {
+  it('writes to one output channel, under the product’s name, and hands it to the engine it starts', async () => {
+    // Two channels of the Output panel for one extension — the views' and the
+    // engine's — left whoever looked for a failure to guess which.
+    let given: vscode.OutputChannel | undefined;
+    engineDeps.current = async (_context, output) => {
+      given = output;
+      return fakeEngine();
+    };
+    start(ExtensionMode.Production);
+    await vi.waitFor(() => expect(given).toBeDefined());
+    expect(recorded.channels).toEqual(['Koh-Vibe']);
+    given?.appendLine('from the engine');
+    expect(recorded.output).toContain('from the engine');
+  });
+
+  it('hands a closed conversation to the engine to resume, and tells the view', async () => {
     start(ExtensionMode.Production);
     const got: unknown[] = [];
     recorded.commands.set('kohVibe.reopenSession', (e: unknown) => got.push(e));
@@ -313,18 +330,21 @@ describe('activate', () => {
     await view.webview.receive({ type: 'reopenClosed', sessionId: id });
     await vi.waitFor(() => expect(messages(view).some((m) => m.type === 'reopen')).toBe(true), { timeout: 1_000, interval: 10 });
     expect(got[0]).toMatchObject({ id, cwd: '/w', origin: 'vscode' });
-    expect(messages(view).find((m) => m.type === 'reopen')).toEqual({ type: 'reopen', sessionId: id, outcome: 'v1' });
+    expect(messages(view).find((m) => m.type === 'reopen')).toEqual({ type: 'reopen', sessionId: id, outcome: 'opening' });
     expect(await fingerprint(home)).toBe(before);
   });
 
-  it('says so when V1 is not there to resume it', async () => {
+  it('says so when the engine is not there to resume it', async () => {
+    engineDeps.current = async () => {
+      throw new Error('no engine');
+    };
     start(ExtensionMode.Production);
     const view = sidebar();
     await view.webview.receive({ type: 'reopenClosed', sessionId: '11111111-1111-4111-8111-111111111111' });
     await vi.waitFor(() => expect(messages(view).find((m) => m.type === 'reopen')).toMatchObject({ outcome: 'unavailable' }), { timeout: 1_000, interval: 10 });
   });
 
-  it('writes a folder through V1 stores and answers the view', async () => {
+  it('writes a folder through the engine’s stores and answers the view', async () => {
     start(ExtensionMode.Production);
     const view = sidebar();
     await view.webview.receive({ type: 'act', req: 7, action: { kind: 'folder.rename', id: 'g1', name: 'Renamed' } });
@@ -374,7 +394,7 @@ describe('activate', () => {
     expect(first?.type === 'init' && first.snapshot.hooksInstalled).toBe(false);
   });
 
-  it('says when it does, written as the V1 installer writes them', async () => {
+  it('says when it does, written as the installer writes them', async () => {
     await writeFile(claudeSettings.current ?? '', JSON.stringify(installHooks({}, '/x/.koh-vibe/bin/koh-vibe-bridge', '/x/.koh-vibe/bin/koh-vibe-rules')));
     start(ExtensionMode.Production);
     const view = sidebar();

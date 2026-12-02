@@ -56,7 +56,7 @@ export function App({ bridge, preview }: { bridge: Bridge; preview?: Preview }) 
   // Conversations being opened: their row spins until they are (reopen.ts).
   const [reopening, setReopening] = useState<Reopening>(() => new Map());
   // Why a click on a closed conversation brought nothing back, by conversation.
-  const { notices, show: showNotice, clear: clearNotice } = useNotices<Exclude<ReopenOutcome, 'v1'>>(NOTICE_MS);
+  const { notices, show: showNotice, clear: clearNotice } = useNotices<Exclude<ReopenOutcome, 'opening'>>(NOTICE_MS);
   // The cockpit's sheet: which conversation it shows (organisms/SessionSheet.tsx).
   const [sheet, setSheet] = useState<string | undefined>();
   // Actions waiting for the host's answer, by request number.
@@ -70,7 +70,7 @@ export function App({ bridge, preview }: { bridge: Bridge; preview?: Preview }) 
   // The snapshot last received, for what happens between two of them.
   const latest = useRef<Snapshot | undefined>(state?.snapshot);
   latest.current = state?.snapshot;
-  // A wait ends when the conversation is back, or when V1 lets go of it (reopen.ts).
+  // A wait ends when the conversation is back, or when the engine lets go of it (reopen.ts).
   const settle = useCallback((): void => {
     const snap = latest.current;
     if (snap !== undefined) setReopening((r) => settleReopening(r, snap, Date.now(), activeSessionId(snap)));
@@ -109,7 +109,7 @@ export function App({ bridge, preview }: { bridge: Bridge; preview?: Preview }) 
           pending.current.delete(m.req);
           return;
         case 'reopen': {
-          if (m.outcome === 'v1') return;
+          if (m.outcome === 'opening') return;
           // Nothing is on its way: stop the spinner now and say why, for a while.
           const { sessionId, outcome } = m;
           setReopening((r) => stopReopening(r, sessionId));

@@ -1,35 +1,35 @@
 /**
- * What the view can ask the extension to CHANGE — step 4, the end of read-only.
+ * What the view can ask the extension to CHANGE.
  *
  * Two kinds of change, and the split is the point:
  *
- * - The shared files (`groups.json`, `settings.json`) are written by the V2
- *   itself, through V1's own store modules. Those were built for several
- *   windows writing at once — re-read right before the rename, three-way
- *   merge, replayed when another window got there first — so the V2 is one
- *   more window, nothing new.
- * - What touches a conversation's state (put to sleep, close, start a
- *   new one) goes through V1's commands until the switch-over: V1 holds
- *   those sessions in memory and would write over anything done behind its
- *   back.
+ * - The shared files (`groups.json`, `settings.json`) are written by the
+ *   host itself, through the engine's store modules. Those were built for
+ *   several windows writing at once — re-read right before the rename,
+ *   three-way merge, replayed when another window got there first — so the
+ *   view's host is one more writer among them, nothing new.
+ * - What touches a conversation's state (put to sleep, close, start a new
+ *   one) goes through the engine's commands: it holds what no file says —
+ *   this window's tabs — and is the one writer of the spool.
  *
  * Every field is checked here, on the host side, before anything runs: the
- * ids end up in files and in V1's commands, the names in a shared file.
+ * ids end up in files and in the engine's commands, the names in a shared
+ * file.
  */
 import { parseTheme, type ThemeState } from './theme';
 import { isRecord } from './record';
 
-/** V1's folder palette (src/ui/colors.ts), by identifier. */
+/** The folder palette (src/ui/colors.ts), by identifier. */
 export const FOLDER_COLOR_IDS = ['blue', 'indigo', 'cyan', 'green', 'lime', 'yellow', 'orange', 'red', 'pink', 'purple'] as const;
 export type FolderColor = (typeof FOLDER_COLOR_IDS)[number];
 
-/** The boolean settings shared with V1 (settings/model.ts `AppSettingsToggle`). */
+/** The boolean settings of the shared file (settings/model.ts `AppSettingsToggle`). */
 export const SETTING_TOGGLES = ['animate', 'persistent', 'expireTemporary'] as const;
 export type SettingToggle = (typeof SETTING_TOGGLES)[number];
 
 /**
- * Handed to V1's commands, which own the conversation's state until the
- * switch-over. V1's « Remove from list » is not offered: dropped in the
+ * Handed to the engine's commands, which own the conversation's state. The
+ * classic interface's « Remove from list » is not offered: dropped in the
  * triage (14/11) — it only hid a row that came back on the next message,
  * and the trash does better for a finished conversation.
  */
@@ -37,7 +37,7 @@ export type SettingToggle = (typeof SETTING_TOGGLES)[number];
 const SESSION_COMMANDS = ['sleep', 'close', 'unread'] as const;
 export type SessionCommand = (typeof SESSION_COMMANDS)[number];
 
-/** V1's TabsMode (settings/tabs.ts), in the order its picker offers them. */
+/** The engine's TabsMode (settings/tabs.ts), in the order the classic picker offers them. */
 export const EDITOR_TABS = ['multiple', 'single', 'none'] as const;
 export type EditorTabs = (typeof EDITOR_TABS)[number];
 
@@ -49,7 +49,7 @@ export const MAX_NAME = 80;
 const MAX_PROJECTS = 500;
 /** claude.ai caps nothing we know of; a title longer than this is a paste gone wrong. */
 export const MAX_TITLE = 200;
-/** claude.ai's slugs, as V1 accepts them (artifacts/model.ts): they end up in a URL. */
+/** claude.ai's slugs, as the engine accepts them (artifacts/model.ts): they end up in a URL. */
 const SLUG = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_IDS = 200;
 
@@ -65,10 +65,10 @@ export type Action =
   | { kind: 'folder.rename'; id: string; name: string }
   /** `null` takes the color away. */
   | { kind: 'folder.color'; id: string; color: FolderColor | null }
-  /** The conversations in it stay, out of any folder — V1's rule. */
+  /** The conversations in it stay, out of any folder — the engine's rule. */
   | { kind: 'folder.delete'; id: string }
   /**
-   * A folder's rules (V1 groups/rules.ts): `add` opens a conversation filed
+   * A folder's rules (src/groups/rules.ts): `add` opens a conversation filed
    * there that writes the new rule, `open` shows the rules file.
    */
   | { kind: 'folder.rules'; id: string; mode: 'add' | 'open' }
@@ -80,28 +80,28 @@ export type Action =
    */
   | { kind: 'session.file'; ids: string[]; folder?: string; order: string[] }
   | { kind: 'session.command'; command: SessionCommand; id: string }
-  /** A new conversation, filed in `folder` once it shows up (V1 does both). */
+  /** A new conversation, filed in `folder` once it shows up (the engine does both). */
   | { kind: 'session.new'; folder?: string }
   | { kind: 'session.copyId'; id: string }
   | { kind: 'setting.toggle'; key: SettingToggle; on: boolean }
   /**
-   * 0–100; V1 stores 0–1. The volume is the only sound setting: the two
+   * 0–100; the engine stores 0–1. The volume is the only sound setting: the two
    * sounds themselves are fixed (Attente, Fin — decided in the triage).
    */
   | { kind: 'setting.volume'; percent: number }
   /** The editor's own tab bar (workbench.editor.showTabs) — not a Koh-Vibe file. */
   | { kind: 'setting.editorTabs'; mode: EditorTabs }
-  /** The V2's language, for its views; `auto` follows the editor's. */
+  /** The web views' language; `auto` follows the editor's. */
   | { kind: 'setting.language'; choice: LanguageChoice }
   /** Tab and view names beside their icons, in the sidebar and the cockpit alike. */
   /** A conversation's title cut on one line, or wrapped on two at most. */
   | { kind: 'setting.artifactOpen'; where: ArtifactOpen }
-  // ── claude.ai, through V1's own API functions (the cloud has no V1 state to clash with)
+  // ── claude.ai, through the engine's own API functions
   | { kind: 'artifact.rename'; slug: string; title: string }
   | { kind: 'artifact.pin'; slug: string; pinned: boolean }
   /** For good, for everyone who could see it: the view asks first. */
   | { kind: 'artifact.delete'; slug: string }
-  /** Files pages under a project of the Artifacts tab — `null` is « Other ». Local file, shared with V1. */
+  /** Files pages under a project of the Artifacts tab — `null` is « Other ». Local file, shared between windows. */
   | { kind: 'artifact.project'; slugs: string[]; project: string | null }
   /** A project folder renamed (15/11): `slugs` are the artifacts it shows, those there by their title included. */
   | { kind: 'artifact.renameProject'; from: string; to: string; slugs: string[] }
@@ -131,7 +131,7 @@ export type Action =
   | { kind: 'theme.set'; theme: ThemeState }
   /** The editor's own colours (host ide-theme.ts): Koh-Vibe's, or back to what they were. */
   | { kind: 'theme.ide'; mode: 'adapt' | 'restore' }
-  /** Koh-Vibe's hooks into Claude Code's settings — V1's installer, in a terminal. */
+  /** Koh-Vibe's hooks into Claude Code's settings — the engine's installer, in a terminal. */
   | { kind: 'hooks.install' }
   /** Asks claude.ai again now, rather than at the shared five-minute pace. */
   | { kind: 'cloud.refresh'; what: 'artifacts' | 'routines' }
@@ -145,21 +145,21 @@ export type Action =
   | { kind: 'process.kill'; pid: number };
 
 /**
- * Why an action did not land. `v1-missing`: it goes through V1, which is not
- * there. `cloud`: claude.ai said no, or could not be reached — the output
- * channel says which call and why. `stale`: what the row showed is no longer
- * true (a routine paused or spent meanwhile, a process gone), so nothing was
- * done. `failed`: the write or the command threw. A folder gone in the
- * meantime is not an error: V1's merge drops the change, as it does between
- * two V1 windows.
+ * Why an action did not land. `engine`: it is the engine's to do, and the
+ * engine did not start — the output channel says why. `cloud`: claude.ai
+ * said no, or could not be reached — the output channel says which call and
+ * why. `stale`: what the row showed is no longer true (a routine paused or
+ * spent meanwhile, a process gone), so nothing was done. `failed`: the write
+ * or the command threw. A folder gone in the meantime is not an error: the
+ * merge drops the change, as it does between two windows.
  */
-export const ACTION_ERRORS = ['v1-missing', 'cloud', 'stale', 'failed'] as const;
+export const ACTION_ERRORS = ['engine', 'cloud', 'stale', 'failed'] as const;
 export type ActionError = (typeof ACTION_ERRORS)[number];
 
 /** `count`: how many things an action changed, when it says (the tidying agent's moves). */
 export type ActionResult = { ok: true; count?: number } | { ok: false; error: ActionError };
 
-/** Session and folder ids: V1 writes UUIDs, but older files may hold other shapes. Never empty, never a path. */
+/** Session and folder ids: the engine writes UUIDs, but older files may hold other shapes. Never empty, never a path. */
 function isId(v: unknown): v is string {
   return typeof v === 'string' && v.length > 0 && v.length <= 128 && !/[/\\\0]/.test(v);
 }

@@ -99,7 +99,7 @@ export function fold(s: string): string {
   return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
-/** The unfiled list's key, wherever a folder id is expected — never a folder id itself (V1 writes UUIDs). */
+/** The unfiled list's key, wherever a folder id is expected — never a folder id itself (folder ids are UUIDs). */
 export const UNFILED = 'unfiled';
 
 /** Every listed conversation's folder id; `UNFILED` for the temporary ones. */

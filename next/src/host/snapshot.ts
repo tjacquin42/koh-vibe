@@ -1,14 +1,13 @@
 /**
  * Builds what the view shows, from koh-vibe's state on disk — READ ONLY.
  *
- * While V1 is installed it owns `~/.koh-vibe`: it drains the spool, writes
- * the sessions, refreshes the usage and cloud caches. Two writers would race
- * for the same events, so this module only ever imports V1's *read* paths
- * (`readSessions`, `readGroups`, `readClosed`, `readUsage`) and parses the
- * cloud caches itself instead of going through `Feed`, which refreshes them.
- * `test/snapshot.test.ts` checks that a build leaves the directory untouched.
- * Since step 4 the V2 does refresh the cloud caches, as V1 does — but apart,
- * from cloud.ts, and only while a tab shows them; a build itself never writes.
+ * The engine owns `~/.koh-vibe`: it drains the spool, writes the sessions,
+ * refreshes the usage. A snapshot is a look at what it wrote, so this module
+ * only ever imports the *read* paths (`readSessions`, `readGroups`,
+ * `readClosed`, `readUsage`) and parses the cloud caches itself instead of
+ * going through `Feed`, which refreshes them — that is cloud.ts's, and only
+ * while a tab shows them. `test/snapshot.test.ts` checks that a build leaves
+ * the directory untouched.
  */
 import { isSpent } from '../../../src/routines/schedule';
 import { readFile } from 'node:fs/promises';
@@ -53,7 +52,7 @@ import type {
 const STATUS_ORDER: Record<Status, number> = { waiting: 0, running: 1, done_unseen: 2, idle: 3 };
 
 /**
- * V1's dashboard order (ui/tree.ts `compareSessions`), restated here rather
+ * The classic list's order (ui/tree.ts `compareSessions`), restated here rather
  * than imported: that module drags the whole VSCode tree with it. Open
  * sessions first, by status then recency; ended ones last, latest ended first.
  *
@@ -106,7 +105,7 @@ function toSessionView(s: Session): SessionView {
 /**
  * @param titles claude.ai's own title of each artifact on its list, by slug:
  *   an artifact filed in a folder reads under it, renamed since or not — and
- *   under the title it was filed with once the list no longer holds it (V1's
+ *   under the title it was filed with once the list no longer holds it (the engine's
  *   rule, ui/tree.ts `folderArtifacts`).
  */
 function foldersOf(groups: GroupsState, sessions: readonly SessionView[], titles: ReadonlyMap<string, string> = new Map()): { folders: FolderView[]; unfiled: string[] } {
@@ -141,7 +140,7 @@ function foldersOf(groups: GroupsState, sessions: readonly SessionView[], titles
 }
 
 /**
- * V1 carries a reset deadline in SECONDS since the epoch; the view counts in
+ * The engine carries a reset deadline in SECONDS since the epoch; the view counts in
  * milliseconds like everything else in it.
  */
 function windowView(w: UsageWindow): UsageWindowView {
@@ -160,12 +159,12 @@ function toSettingsView(s: AppSettings): SettingsView {
     animate: s.animate,
     persistent: s.persistent,
     expireTemporary: s.expireTemporary,
-    // V1 keeps the volume as afplay takes it, 0–1; the view shows a percentage.
+    // The engine keeps the volume as afplay takes it, 0–1; the view shows a percentage.
     volume: Math.round(s.volume * 100),
   };
 }
 
-/** Same reading as V1's `Feed.cached`, without the refresh that writes the file. */
+/** Same reading as the engine's `Feed.cached`, without the refresh that writes the file. */
 async function readCache<T>(file: string, isItem: (v: unknown) => v is T): Promise<{ at: number; items: T[] } | undefined> {
   let parsed: unknown;
   try {
@@ -205,7 +204,7 @@ const RUN_STALE_MS = 12 * 3_600_000;
 
 /**
  * A temporary conversation — in no folder — leaves the list a day after its
- * last activity when the setting says so (V1's store/temporary.ts). The view
+ * last activity when the setting says so (the engine's store/temporary.ts). The view
  * shows when, so the departure is never a surprise.
  */
 function withExpiry(sessions: readonly SessionView[], unfiled: readonly string[], settings: AppSettings): SessionView[] {
@@ -227,8 +226,8 @@ export interface SnapshotExtras {
   /** The sheet of the conversation the cockpit shows, built after the activity it reads from. */
   sheet?: () => Promise<SessionSheetView | undefined>;
   /**
-   * V1's per-conversation transcript readings, kept between builds so each
-   * one reads only what was appended. With it, a conversation is named as V1
+   * The engine's per-conversation transcript readings, kept between builds so each
+   * one reads only what was appended. With it, a conversation is named as the classic list
    * names it (transcript/reader.ts): the title chosen, else Claude's, else
    * the last thing asked, the summary, the first thing asked. Without it,
    * only the rare title the session file carries — « DEV » everywhere for
@@ -246,7 +245,7 @@ export interface SnapshotExtras {
   /**
    * The conversations whose tab the editor restored in this window (15/11):
    * a reload stops every process, so the hooks mark them all ended, while
-   * their tabs are still there. They show open, as V1 shows them
+   * their tabs are still there. They show open, as the classic list shows them
    * (claude/dormant.ts `shownSession`), not greyed.
    */
   restored?: ReadonlySet<string>;
@@ -255,8 +254,8 @@ export interface SnapshotExtras {
 }
 
 /**
- * The title and branch V1's transcript reader finds — and nothing else: the
- * same pass sets V1's token counters, which leave out the cache and read two
+ * The title and branch the engine's transcript reader finds — and nothing else: the
+ * same pass sets the engine's token counters, which leave out the cache and read two
  * to six hundred times low; the session keeps whatever counters it had.
  */
 export async function namesFrom(sessions: Map<string, Session>, transcripts: Map<string, TranscriptStats>): Promise<void> {
@@ -280,7 +279,7 @@ export async function buildSnapshot(home: string, now: number, extras: SnapshotE
     readCache(routinesFile(home), isRoutine),
     readSettings(settingsFile(home)),
   ]);
-  // Read only: V1's own reader, which opens each transcript and writes nothing.
+  // Read only: the engine's own reader, which opens each transcript and writes nothing.
   if (extras.transcripts !== undefined) await namesFrom(all, extras.transcripts);
   for (const id of extras.restored ?? []) {
     const onDisk = all.get(id);

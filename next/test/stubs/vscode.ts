@@ -123,6 +123,8 @@ export const recorded = {
   commands: new Map<string, (...args: unknown[]) => unknown>(),
   panels: [] as FakePanel[],
   output: [] as string[],
+  /** The output channels opened, by name. */
+  channels: [] as string[],
   statusItems: [] as FakeStatusBarItem[],
   opened: [] as string[],
   clipboard: [] as string[],
@@ -138,6 +140,7 @@ export const recorded = {
     this.commands.clear();
     this.panels.length = 0;
     this.output.length = 0;
+    this.channels.length = 0;
     this.statusItems.length = 0;
     this.opened.length = 0;
   },
@@ -148,7 +151,8 @@ export const window = {
     recorded.statusMessages.push(text);
     return { dispose: () => undefined };
   },
-  createOutputChannel(_name: string) {
+  createOutputChannel(name: string) {
+    recorded.channels.push(name);
     return { appendLine: (line: string) => recorded.output.push(line), dispose: () => undefined };
   },
   registerWebviewViewProvider(id: string, provider: ViewProvider, options?: { webviewOptions?: { retainContextWhenHidden?: boolean } }) {

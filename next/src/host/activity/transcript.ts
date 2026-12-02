@@ -8,7 +8,7 @@
  *  - an assistant message is written once per content block, and every copy
  *    carries the WHOLE message's usage — summed per line it counts several
  *    times over; it has to be keyed by the message id;
- *  - `cache_read_input_tokens` is most of the volume. V1 adds only input and
+ *  - `cache_read_input_tokens` is most of the volume. The engine's counter adds only input and
  *    output, which is why its counter reads two to six hundred times low.
  */
 import { isRecord } from '../../../../src/lib/json';

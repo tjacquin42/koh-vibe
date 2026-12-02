@@ -54,7 +54,7 @@ export function registerCloudViews(
   // Where a failed call says what failed. The endpoints are undocumented; the
   // day one changes, this channel is the only place that tells which call
   // broke, and how (cloud/log.ts).
-  const channel = vscode.window.createOutputChannel('Koh-Vibe');
+  const channel = views.output();
   const cloud: CloudDeps = {
     send: logged(send, (line) => channel.appendLine(line)),
     credentials: () => readCredentials(),

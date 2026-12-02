@@ -9,7 +9,7 @@ export interface StatusText {
 }
 
 /**
- * The counter in the status bar, as V1 draws it: waiting, working, finished;
+ * The counter in the status bar, as the classic interface draws it: waiting, working, finished;
  * a plain total when none of the three; nothing at all with no conversation.
  * Ended conversations count for nothing — they are history, not work.
  */
@@ -28,9 +28,9 @@ export function statusText(snap: Snapshot): StatusText | undefined {
 }
 
 export function createStatusBar(): { update(snap: Snapshot): void; dispose(): void } {
-  // Priority just under V1's (50) so the two sit side by side while both run.
+  // Where the classic interface puts its own, one step lower: only one of the two is ever shown.
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 49);
-  item.name = 'Koh-Vibe Next';
+  item.name = 'Koh-Vibe';
   item.command = `${SIDEBAR_VIEW}.focus`;
   return {
     update(snap) {
@@ -41,7 +41,7 @@ export function createStatusBar(): { update(snap: Snapshot): void; dispose(): vo
       }
       item.text = s.text;
       item.tooltip =
-        s.total > 1 ? vscode.l10n.t('Koh-Vibe Next — {0} sessions', s.total) : vscode.l10n.t('Koh-Vibe Next — {0} session', s.total);
+        s.total > 1 ? vscode.l10n.t('Koh-Vibe — {0} sessions', s.total) : vscode.l10n.t('Koh-Vibe — {0} session', s.total);
       item.backgroundColor = s.waiting > 0 ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
       item.show();
     },

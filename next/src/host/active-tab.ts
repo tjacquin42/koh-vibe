@@ -1,10 +1,10 @@
 /**
  * The conversation whose tab is in front (14/11): the list marks its row, so
- * one always knows which conversation is selected — V1's « reveal the active
- * session », read with V1's own helpers.
+ * one always knows which conversation is selected — the classic « reveal the active
+ * session », read with the engine's own helpers.
  *
  * The editor's memento is the only table that ties a tab to a conversation
- * (V1 claude/reveal.ts). Reading it starts a `sqlite3`: it is read again at
+ * (src/claude/reveal.ts). Reading it starts a `sqlite3`: it is read again at
  * most every two seconds while the tabs are moving — the editor writes it a
  * little after a tab opens — and once a minute when they are still (16/11):
  * every build asked for it, one every few seconds, in every window, for a
@@ -52,7 +52,7 @@ export class ActiveTab {
 
   /**
    * The conversations whose tab is open in this window (15/11), read the way
-   * V1 reads its restored tabs (extension.ts `refreshDormant`): the memento
+   * The engine reads its restored tabs (extension.ts `refreshDormant`): the memento
    * ties a tab to its conversation, and only a title still on a Claude tab
    * counts — the memento is persisted state, and may still hold a tab closed
    * a moment ago.

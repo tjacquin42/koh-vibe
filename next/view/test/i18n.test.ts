@@ -36,7 +36,7 @@ const ACTIVITY = valuesOf<Exclude<ActivityKind, 'tool'>>({ prompt: true, text: t
  */
 const BUILT: Record<string, readonly string[]> = {
   'act.': ACTION_ERRORS,
-  'closed.': REOPEN_OUTCOMES.filter((o) => o !== 'v1'),
+  'closed.': REOPEN_OUTCOMES.filter((o) => o !== 'opening'),
   'cockpit.view.': COCKPIT_VIEWS,
   // A tool call shows its tool's name, not a word.
   'feed.': ACTIVITY,

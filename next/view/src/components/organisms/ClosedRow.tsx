@@ -4,13 +4,13 @@ import { formatAge } from '../../format';
 import { menuContext } from '../../lib/menu-context';
 import { Dot, Icon } from '../atoms/Icon';
 
-/** A closed conversation, in the Archives: a click brings it back when V1 has something to resume it from. */
+/** A closed conversation, in the Archives: a click brings it back when there is something to resume it from. */
 export function ClosedRow({ ctx, c }: { ctx: ViewCtx; c: ClosedView }) {
   const { t, now } = ctx;
   const title = c.title ?? c.project;
   const age = <span className="tm">{formatAge(now - c.closedAt, t)}</span>;
   if (!c.resumable) {
-    // Started outside the editor and the terminal: V1 has nothing to resume it from.
+    // Started outside the editor and the terminal: nothing to resume it from.
     return (
       <div className="row closed-row" data-flip={c.sessionId} data-flip-parent="closed" data-kv-menu={menuContext('kvnClosed', { kvnSessionId: c.sessionId, kvnResumable: false })}>
         <Dot tone="ended" animate={false} />

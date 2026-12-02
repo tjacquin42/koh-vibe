@@ -18,7 +18,7 @@ export interface WatchOptions {
 
 /**
  * The spool (`events/`) churns with every hook and means nothing to the view
- * until V1 drains it into `sessions/` — which is watched. Temporary files are
+ * until the engine drains it into `sessions/` — which is watched. Temporary files are
  * the other half of an atomic write; the rename that follows is what counts.
  */
 export function isRelevant(relative: string | null): boolean {

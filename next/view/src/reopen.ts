@@ -2,7 +2,7 @@
  * The wait after a click that brings a conversation forward: a row in the
  * sessions, live or greyed, or a « Recently closed » one.
  *
- * V1 does the work (open-session.ts on the host side); this only decides how
+ * The engine does the work (open-session.ts on the host side); this only decides how
  * long the row shows a spinner: until the click has had its whole effect
  * (15/11) — a conversation of the editor open again AND its tab in front, one
  * elsewhere (a terminal) open again. Even a live conversation takes a moment
@@ -15,7 +15,7 @@
  */
 import type { Snapshot } from '../../src/shared/protocol';
 
-/** Twice V1's own wait: a resume may have to open a window first. */
+/** Twice the engine's own wait: a resume may have to open a window first. */
 export const REOPEN_WAIT_MS = 60_000;
 
 /** What ends a wait: the conversation open again, or open with its tab in front. */

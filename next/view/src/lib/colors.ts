@@ -1,4 +1,4 @@
-/** V1's neutral folder colors, drawn from the Koh palette. Unknown ids show no color. */
+/** The neutral folder colors, drawn from the Koh palette. Unknown ids show no color. */
 export const FOLDER_COLORS: Record<string, string> = {
   blue: '#5CC8F0',
   indigo: '#8A9BFF',

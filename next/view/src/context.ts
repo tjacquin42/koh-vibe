@@ -20,10 +20,10 @@ export interface ViewCtx {
   toggle(key: string): void;
   /** Folds or unfolds several sections at once. */
   setFolded(keys: readonly string[], folded: boolean): void;
-  /** Conversations V1 is bringing back: their row spins until they are open again. */
+  /** Conversations the engine is bringing back: their row spins until they are open again. */
   reopening: ReadonlySet<string>;
   /** Why the last click on that row brought nothing back, for a few seconds. */
-  reopenNotice(sessionId: string): Exclude<ReopenOutcome, 'v1'> | undefined;
+  reopenNotice(sessionId: string): Exclude<ReopenOutcome, 'opening'> | undefined;
   reopen(sessionId: string): void;
   /** A change, answered by the host; a refusal is already shown when it resolves. */
   act(action: Action): Promise<ActionResult>;
@@ -37,7 +37,7 @@ export interface ViewCtx {
    */
   show(sessionId: string): void;
   /**
-   * Goes to a conversation, from anywhere (15/11): V1 brings its tab
+   * Goes to a conversation, from anywhere (15/11): the engine brings its tab
    * forward, and whatever was clicked shows it loading until it is in front
    * (`reopening`) — any button that opens a conversation goes through here.
    */

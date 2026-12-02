@@ -1,5 +1,5 @@
 /**
- * The view's strings. English is the default and the fallback, as in V1:
+ * The view's strings. English is the default and the fallback, as in the engine:
  * a language with no translation, or a key missing from one, shows English —
  * never an empty string or a raw key.
  */
@@ -31,7 +31,7 @@ const en = {
   'action.cancel': 'Cancel',
   'action.close': 'Close',
   'menu.label': 'Actions',
-  'act.v1-missing': 'This goes through Koh-Vibe (V1) until the switch-over, and it is not installed here.',
+  'act.engine': 'Koh-Vibe’s engine did not start, so this cannot be done. The « Koh-Vibe » output says why.',
   'act.failed': 'That did not go through. Nothing was changed.',
   'act.cloud': 'claude.ai did not take it (signed out, or refused). The « Koh-Vibe Next » output says why.',
   'act.stale': 'That changed in the meantime: nothing was done. The list is up to date again.',
@@ -180,7 +180,7 @@ const en = {
   'settings.persistent.hint': 'When you close a conversation’s tab:\n- On: its row stays in the list, greyed; a click reopens it.\n- Off: it goes to the Archives, unless it is in a folder, where it stays greyed.',
   'settings.expireTemporary': 'Conversations in no folder expire after 24 h',
   'settings.expireTemporary.hint': 'A conversation in no folder is closed after 24 h without activity, its tab too. You find it in the Archives.',
-  'settings.shared': 'Shared with Koh-Vibe (V1) and every window.',
+  'settings.shared': 'Shared with every window of the editor, and with the classic interface.',
   'cockpit.title': 'Cockpit',
   'preview.banner': 'Browser preview, sample data',
   'tab.sessions': 'Sessions',
@@ -206,7 +206,7 @@ const en = {
   'closed.reopen': 'resume',
   'closed.reopening': 'resuming…',
   'closed.elsewhere': 'ran outside the editor and the terminal',
-  'closed.unavailable': 'Resuming goes through Koh-Vibe (V1) until the switch-over, and it is not installed here.',
+  'closed.unavailable': 'Koh-Vibe’s engine did not start, so nothing can be resumed. The « Koh-Vibe » output says why.',
   'closed.gone': 'This conversation is no longer in the list.',
   'closed.failed': 'Koh-Vibe could not resume it.',
   'info.button': 'Conversation info',
@@ -228,7 +228,7 @@ const en = {
   'artifacts.recent': 'Recent',
   'artifacts.byProject': 'By project',
   'artifacts.other': 'Other',
-  'artifacts.none': 'No artifact read yet. V1 fetches them from claude.ai.',
+  'artifacts.none': 'No artifact fetched from claude.ai yet.',
   'artifacts.untitled': 'Untitled',
   'artifacts.open': 'Open on claude.ai',
   'routines.today': 'Today',
@@ -244,7 +244,7 @@ const en = {
   'routines.once': 'Runs once',
   'routines.recurring': 'Recurring',
   'routines.idle': 'Will not run while paused',
-  'routines.none': 'No routine read yet. V1 fetches them from claude.ai.',
+  'routines.none': 'No routine fetched from claude.ai yet.',
   'processes.none': 'No conversation is running anything.',
   'processes.reading': 'Reading the process table…',
   'processes.unfoldAll': 'Unfold all',
@@ -322,7 +322,7 @@ const fr: Dict = {
   'action.cancel': 'Annuler',
   'action.close': 'Fermer',
   'menu.label': 'Actions',
-  'act.v1-missing': 'Pour l’instant, cette action passe par Koh-Vibe (V1), qui n’est pas installé ici.',
+  'act.engine': 'Le moteur de Koh-Vibe n’a pas démarré : cette action est impossible. Le panneau Sortie « Koh-Vibe » donne la raison.',
   'act.failed': 'Ça n’a pas abouti. Rien n’a été changé.',
   'act.cloud': 'claude.ai a refusé ou n’a pas répondu. Le panneau Sortie « Koh-Vibe Next » donne la raison.',
   'act.stale': 'Ça a changé entre-temps, donc rien n’a été fait. La liste est à jour.',
@@ -471,7 +471,7 @@ const fr: Dict = {
   'settings.persistent.hint': 'Quand tu fermes l’onglet d’une conversation :\n- Activé : sa ligne reste dans la liste, grisée ; un clic la rouvre.\n- Désactivé : elle part dans les Archives, sauf si elle est dans un dossier : là, elle reste grisée.',
   'settings.expireTemporary': 'Les conversations hors dossier expirent après 24 h',
   'settings.expireTemporary.hint': 'Une conversation qui n’est dans aucun dossier est fermée après 24 h sans activité, onglet compris. Tu la retrouves dans les Archives.',
-  'settings.shared': 'Ces réglages sont communs à toutes les fenêtres de l’éditeur, et à Koh-Vibe (V1).',
+  'settings.shared': 'Ces réglages sont communs à toutes les fenêtres de l’éditeur, et à l’interface classique.',
   'cockpit.title': 'Cockpit',
   'preview.banner': 'Aperçu navigateur, données d’exemple',
   'tab.sessions': 'Sessions',
@@ -497,7 +497,7 @@ const fr: Dict = {
   'closed.reopen': 'reprendre',
   'closed.reopening': 'reprise…',
   'closed.elsewhere': 'lancée ailleurs que dans l’éditeur ou le terminal',
-  'closed.unavailable': 'Pour l’instant, la reprise passe par Koh-Vibe (V1), qui n’est pas installé ici.',
+  'closed.unavailable': 'Le moteur de Koh-Vibe n’a pas démarré : rien ne peut être repris. Le panneau Sortie « Koh-Vibe » donne la raison.',
   'closed.gone': 'Cette conversation n’est plus dans la liste.',
   'closed.failed': 'Koh-Vibe n’a pas pu la reprendre.',
   'info.button': 'Infos de la conversation',

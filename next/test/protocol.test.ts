@@ -37,7 +37,7 @@ describe('isHostMessage', () => {
     expect(isHostMessage({ type: 'snapshot', snapshot: {} })).toBe(true);
     expect(isHostMessage({ type: 'init', snapshot: {}, context: {} })).toBe(true);
     expect(isHostMessage({ type: 'init', snapshot: {} })).toBe(false);
-    expect(isHostMessage({ type: 'reopen', sessionId: 'c', outcome: 'v1' })).toBe(true);
+    expect(isHostMessage({ type: 'reopen', sessionId: 'c', outcome: 'opening' })).toBe(true);
     expect(isHostMessage({ type: 'reopen', sessionId: 'c', outcome: 'maybe' })).toBe(false);
     expect(isHostMessage({ type: 'showSheet', sessionId: 'c' })).toBe(true);
     expect(isHostMessage({ type: 'other' })).toBe(false);

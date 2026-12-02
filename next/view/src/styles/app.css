@@ -1,5 +1,5 @@
 /* Koh, night on the island. Coral = what is waiting for you, lagoon = working,
-   sea green = finished. Same tokens as the V2 prototype. */
+   sea green = finished. Same tokens as the first prototype. */
 :root {
   --bg: #14121f;
   --surface: #1d1a2c;
@@ -178,7 +178,7 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .dot.tone-run { color: var(--run); }
 .dot.tone-done { color: var(--done); }
 @keyframes spin { to { transform: rotate(360deg); } }
-/* The status rings, as V1 turns them: waiting in and out, working steadily; still, the opening at the top. */
+/* The status rings, as the classic list turns them: waiting in and out, working steadily; still, the opening at the top. */
 .dot .turn-wait, .dot .turn-run, .dot .still { transform-box: view-box; transform-origin: 8px 8px; transform: rotate(-90deg); }
 .dot .turn-wait { animation: ring-turn 3.1s cubic-bezier(.5, 0, .5, 1) infinite; }
 .dot .turn-run { animation: ring-turn 4.2s linear infinite; }
@@ -382,7 +382,7 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
   .dot .turn-wait, .dot .turn-run { animation: none; }
 }
 
-/* « Recently closed »: a click resumes through V1, the row spins meanwhile. */
+/* « Recently closed »: a click resumes through the engine, the row spins meanwhile. */
 .closed-row .sub { font-size: 11.5px; color: var(--muted); }
 .closed-row .busy { color: var(--run); }
 .closed-row:disabled { cursor: progress; }

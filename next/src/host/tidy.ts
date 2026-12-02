@@ -5,7 +5,7 @@
  * It only proposes. It runs with no tool at all and answers a list of moves
  * (`{"moves":[{"slug","project"}]}`); every move is checked here — the page
  * exists, the project is a sane name — and the whole is written in one go to
- * the local project filing (artifact-projects.json, through V1's store).
+ * the local project filing (artifact-projects.json, through the engine's store).
  * Nothing changes on claude.ai.
  *
  * It runs on the subscription, not the API: Claude Code in print mode, with
@@ -90,7 +90,7 @@ export function parseMoves(answer: string, items: readonly TidyItem[]): Move[] {
   return [...out.values()];
 }
 
-/** Every move in one write, grouped by project (V1's merge keeps another window's filing). */
+/** Every move in one write, grouped by project (the engine's merge keeps another window's filing). */
 export async function applyMoves(file: string, moves: readonly Move[]): Promise<void> {
   if (moves.length === 0) return;
   const byProject = new Map<string, string[]>();

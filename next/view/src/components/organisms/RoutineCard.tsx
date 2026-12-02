@@ -11,7 +11,7 @@ export function RoutineCard({ ctx, r }: { ctx: ViewCtx; r: RoutineView }) {
   const { t, now, language } = ctx;
   const [asking, setAsking] = useState(false);
   const live = r.group !== 'paused';
-  // V1's rules: only an active, unspent routine runs; a spent one-shot is never resumed.
+  // The engine's rules: only an active, unspent routine runs; a spent one-shot is never resumed.
   const canRun = r.enabled && !r.spent;
   return (
     <div

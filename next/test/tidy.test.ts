@@ -30,7 +30,7 @@ describe('the tidying agent', () => {
     expect(parseMoves('{"moves": 3}', items)).toEqual([]);
   });
 
-  it('files every move in one write, through V1 store', async () => {
+  it('files every move in one write, through the engine’s store', async () => {
     const home = await makeHome();
     const file = join(home, 'artifact-projects.json');
     await applyMoves(file, [

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { readGroups } from '../../src/groups/store';
 import { readSettings } from '../../src/settings/store';
 import { parseAction, type Action } from '../src/shared/actions';
-import { runAction, V1_COMMANDS, type ActionDeps } from '../src/host/actions';
+import { runAction, SESSION_COMMAND_IDS, type ActionDeps } from '../src/host/actions';
 import { readArtifactProjects } from '../../src/artifacts/projects-store';
 import type { SessionProcess } from '../../src/process/classify';
 import type { Routine } from '../../src/routines/model';
@@ -21,7 +21,7 @@ function deps(over: Partial<ActionDeps> = {}): ActionDeps {
     groupsFile: join(home, 'groups.json'),
     settingsFile: join(home, 'settings.json'),
     newId: () => `new-${++n}`,
-    hasCommand: async () => true,
+    engineRuns: async () => true,
     run: async (cmd, ...args) => {
       calls.push([cmd, ...args]);
     },
@@ -101,7 +101,7 @@ beforeEach(async () => {
   routine = { id: 'r1', name: 'Daily', enabled: true, fired: false, cron: '0 7 * * *', repos: [] };
 });
 
-describe('folders, written through V1 stores', () => {
+describe('folders, written through the engine’s stores', () => {
   it('creates, renames, colors and deletes a folder', async () => {
     expect(await run({ kind: 'folder.create', name: 'Video' })).toEqual({ ok: true });
     expect((await groups()).groups.map((g) => g.name)).toEqual(['First', 'Second', 'Video']);
@@ -128,18 +128,18 @@ describe('folders, written through V1 stores', () => {
     expect((await groups()).assignments['c']).toBeUndefined();
   });
 
-  it('keeps what another window wrote meanwhile, like any V1 window', async () => {
+  it('keeps what another window wrote meanwhile, like any other window', async () => {
     const file = join(home, 'groups.json');
     const raw = JSON.parse(await readFile(file, 'utf8')) as { groups: { id: string; name: string; order: number }[] };
-    raw.groups.push({ id: 'other', name: 'From V1', order: 2 });
+    raw.groups.push({ id: 'other', name: 'From another window', order: 2 });
     await writeFile(file, JSON.stringify(raw));
     await run({ kind: 'folder.rename', id: 'g1', name: 'Renamed' });
-    expect((await groups()).groups.map((g) => g.name)).toEqual(['Renamed', 'Second', 'From V1']);
+    expect((await groups()).groups.map((g) => g.name)).toEqual(['Renamed', 'Second', 'From another window']);
   });
 });
 
-describe('settings, written through V1 store', () => {
-  it('toggles and sets the volume in V1 units', async () => {
+describe('settings, written through the engine’s store', () => {
+  it('toggles and sets the volume in the units the settings file keeps', async () => {
     await run({ kind: 'setting.toggle', key: 'persistent', on: false });
     await run({ kind: 'setting.volume', percent: 75 });
     const s = await readSettings(join(home, 'settings.json'));
@@ -157,8 +157,8 @@ describe('settings, written through V1 store', () => {
   });
 });
 
-describe('what goes through V1 commands', () => {
-  it('hands conversation actions to V1 with the node shape its menus pass', async () => {
+describe('what goes through the engine’s commands', () => {
+  it('hands conversation actions to the engine with the node shape its menus pass', async () => {
     await run({ kind: 'session.command', command: 'sleep', id: 'a' });
     await run({ kind: 'session.command', command: 'close', id: 'a' });
     // In no folder too: shown unread again, wherever it is (19/11).
@@ -168,8 +168,8 @@ describe('what goes through V1 commands', () => {
     await run({ kind: 'folder.rules', id: 'g1', mode: 'add' });
     await run({ kind: 'folder.rules', id: 'g1', mode: 'open' });
     expect(calls).toEqual([
-      [V1_COMMANDS.sleep, { kind: 'session', session: { id: 'a' } }],
-      [V1_COMMANDS.close, { kind: 'session', session: { id: 'a' } }],
+      [SESSION_COMMAND_IDS.sleep, { kind: 'session', session: { id: 'a' } }],
+      [SESSION_COMMAND_IDS.close, { kind: 'session', session: { id: 'a' } }],
       ['kohVibe.markUnread', { kind: 'session', session: { id: 'c' } }],
       ['kohVibe.newSessionInGroup', { kind: 'group', group: { id: 'g1' } }],
       ['kohVibe.newSession'],
@@ -186,8 +186,8 @@ describe('what goes through V1 commands', () => {
     expect(await run({ kind: 'session.command', command: 'close', id: 'c' })).toEqual({ ok: true });
   });
 
-  it('says V1 is missing rather than doing it behind its back', async () => {
-    expect(await run({ kind: 'session.command', command: 'sleep', id: 'a' }, { hasCommand: async () => false })).toEqual({ ok: false, error: 'v1-missing' });
+  it('says the engine did not start rather than doing it behind its back', async () => {
+    expect(await run({ kind: 'session.command', command: 'sleep', id: 'a' }, { engineRuns: async () => false })).toEqual({ ok: false, error: 'engine' });
     expect(calls).toEqual([]);
   });
 
@@ -195,13 +195,13 @@ describe('what goes through V1 commands', () => {
     expect(await run({ kind: 'session.new' }, { run: async () => Promise.reject(new Error('x')) })).toEqual({ ok: false, error: 'failed' });
   });
 
-  it('copies an id without V1', async () => {
-    expect(await run({ kind: 'session.copyId', id: 'a' }, { hasCommand: async () => false })).toEqual({ ok: true });
+  it('copies an id without the engine', async () => {
+    expect(await run({ kind: 'session.copyId', id: 'a' }, { engineRuns: async () => false })).toEqual({ ok: true });
     expect(copied).toEqual(['a']);
   });
 });
 
-describe('claude.ai, through V1 API functions', () => {
+describe('claude.ai, through the engine’s API functions', () => {
   it('renames, pins and deletes, then reads the list again', async () => {
     await run({ kind: 'artifact.rename', slug: 'x', title: 'New' });
     await run({ kind: 'artifact.pin', slug: 'x', pinned: false });
@@ -242,10 +242,10 @@ describe('claude.ai, through V1 API functions', () => {
     expect(after.filed).toMatchObject({ x: 'Watch' });
   });
 
-  it('files pages in a project and in a Sessions folder, both shared with V1', async () => {
+  it('files pages in a project and in a Sessions folder, both shared between windows', async () => {
     await run({ kind: 'artifact.project', slugs: ['x', 'y'], project: 'Koh' });
     const projects = await readArtifactProjects(join(home, 'artifact-projects.json'));
-    // V1 files under the project's key; its display name comes back from the key.
+    // The engine files under the project's key; its display name comes back from the key.
     expect(projects.filed).toMatchObject({ x: 'koh', y: 'koh' });
     await run({ kind: 'artifact.folder', slug: 'x', title: 'Plan', folder: 'g1' });
     expect((await groups()).artifacts['x']).toMatchObject({ group: 'g1', title: 'Plan' });
@@ -263,7 +263,7 @@ describe('claude.ai, through V1 API functions', () => {
 describe('processes', () => {
   it('kills what the fresh reading finds, children included, once confirmed', async () => {
     expect(await run({ kind: 'process.kill', pid: 400 })).toEqual({ ok: true });
-    // Deepest first, the process itself last (V1 kill.ts): a parent killed alone leaves orphans.
+    // Deepest first, the process itself last (src/process/kill.ts): a parent killed alone leaves orphans.
     expect(killed).toEqual([401, 400]);
   });
 

@@ -8,12 +8,17 @@ import type * as vscode from 'vscode';
 import { activate as runEngine, type Engine } from '../../../src/extension';
 import { noViews } from '../../../src/ui/view-host';
 
-export type StartEngine = (context: vscode.ExtensionContext) => Promise<Engine>;
+/** `output`: the channel the views write to, which the engine writes to as well. */
+export type StartEngine = (context: vscode.ExtensionContext, output: vscode.OutputChannel) => Promise<Engine>;
 
-export const realEngine: StartEngine = (context) => runEngine(context, noViews);
+export const realEngine: StartEngine = (context, output) => runEngine(context, { ...noViews, output: () => output });
 
 /** Starts the engine. A failure is logged, never thrown: the views still show what is on disk. */
-export async function startEngine(context: vscode.ExtensionContext, start: StartEngine, log: (line: string) => void): Promise<Engine | undefined> {
+export async function startEngine(
+  context: vscode.ExtensionContext,
+  start: (context: vscode.ExtensionContext) => Promise<Engine>,
+  log: (line: string) => void,
+): Promise<Engine | undefined> {
   try {
     const engine = await start(context);
     log('engine → started');

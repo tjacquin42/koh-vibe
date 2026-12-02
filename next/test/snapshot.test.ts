@@ -95,14 +95,14 @@ describe('buildSnapshot', () => {
       { id: 'r', name: 'Daily', enabled: true, group: 'today', cron: '0 7 * * *', repos: ['me/daily'], nextRunAt: NOW + 60 * 60_000, spent: false },
       { id: 'q', name: 'Paused one', enabled: false, group: 'paused', repos: [], spent: false },
     ]);
-    // An SDK run has nothing to resume it from: V1 would only explain so.
+    // An SDK run has nothing to resume it from: the engine would only explain so.
     expect(snap.closed.map((c) => [c.project, c.resumable]).sort()).toEqual([
       ['batch', false],
       ['old', true],
     ]);
   });
 
-  it('gives reset deadlines in milliseconds, not V1 seconds', async () => {
+  it('gives reset deadlines in milliseconds, not the seconds the usage file keeps', async () => {
     const snap = await buildSnapshot(home, NOW);
     expect(snap.usage?.fiveHour?.resetsAt).toBe(Date.parse('2027-01-15T08:00:00+00:00'));
   });

@@ -10,7 +10,7 @@ import { Slider } from '../components/molecules/Slider';
 import { ThemeEditor } from '../components/organisms/ThemeEditor';
 
 /**
- * The settings V1 and V2 share (settings.json), written through V1's store,
+ * The settings both interfaces share (settings.json), written through the engine's store,
  * and those the view keeps for itself. The two sounds are fixed — Attente
  * when a conversation waits, Fin when it is done (triage, 14/11): only their
  * volume is set here.

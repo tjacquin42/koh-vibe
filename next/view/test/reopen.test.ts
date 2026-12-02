@@ -17,7 +17,7 @@ describe('reopening', () => {
     expect([...settleReopening(r, snap(), NOW + 1_000).keys()]).toEqual([closedId]);
   });
 
-  it('stops once it is live again, once V1 took it off the list, or after the wait', () => {
+  it('stops once it is live again, once the engine took it off the list, or after the wait', () => {
     const r: Reopening = startReopening(new Map(), closedId, NOW);
     const back = snap();
     const live = back.sessions[0];

@@ -38,6 +38,7 @@ import { createStatusBar } from './status-bar';
 import { watchHome, type Disposable } from './watch';
 import { builtHtml, devHtml, makeNonce } from './webview-html';
 import { isRecord } from '../../../src/lib/json';
+import { OUTPUT_CHANNEL } from '../../../src/ui/view-host';
 
 export { COCKPIT_PANEL, SIDEBAR_VIEW };
 const DEFAULT_DEV_URL = 'http://localhost:5199';
@@ -82,7 +83,7 @@ function webviewOptions(context: vscode.ExtensionContext): vscode.WebviewOptions
   return { enableScripts: true, localResourceRoots: [viewRoot(context)] };
 }
 
-/** A folder colour's name, as V1's picker says it (src/ui/colors.ts). */
+/** A folder colour's name, as the classic picker says it (src/ui/colors.ts). */
 function colorName(id: FolderColor): string {
   const names: Record<FolderColor, string> = {
     blue: vscode.l10n.t('Blue'),
@@ -99,7 +100,7 @@ function colorName(id: FolderColor): string {
   return names[id];
 }
 
-/** The status bar line after a copy — V1's wording, so its translations apply. */
+/** The status bar line after a copy — the classic interface's wording, so its translations apply. */
 function copiedMessage(what: Copied, text: string): string {
   switch (what) {
     case 'id':
@@ -184,7 +185,7 @@ const TIDY_ASK_KEY = 'kohVibeNext.tidyAsk';
 /** Where the agent's rules were kept before they moved to a file (tidy.ts): moved there once. */
 const OLD_TIDY_RULES_KEY = 'kohVibeNext.tidyRules';
 
-/** The editor's tab bar setting, read where it lives (V1 settings/tabs.ts). */
+/** The editor's tab bar setting, read where it lives (src/settings/tabs.ts). */
 const editorConfig = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration('workbench.editor');
 
 /** One per activation: see ViewContext.launch. */
@@ -300,9 +301,11 @@ function watchFocus(changed: () => void): vscode.Disposable[] {
 
 export function activate(context: vscode.ExtensionContext): void {
   const home = kohVibeHome();
-  const output = vscode.window.createOutputChannel('Koh-Vibe Next');
+  // One channel for the whole extension: what the views write and what the
+  // engine writes read in the same place, under the product's name.
+  const output = vscode.window.createOutputChannel(OUTPUT_CHANNEL);
   // The engine runs here, without its views (engine.ts); kept for what only it knows.
-  const engineStarted = startEngine(context, engineDeps.current, (line) => output.appendLine(`${new Date().toISOString()} ${line}`));
+  const engineStarted = startEngine(context, (c) => engineDeps.current(c, output), (line) => output.appendLine(`${new Date().toISOString()} ${line}`));
   const procs = processDeps.current ?? systemProcessDeps(claudeSessionsDir(claudeHome()));
   const rulesFile = tidyRulesFile(home);
   const oldRules: unknown = context.globalState.get(OLD_TIDY_RULES_KEY);
@@ -312,16 +315,16 @@ export function activate(context: vscode.ExtensionContext): void {
       .then(() => context.globalState.update(OLD_TIDY_RULES_KEY, undefined))
       .then(undefined, (e: unknown) => output.appendLine(`tidy rules → not moved to ${rulesFile}: ${String(e)}`));
   }
-  // claude.ai, as V1 calls it: a failed call is written to the output channel
-  // (V1's cloud/log.ts) — never the token, never the body.
+  // claude.ai, as the engine calls it: a failed call is written to the output channel
+  // (the engine's cloud/log.ts) — never the token, never the body.
   const cloud = cloudActions(home, cloudDeps.current ?? { send: logged(send, (line) => output.appendLine(line)), credentials: () => readCredentials() });
   // The tab each open view shows: what only one tab shows is read only while
   // a view has it open — the processes (a `ps`), the conversations' spending
   // (the transcripts), the lists of claude.ai (a request).
   const tabs = new Map<object, SidebarTab>();
   const showing = (tab: SidebarTab): boolean => [...tabs.values()].includes(tab);
-  // Asked at each click, never kept: V1's commands appear when V1 has started, which may be later.
-  const hasCommand = async (command: string): Promise<boolean> => (await vscode.commands.getCommands(true)).includes(command);
+  // The engine's commands exist once it has started, and only if it did.
+  const engineRuns = async (): Promise<boolean> => (await engineStarted) !== undefined;
   // Transcripts are read only while a cockpit is open to show them, and the
   // index is dropped with the last cockpit: reopened, it reads its window again.
   let activity: ActivityIndex | undefined;
@@ -347,7 +350,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const now = spend.current();
     return now === undefined ? {} : { spend: now };
   };
-  // V1's incremental transcript readings: how a conversation gets its name.
+  // The engine's incremental transcript readings: how a conversation gets its name.
   // The conversations' names come from the transcripts, and the engine goes
   // over those for both interfaces: its readings are taken as they are
   // (Engine.transcripts), so that no transcript is read twice. The first
@@ -373,7 +376,7 @@ export function activate(context: vscode.ExtensionContext): void {
     return warming;
   };
   // The conversation tab in front (active-tab.ts), through the editor's memento
-  // in this workspace's storage — the same database V1 reads.
+  // in this workspace's storage — the same database the engine reads.
   const activeTab = new ActiveTab(context.storageUri === undefined ? undefined : join(dirname(context.storageUri.fsPath), 'state.vscdb'));
   const activeTabExtra = async (): Promise<{ activeTab?: ActiveTabView }> => {
     const a = await activeTab.current(Date.now());
@@ -455,10 +458,8 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const focus = (sessionId: string): void => {
     void openSession(sessionId, {
-      read: async (id) => (await readSessions(spoolDirs(home))).get(id),
-      hasCommand,
-      run: (cmd, arg) => vscode.commands.executeCommand(cmd, arg),
-      runById: (cmd, id) => vscode.commands.executeCommand(cmd, id),
+      engineRuns,
+      run: (cmd, id) => vscode.commands.executeCommand(cmd, id),
       fallback: (id) => openCockpit(id),
     });
   };
@@ -489,8 +490,8 @@ export function activate(context: vscode.ExtensionContext): void {
       if (r.ok) return;
       const t = hostTranslator(hostBundle(context));
       const text = {
-        'v1-missing': t('This goes through Koh-Vibe (V1) until the switch-over, and it is not installed here.'),
-        cloud: t('claude.ai did not take it (signed out, or refused). The « Koh-Vibe Next » output says why.'),
+        engine: t('Koh-Vibe’s engine did not start, so this cannot be done. The « Koh-Vibe » output says why.'),
+        cloud: t('claude.ai did not take it (signed out, or refused). The « Koh-Vibe » output says why.'),
         stale: t('That changed in the meantime: nothing was done.'),
         failed: t('That did not go through. Nothing was changed.'),
       }[r.error];
@@ -523,7 +524,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const reopen = (sessionId: string): Promise<ReopenOutcome> =>
     reopenClosed(sessionId, {
       read: async (id) => (await readClosed(closedFile(home))).closed.find((e) => e.id === id),
-      hasCommand,
+      engineRuns,
       run: (cmd, arg) => vscode.commands.executeCommand(cmd, arg),
     });
 
@@ -545,15 +546,15 @@ export function activate(context: vscode.ExtensionContext): void {
     await workbench.update('colorCustomizations', adapted(original, tune, workbench.get<string>('colorTheme')), vscode.ConfigurationTarget.Global);
   };
 
-  // The first writes of the V2: shared files through V1's own stores, the
-  // rest handed to V1's commands (actions.ts). The watcher sees the files
+  // What the view asks to change: shared files through the engine's stores,
+  // the rest handed to the engine's commands (actions.ts). The watcher sees the files
   // change and rebuilds; a refresh right away keeps the click from lagging.
   const act = async (action: Action): Promise<ActionResult> => {
     const result = await runAction(action, {
       groupsFile: groupsFile(home),
       settingsFile: settingsFile(home),
       newId: () => randomUUID(),
-      hasCommand,
+      engineRuns,
       run: (cmd, ...args) => vscode.commands.executeCommand(cmd, ...args),
       artifactProjectsFile: artifactProjectsFile(home),
       copy: async (text, what) => {
@@ -569,7 +570,7 @@ export function activate(context: vscode.ExtensionContext): void {
         return answer === confirm;
       },
       kill: (targets) => killAll(targets),
-      // Written where it is SEEN: the narrowest scope already setting it (V1 tabsTarget).
+      // Written where it is SEEN: the narrowest scope already setting it (`tabsTarget`).
       setEditorTabs: async (mode) => {
         const target = tabsTarget(editorConfig().inspect('showTabs') ?? {});
         await editorConfig().update(
@@ -602,7 +603,7 @@ export function activate(context: vscode.ExtensionContext): void {
         await context.globalState.update(THEME_KEY, storedTheme(theme));
         if (theme.current.ground === 'koh' && context.globalState.get(IDE_BACKUP_KEY) !== undefined) await ideTheme('adapt');
       },
-      // As a folder rule (V1 groups/rules.ts): a conversation that starts with
+      // As a folder rule (src/groups/rules.ts): a conversation that starts with
       // a title, the skill and the file, left in the input unsent.
       tidyRules: async (mode) => {
         await ensureTidyRulesFile(rulesFile);

@@ -1,13 +1,11 @@
 /**
- * claude.ai for the V2: the artifacts and routines lists, and the calls that
- * change them — V1's own modules, wired the way V1 wires them
- * (src/ui/cloud-views.ts).
+ * claude.ai for the web views: the artifacts and routines lists, and the
+ * calls that change them — the engine's own modules, wired the way the
+ * classic interface wires them (src/ui/cloud-views.ts).
  *
- * The lists are V1's `Feed`s on the same shared cache files: at most one
- * request every five minutes whichever window asks, and only while a view
- * shows them (`cloud-cache-5min`, kept in the triage). V1 refreshes them only
- * while ITS views are open; the V2 now does the same for its own tabs, so a
- * collapsed V1 view no longer leaves the V2 with a stale list.
+ * The lists are `Feed`s on the shared cache files (src/cloud/feed.ts): at
+ * most one request every five minutes whichever window asks, and only while
+ * a view shows them (`cloud-cache-5min`, kept in the triage).
  */
 import { listArtifacts, renameArtifact, setArtifactPinned } from '../../../src/artifacts/api';
 import { isArtifact, type Artifact } from '../../../src/artifacts/model';
@@ -19,11 +17,11 @@ import { listRoutines, runRoutine, setRoutineEnabled } from '../../../src/routin
 import { isRoutine, type Routine } from '../../../src/routines/model';
 
 /**
- * Deletes a page on claude.ai, for good. V1 never had it, hence not in its
+ * Deletes a page on claude.ai, for good. The classic interface never had it, hence not in the engine's
  * api.ts: the endpoint is the one Claude Code's Artifact tool calls
  * (`DELETE /api/frame/<slug>`, read in the 2.1.3xx bundle). Claude Code sends
  * it through its relay; the direct call was checked on a throwaway page on
- * 14/11 — 204, and the page gone from the listing. Headers as V1's
+ * 14/11 — 204, and the page gone from the listing. Headers as the engine's
  * artifacts/api.ts sends them, which keeps them private: written again here.
  */
 export async function deleteArtifact(slug: string, deps: CloudDeps): Promise<boolean> {

@@ -116,10 +116,10 @@ describe('ActivityIndex', () => {
     await appendFile(join(proj, 's1.jsonl'), `${assistant(now - 60_000, 'm2', [{ type: 'text', text: 'Fixed' }])}\n{"type":"user","half`);
     await touch(join(proj, 's1.jsonl'), now - 30_000);
     await index.refresh(now);
-    view = toActivityView(index.states, now, now - 86_400_000, new Map([['s1', { title: 'From V1', project: 'shop-front' }]]));
+    view = toActivityView(index.states, now, now - 86_400_000, new Map([['s1', { title: 'From another window', project: 'shop-front' }]]));
     expect(view.sessions[0]?.tokens.input).toBe(4);
     expect(view.sessions[0]?.tail.at(-1)?.text).toBe('Fixed');
-    expect(view.sessions[0]?.title).toBe('From V1');
+    expect(view.sessions[0]?.title).toBe('From another window');
     expect(view.sessions[0]?.project).toBe('shop-front');
   });
 

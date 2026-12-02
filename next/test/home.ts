@@ -8,7 +8,7 @@ export function session(id: string, extra: Record<string, unknown> = {}): Record
   return { id, cwd: `/work/${id}`, project: `proj-${id}`, origin: 'vscode', status: 'idle', toolCount: 0, lastEventAt: NOW - 60_000, ...extra };
 }
 
-/** A koh-vibe state directory, shaped like V1 writes it. */
+/** A koh-vibe state directory, shaped like the engine writes it. */
 export async function makeHome(): Promise<string> {
   const home = await mkdtemp(join(tmpdir(), 'kvn-'));
   await mkdir(join(home, 'sessions'));

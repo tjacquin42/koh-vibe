@@ -4,9 +4,9 @@ import type { Tone } from '../../format';
 /**
  * The status dot. Same shapes moving or still: turning animation off — the
  * setting, or the system's reduced-motion preference (CSS) — stops the ring
- * at its starting angle and never swaps the drawing, as in V1.
+ * at its starting angle and never swaps the drawing, as in the classic list.
  */
-/** How a status dot is drawn — V1's set (resources/status), in Koh's colours. */
+/** How a status dot is drawn — the classic set (resources/status), in Koh's colours. */
 const DOT: Record<Tone | 'rest', { glow: number; ring?: { dash?: string; width: number; turn?: 'wait' | 'run' }; core: number }> = {
   // Waiting: a ring with one opening, turning slowly in and out.
   wait: { glow: 0.62, ring: { dash: '29.61 9.35', width: 1.4, turn: 'wait' }, core: 2.7 },

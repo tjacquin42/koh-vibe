@@ -60,7 +60,7 @@ export function SessionRow({ ctx, s }: { ctx: ViewCtx; s: SessionView }) {
           </span>
         </button>
         <span className="tools">
-          {/* V1 asks before putting to sleep or closing a conversation that still works. */}
+          {/* The engine asks before putting to sleep or closing a conversation that still works. */}
           {/* Only in a folder: one in no folder is closed, never put to sleep (15/11). */}
           {s.endedAt === undefined && isFiled(ctx.where, s.id) && <IconButton icon="moon" label={t('row.sleep')} onClick={() => command('sleep')} />}
           <IconButton icon="trash" label={t('row.close')} onClick={() => command('close')} />

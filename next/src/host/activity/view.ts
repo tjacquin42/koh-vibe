@@ -49,7 +49,7 @@ export interface KnownSession {
 
 /**
  * Folds each conversation's transcript and its subagents' into one row.
- * `known` carries what V1's list says about a conversation — its title and
+ * `known` carries what the list says about a conversation — its title and
  * project win over the transcript's, so the cockpit names things as the
  * sidebar does.
  */

@@ -2,10 +2,10 @@
  * What the Claude Code transcripts say about the last hours — READ ONLY.
  *
  * The cockpit's wall, feed, timeline and detailed usage all come from here.
- * The spool cannot serve them: V1 drains it as it goes, and the V2 must not
- * touch it while V1 owns it. The transcripts are Claude Code's own record,
- * written whatever extension is installed, and they hold what the spool
- * never had: the cache and the subagents.
+ * The spool cannot serve them: the engine drains it as it goes, and keeps of
+ * an event only the state it leads to. The transcripts are Claude Code's own
+ * record, and they hold what the spool never had: the cache and the
+ * subagents.
  *
  * Cost is the whole design. A busy session writes a 100 MB transcript, and
  * most of it is older than the window. So a file seen for the first time is
