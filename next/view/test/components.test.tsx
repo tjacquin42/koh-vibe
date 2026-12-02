@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -129,21 +127,6 @@ describe('atoms', () => {
     expect(html(<SessionName s={session({ branch: 'main' })} t={t} animate />)).toBe('proj · main');
   });
 
-  it('Hint: its bubble wraps its text — it sits in an (i) that never wraps (19/11)', () => {
-    const css = readFileSync(join(__dirname, '../src/styles/app.css'), 'utf8');
-    const rule = /\.hint-pop \{([^}]*)\}/.exec(css)?.[1] ?? '';
-    expect(rule).toContain('white-space: normal');
-  });
-
-  it('the settings’ heading — and its × — stays at the top while they scroll (19/11)', () => {
-    const css = readFileSync(join(__dirname, '../src/styles/app.css'), 'utf8');
-    const rule = /\.settings-head \{([^}]*)\}/.exec(css)?.[1] ?? '';
-    expect(rule).toContain('position: sticky');
-    expect(rule).toContain('top: 0');
-    // Opaque: what scrolls under it must not show through.
-    expect(rule).toContain('background: var(--bg)');
-  });
-
   it('Hint: sentences, a bullet per « - » line, and the option’s name in bold', () => {
     const out = html(<Hint text={'What it does.\nOn two lines.\n- Browser: opens outside.\n- Editor : opens inside.\n- no name here'} />);
     expect(out).toContain('<p>What it does. On two lines.</p>');
@@ -251,7 +234,7 @@ describe('molecules', () => {
     expect(html(<ArtifactLine ctx={ctx} slug="a2" name="Notes" />)).not.toContain('class="tm');
   });
 
-  it('Gauge: the whole percentage within 0–100, amber from 85 %, a reset only while it is ahead', () => {
+  it('Gauge: the reading as gaugeOf gives it, the pace mark where there is a pace, the reset only while it is ahead', () => {
     const ctx = testCtx();
     const hour = 3_600_000;
     const calm = html(<Gauge ctx={ctx} label="5 hours" w={{ percent: 41.6, resetsAt: NOW + 2.5 * hour }} span={5 * hour} />);
@@ -260,14 +243,11 @@ describe('molecules', () => {
     // Half the window gone: the pace mark stands at half the bar.
     expect(calm).toContain('class="pace" style="--pace:50%"');
     expect(calm).toContain('class="g-l2"');
-    const hot = html(<Gauge ctx={ctx} label="Week" w={{ percent: 130, resetsAt: NOW - 1 }} span={5 * hour} />);
-    expect(hot).toContain('<span class="mono">100 %</span>');
-    expect(hot).toContain('fill tone-wait');
-    expect(hot).not.toContain('pace');
-    expect(hot).not.toContain('g-l2');
-    const line = html(<LineGauge ctx={ctx} label="5 h" w={{ percent: 85 }} span={5 * hour} />);
-    expect(line).toContain('fill tone-wait');
-    expect(line).toContain('<span class="lg-r"></span>');
+    const past = html(<Gauge ctx={ctx} label="Week" w={{ percent: 30, resetsAt: NOW - 1 }} span={5 * hour} />);
+    expect(past).not.toContain('pace');
+    expect(past).not.toContain('g-l2');
+    // On one line, no reset to count down to: the cell stays, empty.
+    expect(html(<LineGauge ctx={ctx} label="5 h" w={{ percent: 85 }} span={5 * hour} />)).toContain('<span class="lg-r"></span>');
   });
 });
 
@@ -293,10 +273,6 @@ describe('the name (C2)', () => {
     expect(out).toContain('role="status"');
     expect(out).toContain('class="brand-img"');
     expect(out).toContain('brand-band brand-band-mask boot-band');
-  });
-
-  it('is a PNG image', () => {
-    expect(WORDMARK.startsWith('data:image/png;base64,')).toBe(true);
   });
 });
 

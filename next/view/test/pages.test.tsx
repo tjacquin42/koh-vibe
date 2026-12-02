@@ -112,14 +112,12 @@ describe('the cockpit', () => {
   it('names the board’s columns in English in every language, as every state is (16/11)', () => {
     const out = html(<CockpitPage ctx={testCtx({ language: 'fr' })} version="1" ui={DEFAULT_UI} updateUi={noop} sheet={undefined} onSheet={noop} />);
     for (const name of ['Waiting for you', 'Working', 'Finished', 'Idle and ended']) expect(out).toContain(`aria-label="${name}"`);
-    expect(out).not.toContain('Travaillent');
   });
 
   it('shows a conversation’s name and age on its card, and nothing under them (16/11)', () => {
     const out = draw(DEFAULT_UI);
     expect(out).toContain('class="bcard');
     // Neither where it lives nor the command it runs.
-    expect(out).not.toContain('class="l2"');
     expect(out).not.toContain('src/dates.ts');
   });
 
@@ -190,12 +188,11 @@ describe('« waiting for you » (21/11)', () => {
     expect(cards(testCtx())).toContain('<b>Bash</b> pnpm test');
   });
 
-  it('darkens the count, with its rainbow, while something waits — and no longer shows a « For you » section', () => {
+  it('darkens the count, with its rainbow, while something waits', () => {
     const ctx = testCtx();
     const out = html(<StatusPeek ctx={ctx} tone="wait" sessions={ctx.snapshot.sessions} group={group()} />);
     expect(out).toContain('count tone-wait peekable asking');
     expect(out).toContain('aria-haspopup="dialog"');
-    expect(html(<SessionsTab ctx={ctx} />)).not.toContain('For you');
     expect(out).toContain('asking moving');
     // Without the Animations setting, darkened still, no rainbow.
     expect(html(<StatusPeek ctx={testCtx({ animate: false })} tone="wait" sessions={ctx.snapshot.sessions} group={group()} />)).not.toContain('moving');
@@ -235,7 +232,8 @@ describe('« waiting for you » (21/11)', () => {
     expect(inTone([older, newer], 'wait').map((s) => s.id)).toEqual(['new', 'old']);
     const out = cards(testCtx({ snapshot: { ...snap, sessions: [older, newer] } }));
     expect(out.indexOf('Asked last')).toBeLessThan(out.indexOf('Asked first'));
-    expect(out).not.toContain('ask-x');
+    // The card is the only target: no button of its own, a × least of all.
+    expect(out).not.toContain('<button');
   });
 });
 

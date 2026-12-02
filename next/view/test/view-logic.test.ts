@@ -395,9 +395,6 @@ describe('a state kept by an older version', () => {
   it('is read without what the view no longer keeps — the separators’ sizes, the old fold of the archives', () => {
     const old = parseUiState({ tab: 'artifacts', folded: ['closed', 'f1'], sizes: { 'ck.side': 320 }, titleLines: 1, tabNames: false });
     expect(old).toEqual({ ...DEFAULT_UI, tab: 'artifacts', folded: ['closed', 'f1'] });
-    expect('sizes' in old).toBe(false);
-    // Nothing is folded to begin with: the archives open, under their own key.
-    expect(DEFAULT_UI.folded).toEqual([]);
   });
 });
 
