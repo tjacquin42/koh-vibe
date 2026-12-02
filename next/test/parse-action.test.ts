@@ -114,6 +114,10 @@ describe('parseAction, action by action', () => {
     ['folder.delete'],
     {},
     { kind: 'folder.destroy', id: 'g1' },
+    // Names every object carries: a kind is looked up among the checkers' own keys only.
+    { kind: 'constructor' },
+    { kind: 'toString' },
+    { kind: '__proto__' },
     // An id that is a path, empty, too long, or not a string.
     { kind: 'folder.delete', id: '../groups' },
     { kind: 'folder.delete', id: 'a\\b' },

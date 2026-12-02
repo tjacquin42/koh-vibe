@@ -31,9 +31,9 @@ export type SettingToggle = (typeof SETTING_TOGGLES)[number];
  * Handed to the engine's commands, which own the conversation's state. The
  * classic interface's « Remove from list » is not offered: dropped in the
  * triage (14/11) — it only hid a row that came back on the next message,
- * and the trash does better for a finished conversation.
+ * and the trash does better for a finished conversation. `unread`: shown
+ * unread again, its dot green (19/11).
  */
-/** `unread`: shown unread again, its dot green (19/11). */
 const SESSION_COMMANDS = ['sleep', 'close', 'unread'] as const;
 export type SessionCommand = (typeof SESSION_COMMANDS)[number];
 
@@ -93,8 +93,7 @@ export type Action =
   | { kind: 'setting.editorTabs'; mode: EditorTabs }
   /** The web views' language; `auto` follows the editor's. */
   | { kind: 'setting.language'; choice: LanguageChoice }
-  /** Tab and view names beside their icons, in the sidebar and the cockpit alike. */
-  /** A conversation's title cut on one line, or wrapped on two at most. */
+  /** Where artifacts open, for every view. */
   | { kind: 'setting.artifactOpen'; where: ArtifactOpen }
   // ── claude.ai, through the engine's own API functions
   | { kind: 'artifact.rename'; slug: string; title: string }
@@ -187,7 +186,7 @@ function isSlug(v: unknown): v is string {
 
 function slugs(v: unknown): string[] | undefined {
   if (!Array.isArray(v) || v.length === 0 || v.length > MAX_IDS) return undefined;
-  return v.every(isSlug) ? (v as string[]) : undefined;
+  return v.every(isSlug) ? v : undefined;
 }
 
 function isPid(v: unknown): v is number {
@@ -198,148 +197,148 @@ function oneOf<T extends string>(list: readonly T[], v: unknown): v is T {
   return list.some((x) => x === v);
 }
 
+type Raw = Record<string, unknown>;
+
+/**
+ * One checker per kind of action, and the type says it: a kind added to
+ * `Action` without a checker does not compile — a `switch` with a `default`
+ * would have refused it at run time, and nothing would have said so.
+ */
+const PARSERS: { [K in Action['kind']]: (raw: Raw) => Extract<Action, { kind: K }> | undefined } = {
+  'folder.create': (raw) => {
+    const name = cleanName(raw['name']);
+    return name === undefined ? undefined : { kind: 'folder.create', name };
+  },
+  'folder.rename': (raw) => {
+    const name = cleanName(raw['name']);
+    return name === undefined || !isId(raw['id']) ? undefined : { kind: 'folder.rename', id: raw['id'], name };
+  },
+  'folder.color': (raw) => {
+    const color = raw['color'];
+    if (!isId(raw['id'])) return undefined;
+    if (color === null) return { kind: 'folder.color', id: raw['id'], color: null };
+    return oneOf(FOLDER_COLOR_IDS, color) ? { kind: 'folder.color', id: raw['id'], color } : undefined;
+  },
+  'folder.delete': (raw) => (isId(raw['id']) ? { kind: 'folder.delete', id: raw['id'] } : undefined),
+  'folder.rules': (raw) => {
+    const mode = raw['mode'];
+    return isId(raw['id']) && (mode === 'add' || mode === 'open') ? { kind: 'folder.rules', id: raw['id'], mode } : undefined;
+  },
+  'folder.move': (raw) => {
+    const moved = ids(raw['ids']);
+    const before = raw['before'];
+    if (moved === undefined || moved.length === 0) return undefined;
+    if (before === undefined) return { kind: 'folder.move', ids: moved };
+    return isId(before) ? { kind: 'folder.move', ids: moved, before } : undefined;
+  },
+  'session.file': (raw) => {
+    const moved = ids(raw['ids']);
+    const order = ids(raw['order']);
+    const folder = raw['folder'];
+    if (moved === undefined || moved.length === 0 || order === undefined) return undefined;
+    if (folder === undefined) return { kind: 'session.file', ids: moved, order };
+    return isId(folder) ? { kind: 'session.file', ids: moved, folder, order } : undefined;
+  },
+  'session.command': (raw) => (oneOf(SESSION_COMMANDS, raw['command']) && isId(raw['id']) ? { kind: 'session.command', command: raw['command'], id: raw['id'] } : undefined),
+  'session.new': (raw) => {
+    const folder = raw['folder'];
+    if (folder === undefined) return { kind: 'session.new' };
+    return isId(folder) ? { kind: 'session.new', folder } : undefined;
+  },
+  'session.copyId': (raw) => (isId(raw['id']) ? { kind: 'session.copyId', id: raw['id'] } : undefined),
+  'setting.toggle': (raw) => (oneOf(SETTING_TOGGLES, raw['key']) && typeof raw['on'] === 'boolean' ? { kind: 'setting.toggle', key: raw['key'], on: raw['on'] } : undefined),
+  'setting.volume': (raw) => {
+    const p = raw['percent'];
+    return typeof p === 'number' && Number.isInteger(p) && p >= 0 && p <= 100 ? { kind: 'setting.volume', percent: p } : undefined;
+  },
+  'setting.editorTabs': (raw) => (oneOf(EDITOR_TABS, raw['mode']) ? { kind: 'setting.editorTabs', mode: raw['mode'] } : undefined),
+  'setting.language': (raw) => (oneOf(LANGUAGE_CHOICES, raw['choice']) ? { kind: 'setting.language', choice: raw['choice'] } : undefined),
+  'setting.artifactOpen': (raw) => (oneOf(ARTIFACT_OPENS, raw['where']) ? { kind: 'setting.artifactOpen', where: raw['where'] } : undefined),
+  'artifact.rename': (raw) => {
+    const title = typeof raw['title'] === 'string' ? raw['title'].trim() : '';
+    return isSlug(raw['slug']) && title.length > 0 && title.length <= MAX_TITLE ? { kind: 'artifact.rename', slug: raw['slug'], title } : undefined;
+  },
+  'artifact.pin': (raw) => (isSlug(raw['slug']) && typeof raw['pinned'] === 'boolean' ? { kind: 'artifact.pin', slug: raw['slug'], pinned: raw['pinned'] } : undefined),
+  'artifact.delete': (raw) => (isSlug(raw['slug']) ? { kind: 'artifact.delete', slug: raw['slug'] } : undefined),
+  'artifact.newProject': (raw) => {
+    const name = cleanName(raw['name']);
+    return name === undefined ? undefined : { kind: 'artifact.newProject', name };
+  },
+  'artifact.deleteProject': (raw) => {
+    const name = cleanName(raw['name']);
+    return name === undefined ? undefined : { kind: 'artifact.deleteProject', name };
+  },
+  'artifact.renameProject': (raw) => {
+    // None at all for a folder made by hand that holds nothing yet.
+    const list = Array.isArray(raw['slugs']) && raw['slugs'].length === 0 ? [] : slugs(raw['slugs']);
+    const from = cleanName(raw['from']);
+    const to = cleanName(raw['to']);
+    return list === undefined || from === undefined || to === undefined ? undefined : { kind: 'artifact.renameProject', from, to, slugs: list };
+  },
+  'artifact.orderProjects': (raw) => {
+    const order = raw['order'];
+    if (!Array.isArray(order) || order.length > MAX_PROJECTS) return undefined;
+    const names = order.map(cleanName);
+    return names.every((n): n is string => n !== undefined) ? { kind: 'artifact.orderProjects', order: names } : undefined;
+  },
+  'artifact.project': (raw) => {
+    const list = slugs(raw['slugs']);
+    if (list === undefined) return undefined;
+    if (raw['project'] === null) return { kind: 'artifact.project', slugs: list, project: null };
+    const project = cleanName(raw['project']);
+    return project === undefined ? undefined : { kind: 'artifact.project', slugs: list, project };
+  },
+  'artifact.folder': (raw) => {
+    const title = raw['title'];
+    const folder = raw['folder'];
+    if (!isSlug(raw['slug']) || typeof title !== 'string' || title.length > MAX_TITLE) return undefined;
+    if (folder === undefined) return { kind: 'artifact.folder', slug: raw['slug'], title };
+    return isId(folder) ? { kind: 'artifact.folder', slug: raw['slug'], title, folder } : undefined;
+  },
+  'artifact.folderOrder': (raw) => {
+    const list = slugs(raw['slugs']);
+    return list === undefined || !isId(raw['folder']) ? undefined : { kind: 'artifact.folderOrder', folder: raw['folder'], slugs: list };
+  },
+  'artifact.copyLink': (raw) => (isSlug(raw['slug']) ? { kind: 'artifact.copyLink', slug: raw['slug'] } : undefined),
+  'artifact.tidy': () => ({ kind: 'artifact.tidy' }),
+  'tidy.settings': (raw) => (typeof raw['ask'] === 'boolean' ? { kind: 'tidy.settings', ask: raw['ask'] } : undefined),
+  'tidy.rules': (raw) => {
+    const mode = raw['mode'];
+    return mode === 'add' || mode === 'open' ? { kind: 'tidy.rules', mode } : undefined;
+  },
+  'theme.set': (raw) => {
+    const theme = parseTheme(raw['theme']);
+    return theme === undefined ? undefined : { kind: 'theme.set', theme };
+  },
+  'theme.ide': (raw) => {
+    const mode = raw['mode'];
+    return mode === 'adapt' || mode === 'restore' ? { kind: 'theme.ide', mode } : undefined;
+  },
+  'hooks.install': () => ({ kind: 'hooks.install' }),
+  'cloud.refresh': (raw) => {
+    const what = raw['what'];
+    return what === 'artifacts' || what === 'routines' ? { kind: 'cloud.refresh', what } : undefined;
+  },
+  'routine.run': (raw) => (isSlug(raw['id']) ? { kind: 'routine.run', id: raw['id'] } : undefined),
+  'routine.pause': (raw) => (isSlug(raw['id']) && typeof raw['paused'] === 'boolean' ? { kind: 'routine.pause', id: raw['id'], paused: raw['paused'] } : undefined),
+  'routine.copyLink': (raw) => (isSlug(raw['id']) ? { kind: 'routine.copyLink', id: raw['id'] } : undefined),
+  'routine.open': (raw) => (isSlug(raw['id']) ? { kind: 'routine.open', id: raw['id'] } : undefined),
+  'process.copy': (raw) => {
+    const what = raw['what'];
+    return isPid(raw['pid']) && (what === 'pid' || what === 'command') ? { kind: 'process.copy', pid: raw['pid'], what } : undefined;
+  },
+  'process.kill': (raw) => (isPid(raw['pid']) ? { kind: 'process.kill', pid: raw['pid'] } : undefined),
+};
+
+function isKind(v: unknown): v is Action['kind'] {
+  // Own keys only: `constructor` and `__proto__` are on every object.
+  return typeof v === 'string' && Object.hasOwn(PARSERS, v);
+}
+
 export function parseAction(raw: unknown): Action | undefined {
   if (!isRecord(raw)) return undefined;
-  switch (raw['kind']) {
-    case 'folder.create': {
-      const name = cleanName(raw['name']);
-      return name === undefined ? undefined : { kind: 'folder.create', name };
-    }
-    case 'folder.rename': {
-      const name = cleanName(raw['name']);
-      return name === undefined || !isId(raw['id']) ? undefined : { kind: 'folder.rename', id: raw['id'], name };
-    }
-    case 'folder.color': {
-      const color = raw['color'];
-      if (!isId(raw['id'])) return undefined;
-      if (color === null) return { kind: 'folder.color', id: raw['id'], color: null };
-      return oneOf(FOLDER_COLOR_IDS, color) ? { kind: 'folder.color', id: raw['id'], color } : undefined;
-    }
-    case 'folder.delete':
-      return isId(raw['id']) ? { kind: 'folder.delete', id: raw['id'] } : undefined;
-    case 'folder.rules': {
-      const mode = raw['mode'];
-      return isId(raw['id']) && (mode === 'add' || mode === 'open') ? { kind: 'folder.rules', id: raw['id'], mode } : undefined;
-    }
-    case 'folder.move': {
-      const moved = ids(raw['ids']);
-      const before = raw['before'];
-      if (moved === undefined || moved.length === 0) return undefined;
-      if (before === undefined) return { kind: 'folder.move', ids: moved };
-      return isId(before) ? { kind: 'folder.move', ids: moved, before } : undefined;
-    }
-    case 'session.file': {
-      const moved = ids(raw['ids']);
-      const order = ids(raw['order']);
-      const folder = raw['folder'];
-      if (moved === undefined || moved.length === 0 || order === undefined) return undefined;
-      if (folder === undefined) return { kind: 'session.file', ids: moved, order };
-      return isId(folder) ? { kind: 'session.file', ids: moved, folder, order } : undefined;
-    }
-    case 'session.command':
-      return oneOf(SESSION_COMMANDS, raw['command']) && isId(raw['id']) ? { kind: 'session.command', command: raw['command'], id: raw['id'] } : undefined;
-    case 'session.new': {
-      const folder = raw['folder'];
-      if (folder === undefined) return { kind: 'session.new' };
-      return isId(folder) ? { kind: 'session.new', folder } : undefined;
-    }
-    case 'session.copyId':
-      return isId(raw['id']) ? { kind: 'session.copyId', id: raw['id'] } : undefined;
-    case 'setting.toggle':
-      return oneOf(SETTING_TOGGLES, raw['key']) && typeof raw['on'] === 'boolean' ? { kind: 'setting.toggle', key: raw['key'], on: raw['on'] } : undefined;
-    case 'setting.volume': {
-      const p = raw['percent'];
-      return typeof p === 'number' && Number.isInteger(p) && p >= 0 && p <= 100 ? { kind: 'setting.volume', percent: p } : undefined;
-    }
-    case 'setting.editorTabs':
-      return oneOf(EDITOR_TABS, raw['mode']) ? { kind: 'setting.editorTabs', mode: raw['mode'] } : undefined;
-    case 'setting.language':
-      return oneOf(LANGUAGE_CHOICES, raw['choice']) ? { kind: 'setting.language', choice: raw['choice'] } : undefined;
-    case 'setting.artifactOpen':
-      return ARTIFACT_OPENS.some((w) => w === raw['where']) ? { kind: 'setting.artifactOpen', where: raw['where'] as ArtifactOpen } : undefined;
-    case 'artifact.rename': {
-      const title = typeof raw['title'] === 'string' ? raw['title'].trim() : '';
-      return isSlug(raw['slug']) && title.length > 0 && title.length <= MAX_TITLE ? { kind: 'artifact.rename', slug: raw['slug'], title } : undefined;
-    }
-    case 'artifact.pin':
-      return isSlug(raw['slug']) && typeof raw['pinned'] === 'boolean' ? { kind: 'artifact.pin', slug: raw['slug'], pinned: raw['pinned'] } : undefined;
-    case 'artifact.delete':
-      return isSlug(raw['slug']) ? { kind: 'artifact.delete', slug: raw['slug'] } : undefined;
-    case 'artifact.newProject':
-    case 'artifact.deleteProject': {
-      const name = cleanName(raw['name']);
-      return name === undefined ? undefined : { kind: raw['kind'], name };
-    }
-    case 'artifact.renameProject': {
-      // None at all for a folder made by hand that holds nothing yet.
-      const list = Array.isArray(raw['slugs']) && raw['slugs'].length === 0 ? [] : slugs(raw['slugs']);
-      const from = cleanName(raw['from']);
-      const to = cleanName(raw['to']);
-      return list === undefined || from === undefined || to === undefined ? undefined : { kind: 'artifact.renameProject', from, to, slugs: list };
-    }
-    case 'artifact.orderProjects': {
-      const order = raw['order'];
-      if (!Array.isArray(order) || order.length > MAX_PROJECTS) return undefined;
-      const names = order.map(cleanName);
-      return names.every((n): n is string => n !== undefined) ? { kind: 'artifact.orderProjects', order: names } : undefined;
-    }
-    case 'artifact.project': {
-      const list = slugs(raw['slugs']);
-      if (list === undefined) return undefined;
-      if (raw['project'] === null) return { kind: 'artifact.project', slugs: list, project: null };
-      const project = cleanName(raw['project']);
-      return project === undefined ? undefined : { kind: 'artifact.project', slugs: list, project };
-    }
-    case 'artifact.folder': {
-      const title = raw['title'];
-      const folder = raw['folder'];
-      if (!isSlug(raw['slug']) || typeof title !== 'string' || title.length > MAX_TITLE) return undefined;
-      if (folder === undefined) return { kind: 'artifact.folder', slug: raw['slug'], title };
-      return isId(folder) ? { kind: 'artifact.folder', slug: raw['slug'], title, folder } : undefined;
-    }
-    case 'artifact.folderOrder': {
-      const list = slugs(raw['slugs']);
-      return list === undefined || !isId(raw['folder']) ? undefined : { kind: 'artifact.folderOrder', folder: raw['folder'], slugs: list };
-    }
-    case 'artifact.copyLink':
-      return isSlug(raw['slug']) ? { kind: 'artifact.copyLink', slug: raw['slug'] } : undefined;
-    case 'artifact.tidy':
-      return { kind: 'artifact.tidy' };
-    case 'tidy.settings':
-      return typeof raw['ask'] === 'boolean' ? { kind: 'tidy.settings', ask: raw['ask'] } : undefined;
-    case 'tidy.rules': {
-      const mode = raw['mode'];
-      return mode === 'add' || mode === 'open' ? { kind: 'tidy.rules', mode } : undefined;
-    }
-    case 'theme.set': {
-      const theme = parseTheme(raw['theme']);
-      return theme === undefined ? undefined : { kind: 'theme.set', theme };
-    }
-    case 'hooks.install':
-      return { kind: 'hooks.install' };
-    case 'theme.ide': {
-      const mode = raw['mode'];
-      return mode === 'adapt' || mode === 'restore' ? { kind: 'theme.ide', mode } : undefined;
-    }
-    case 'cloud.refresh': {
-      const what = raw['what'];
-      return what === 'artifacts' || what === 'routines' ? { kind: 'cloud.refresh', what } : undefined;
-    }
-    case 'routine.run':
-    case 'routine.copyLink':
-    case 'routine.open':
-      return isSlug(raw['id']) ? { kind: raw['kind'], id: raw['id'] } : undefined;
-    case 'routine.pause':
-      return isSlug(raw['id']) && typeof raw['paused'] === 'boolean' ? { kind: 'routine.pause', id: raw['id'], paused: raw['paused'] } : undefined;
-    case 'process.copy': {
-      const what = raw['what'];
-      return isPid(raw['pid']) && (what === 'pid' || what === 'command') ? { kind: 'process.copy', pid: raw['pid'], what } : undefined;
-    }
-    case 'process.kill':
-      return isPid(raw['pid']) ? { kind: 'process.kill', pid: raw['pid'] } : undefined;
-    default:
-      return undefined;
-  }
+  const kind = raw['kind'];
+  return isKind(kind) ? PARSERS[kind](raw) : undefined;
 }
 
 export function isActionResult(v: unknown): v is ActionResult {
