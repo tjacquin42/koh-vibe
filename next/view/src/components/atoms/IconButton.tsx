@@ -23,7 +23,7 @@ export function IconButton({
   onClick(e: MouseEvent<HTMLButtonElement>): void;
   kind?: 'tool' | 'head';
   size?: number;
-  /** What sets it apart where it sits: `hover-only`, `danger`… */
+  /** What sets it apart where it sits: `danger`… */
   className?: string;
   pressed?: boolean;
   expanded?: boolean;

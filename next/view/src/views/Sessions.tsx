@@ -71,7 +71,7 @@ export function SessionsTab({ ctx }: { ctx: ViewCtx }) {
   const dnd: Dnd = { drag, setDrag, landed, land };
   const archivesFolded = ctx.isFolded(ARCHIVES);
   return (
-    <div ref={root} className="flip-root">
+    <div ref={root}>
       {snapshot.hooksInstalled === false && <HooksMissing ctx={ctx} />}
       {snapshot.folders.map((f) => (
         <FolderSection key={f.id} ctx={ctx} f={f} byId={byId} dnd={dnd} />

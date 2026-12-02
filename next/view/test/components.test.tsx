@@ -62,8 +62,8 @@ describe('menuContext', () => {
 
 describe('atoms', () => {
   it('IconButton: named by its label, small in a row and framed in the header', () => {
-    const tool = html(<IconButton icon="trash" label="Close" onClick={noop} className="hover-only" />);
-    expect(tool).toContain('class="tbtn hover-only"');
+    const tool = html(<IconButton icon="trash" label="Close" onClick={noop} className="danger" />);
+    expect(tool).toContain('class="tbtn danger"');
     expect(tool).toContain('aria-label="Close"');
     // What it is not is not said: no state it does not have.
     expect(tool).not.toMatch(/aria-(pressed|expanded|busy)/);

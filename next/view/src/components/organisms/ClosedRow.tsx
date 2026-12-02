@@ -25,7 +25,7 @@ export function ClosedRow({ ctx, c }: { ctx: ViewCtx; c: ClosedView }) {
   const waiting = ctx.reopening.has(c.sessionId);
   const notice = ctx.reopenNotice(c.sessionId);
   return (
-    <div className="closed-item" data-flip={c.sessionId} data-flip-parent="closed" data-kv-menu={menuContext('kvnClosed', { kvnSessionId: c.sessionId, kvnResumable: true })}>
+    <div data-flip={c.sessionId} data-flip-parent="closed" data-kv-menu={menuContext('kvnClosed', { kvnSessionId: c.sessionId, kvnResumable: true })}>
       <button
         type="button"
         className="row row-btn closed-row"

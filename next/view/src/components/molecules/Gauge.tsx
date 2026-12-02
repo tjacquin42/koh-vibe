@@ -25,7 +25,7 @@ export function Gauge(props: GaugeProps) {
   const { t, now, language } = ctx;
   const g = gaugeOf(w, now);
   return (
-    <div className="gauge">
+    <div>
       <div className="g-l1">
         <span>{label}</span>
         <span className="mono">{g.percent} %</span>

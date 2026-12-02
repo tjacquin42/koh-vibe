@@ -566,8 +566,6 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .arow:hover .row-btn { background: var(--surface); }
 .arow .tbtn[aria-pressed="true"] { color: var(--accent); }
 .arow .row .name-input { font-family: var(--font-body); font-weight: 500; }
-.field { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; font-size: 12px; color: var(--muted); }
-.field .name-input { font-family: var(--font-body); font-weight: 500; }
 .btn-go { border: 1px solid transparent; background: var(--accent); color: var(--bg); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 7px; font: inherit; font-size: 12px; }
 .confirm.calm { border-color: var(--line); background: var(--surface); }
 .card .confirm { margin: 6px 0 0; }
