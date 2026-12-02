@@ -12,9 +12,10 @@ import { killAll } from './process/kill';
 import type { SessionProcess } from './process/classify';
 import { ProcessWatch, systemReaders } from './process/watch';
 import { ProcessesTree, orphanOfNode } from './ui/process-tree';
-import { dormantSessions, mergeDormant, parseEditorMemento, readEditorMemento, readStateItem, shownSession, type ClaudeTab } from './claude/dormant';
+import { mergeDormant, readEditorMemento, readStateItem, shownSession } from './claude/dormant';
+import { WindowTabs } from './claude/window-tabs';
 import { CLAUDE_STATE_KEY, findTranscript, listingFolder, parseHiddenSessionIds, sessionListedIn } from './claude/listed';
-import { isClaudeTabAt, locateClaudeTab, locateClaudeTabToClose, revealTabAt, sessionOfClaudeTab, type TabPosition } from './claude/reveal';
+import { isClaudeTabAt, revealTabAt, sessionOfClaudeTab } from './claude/reveal';
 import { expire, temporaryToExpire } from './store/temporary';
 import { visibleSessions } from './store/visible';
 import { openSessions } from './store/open';
@@ -60,7 +61,7 @@ import { sessionLabel } from './ui/labels';
 import { FocusBroker } from './focus/broker';
 import { acknowledgeClickedSession, acknowledgeVisibleSessions } from './focus/acknowledge';
 import { closeSessionHere, needsConfirmation, requestCloseSession, sleepSessionHere } from './close/close';
-import { claudeTabsOf, closeSessionTab, vscodeTabs, type CloseOutcome } from './close/tabs';
+import { closeSessionTab, vscodeTabs, type CloseOutcome } from './close/tabs';
 import { hooksInstalled } from './hooks/settings-file';
 import { removeRetiredFiles, upgradeInstalledHooks } from './hooks/upgrade';
 import type { Session } from './events/types';
@@ -200,85 +201,15 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   // The editor's own memory of its tabs, kept next to our workspace storage:
   // the one place that knows about a restored Claude tab nobody has opened.
   const stateDb = context.storageUri === undefined ? undefined : join(dirname(context.storageUri.fsPath), 'state.vscdb');
-  // The dormant tabs of THIS window (see claude/dormant.ts), in memory only —
-  // and the ones the user removed from the list, which stay out until the
-  // window reloads: there is no file to mark hidden.
-  const dormant = new Map<string, Session>();
-  const dismissed = new Set<string>();
-  // Every Claude tab of the memento, by session: where a restored tab sits,
-  // so that a click brings THAT tab to the front (claude/reveal.ts).
-  const dormantTabs = new Map<string, ClaudeTab>();
-  /**
-   * Takes stock of this window's restored Claude tabs.
-   *
-   * NOTHING is published before every read has finished, and that is the whole
-   * discipline of this function. `render` consults `dormant` at the instant it
-   * runs, and `mergeDormant` is what keeps a conversation marked ended but
-   * whose tab is still on screen from showing greyed. Emptying the map first
-   * and filling it after the awaits made that intermediate state visible: any
-   * render landing in the gap saw nothing to revive and greyed EVERY such row
-   * for a frame. Putting a conversation to sleep fires three renders in a burst
-   * — the state write, the tab closing, and the command's own — which is what
-   * made the flicker easy to catch.
-   *
-   * The maps are still emptied when there is nothing to read: an unreadable
-   * memento means "no restored tab", not "keep yesterday's". That clearing is
-   * safe because no `await` follows it.
-   */
-  const refreshDormant = async (live: ReadonlyMap<string, unknown>): Promise<void> => {
-    const publish = (tabs: readonly ClaudeTab[], sessions: readonly Session[]): void => {
-      mementoTabs = tabs;
-      dormantTabs.clear();
-      for (const t of tabs) if (!dormantTabs.has(t.sessionId)) dormantTabs.set(t.sessionId, t);
-      dormant.clear();
-      for (const d of sessions) dormant.set(d.id, d);
-    };
-    const folder = workspaceFolders()[0];
-    if (stateDb === undefined || folder === undefined) return publish([], []);
-    const raw = await readEditorMemento(stateDb);
-    if (raw === undefined) return publish([], []);
-    // Known: what has a process, or an OPEN state file. An ended one does not
-    // count — its restored tab makes it dormant, not closed (mergeDormant).
-    const open = [...(await readSessions(dirs)).values()].filter((s) => s.endedAt === undefined).map((s) => s.id);
-    const known = new Set([...live.keys(), ...open, ...dismissed]);
-    const labels = new Set(claudeTabsOf(vscode.window.tabGroups.all).map((t) => t.label));
-    const tabs = parseEditorMemento(raw);
-    publish(tabs, [...dormantSessions(tabs, labels, known, folder)]);
-  };
-  // Every Claude tab of the memento, in order: what tells two tabs of one
-  // title apart (claude/reveal.ts).
-  let mementoTabs: readonly ClaudeTab[] = [];
-  /** The tab of a session in this window, when it can be told which one it is. */
-  const locateSessionTab = (id: string): { tab: vscode.Tab; pos: TabPosition } | undefined => {
-    const want = dormantTabs.get(id);
-    if (want === undefined) return undefined;
-    const groups = vscode.window.tabGroups.all;
-    const pos = locateClaudeTab(groups, want, mementoTabs);
-    const tab = pos === undefined ? undefined : groups[pos.group]?.tabs[pos.index];
-    return pos === undefined || tab === undefined ? undefined : { tab, pos };
-  };
-  /**
-   * The tab of a session this window may close in the background — the
-   * expiry of a temporary conversation. Stricter than `locateSessionTab`: see
-   * `locateClaudeTabToClose`.
-   */
-  const tabToCloseOf = (id: string): vscode.Tab | undefined => {
-    const want = dormantTabs.get(id);
-    if (want === undefined) return undefined;
-    const groups = vscode.window.tabGroups.all;
-    const pos = locateClaudeTabToClose(groups, want, mementoTabs);
-    return pos === undefined ? undefined : groups[pos.group]?.tabs[pos.index];
-  };
-  /**
-   * Brings a restored tab to the front, by its position — never through the
-   * Claude Code command, which opens a second tab for a conversation it has
-   * not registered yet, and a BLANK one when its list does not hold the id.
-   * `false` when the tab cannot be told apart.
-   */
-  const revealSessionTab = async (id: string): Promise<boolean> => {
-    const found = locateSessionTab(id);
-    return found !== undefined && (await revealTabAt(found.pos));
-  };
+  // This window's restored Claude tabs, and the rows the user took off its
+  // list (claude/window-tabs.ts).
+  const windowTabs = new WindowTabs<vscode.Tab>({
+    memento: async () => (stateDb === undefined ? undefined : readEditorMemento(stateDb)),
+    folder: () => workspaceFolders()[0],
+    open: async () => [...(await readSessions(dirs)).values()].filter((s) => s.endedAt === undefined).map((s) => s.id),
+    groups: () => vscode.window.tabGroups.all,
+    reveal: (pos) => revealTabAt(pos),
+  });
   /** A new conversation, filed in `groupId` when the click came from a folder (store/new-session.ts). */
   const newSession = async (groupId: string | undefined, prompt?: string): Promise<void> => {
     const folders = workspaceFolders();
@@ -348,12 +279,12 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   const rescan = async (): Promise<string[]> => {
     try {
       const live = await readLiveSessions(registryDir);
-      const added = await rescanLiveSessions(dirs, live, Date.now(), claudeRoot, dismissed);
+      const added = await rescanLiveSessions(dirs, live, Date.now(), claudeRoot, windowTabs.dismissed);
       // An ended row with nothing to resume — a conversation that never got a
       // message — has no business on screen (see the watcher's `hasTranscript`),
       // unless the user filed it.
       await dropEndedWithoutTranscript(dirs, hasTranscript, filedNow);
-      await refreshDormant(live);
+      await windowTabs.takeStock(live.keys());
       return added;
     } catch {
       return [];
@@ -661,7 +592,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         void tellLost([...map.values()]);
         // What the tab bar shows and the spool does not: this window's dormant
         // tabs — over an ended row, never over an open one (mergeDormant).
-        mergeDormant(map, dormant.values());
+        mergeDormant(map, windowTabs.dormant);
         lastRead = map;
         // A conversation leaving the list while its process still runs comes
         // back a few seconds later (store/vanish.ts).
@@ -692,16 +623,15 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         // still have a tab to close.
         if (settings.expireTemporary) {
           const filed = (id: string): boolean => isFiled(groups, id);
-          const expiry = temporaryToExpire(map.values(), filed, (id) => tabToCloseOf(id) !== undefined, Date.now());
+          const expiry = temporaryToExpire(map.values(), filed, (id) => windowTabs.toClose(id) !== undefined, Date.now());
           const gone = await expire(expiry, {
             remove: (id) => removeSession(dirs, id),
             closeTab: async (id) => {
-              const tab = tabToCloseOf(id);
+              const tab = windowTabs.toClose(id);
               if (tab === undefined || !(await vscode.window.tabGroups.close(tab))) return false;
               // Gone from this window's memory too, and marked before its
               // file goes: a removed file is what the rescan brings back.
-              dormant.delete(id);
-              dismissed.add(id);
+              windowTabs.dismiss(id);
               return true;
             },
             archive,
@@ -803,12 +733,11 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
 
   /** The row of a tab just closed: gone for good, and never back through the memento. */
   const remove = async (id: string): Promise<void> => {
-    dormant.delete(id);
     // Marked BEFORE the file goes, and for every row rather than the dormant
     // ones alone: a removed file is exactly what the rescan brings back, and
     // the tab this removal has just closed is itself what starts one — its
     // process is still registered, and still alive, for a moment or for good.
-    dismissed.add(id);
+    windowTabs.dismiss(id);
     await removeSession(dirs, id);
     await render();
   };
@@ -820,15 +749,15 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     // at all: it leaves this window's memory, and stays out. The folder
     // assignment is kept either way: a conversation that comes back comes
     // back where it was filed.
-    const wasDormant = dormant.delete(id);
-    if (wasDormant) dismissed.add(id);
+    const wasDormant = windowTabs.dormantOf(id) !== undefined;
+    if (wasDormant) windowTabs.dismiss(id);
     const s = await readSession(dirs, id);
     if (s !== undefined) {
       // A dormant row over an ended file: the file goes with it.
       if (s.endedAt !== undefined) {
         // Same reason as `remove`: nothing but this mark keeps the rescan
         // from writing the file back the moment it is gone.
-        dismissed.add(id);
+        windowTabs.dismiss(id);
         await removeSession(dirs, id);
       } else if (!wasDormant) await hideSession(dirs, id);
     }
@@ -846,7 +775,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
    * (claude/dormant.ts).
    */
   const readForClose = async (i: string): Promise<Session | undefined> =>
-    shownSession(await readSession(dirs, i), dormant.get(i));
+    shownSession(await readSession(dirs, i), windowTabs.dormantOf(i));
 
   /**
    * Closing the tab itself — the one step the trash and the moon share, and
@@ -859,9 +788,9 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       // A tab this window can tell apart is closed directly. The
       // reveal-then-close road is for the others — and never for a
       // dormant tab: the command would open a second, or a blank, one.
-      locate: (sessionId) => locateSessionTab(sessionId)?.tab,
+      locate: (sessionId) => windowTabs.locate(sessionId)?.tab,
       reveal: async (sessionId) => {
-        if (dormant.has(sessionId)) throw new Error('restored tab not found');
+        if (windowTabs.dormantOf(sessionId) !== undefined) throw new Error('restored tab not found');
         await vscode.commands.executeCommand('claude-vscode.editor.open', sessionId);
       },
     });
@@ -880,7 +809,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
           // what keeps its row on the list once its tab is gone.
           markEnded: async (s, at) => {
             await writeSession(dirs, { ...s, endedAt: at });
-            dormant.delete(s.id);
+            windowTabs.drop(s.id);
             await render();
           },
           now: Date.now,
@@ -952,15 +881,9 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     { everyMs: REFRESH_MS, relevant: (name) => name === null || !name.startsWith('.tmp-') },
   );
   const lateRescan = setTimeout(() => void refreshAll(), RESCAN_LATE_MS);
-  // A Claude tab opened or closed changes the dormant set of this window: take
-  // stock again, but only when the count of Claude tabs moved — the event fires
-  // on every tab switch, and reading the editor's memory is not free.
-  let claudeTabCount = claudeTabsOf(vscode.window.tabGroups.all).length;
+  // A Claude tab opened or closed changes what this window was restored with.
   const onTabs = vscode.window.tabGroups.onDidChangeTabs(() => {
-    const count = claudeTabsOf(vscode.window.tabGroups.all).length;
-    if (count === claudeTabCount) return;
-    claudeTabCount = count;
-    void rescan().then(() => render());
+    if (windowTabs.countMoved()) void rescan().then(() => render());
   });
 
   /**
@@ -1005,7 +928,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     // than competing with it and creating a false ambiguity.
     const learned = openedHere.entries();
     const learnedIds = new Set(learned.map((e) => e.sessionId));
-    const tabs = [...learned, ...mementoTabs.filter((m) => !learnedIds.has(m.sessionId))];
+    const tabs = [...learned, ...windowTabs.memento.filter((m) => !learnedIds.has(m.sessionId))];
     const at = group < 0 || index < 0 ? undefined : { group, index };
     const resolved = at === undefined ? undefined : sessionOfClaudeTab(tabs, groups, at);
     // `undefined` as soon as the active tab is not a conversation: this is
@@ -1046,7 +969,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     // Only when it cannot be told apart does the Claude Code command take
     // over — which, at worst, resumes the conversation in a second tab.
     if (s.dormant === true) {
-      void revealSessionTab(s.id)
+      void windowTabs.reveal(s.id)
         .then((done) => {
           if (done) return;
           // Never the Claude Code command here: it would open the
@@ -1115,7 +1038,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       // `dismissed` short of reloading the window, so it clears it: every
       // other rescan (the tab count, the vanish watch, the late pass) must
       // keep honouring a removal the user meant.
-      dismissed.clear();
+      windowTabs.recall();
       // And the other way round: what no longer runs is told so now, not at the next look.
       lostCheckedAt = 0;
       const added = await refreshAll();
@@ -1136,7 +1059,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     // read from disk it looked closed: resuming it opened a blank one.
     vscode.commands.registerCommand('kohVibe.focusSessionById', async (id: unknown) => {
       if (typeof id !== 'string') return;
-      const s = lastShown.get(id) ?? dormant.get(id) ?? (await readSession(dirs, id));
+      const s = lastShown.get(id) ?? windowTabs.dormantOf(id) ?? (await readSession(dirs, id));
       if (s !== undefined) focusSession(s);
     }),
     // « Mark as unread » (19/11): its dot green again, as if it had just
@@ -1145,7 +1068,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     vscode.commands.registerCommand('kohVibe.markUnread', async (node: unknown) => {
       const id = sessionIdOfNode(node);
       if (id === undefined) return;
-      const s = lastShown.get(id) ?? dormant.get(id) ?? (await readSession(dirs, id));
+      const s = lastShown.get(id) ?? windowTabs.dormantOf(id) ?? (await readSession(dirs, id));
       if (s === undefined) return;
       await appendLocalEvent(dirs, { event: 'Unread', sessionId: s.id, cwd: s.cwd });
     }),
@@ -1196,7 +1119,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       if (id === undefined) return;
       // A dormant tab is closable too — first: over an ended file, the tab
       // is the thing to close, and the file goes with it (`remove`).
-      const s = dormant.get(id) ?? (await readSession(dirs, id));
+      const s = windowTabs.dormantOf(id) ?? (await readSession(dirs, id));
       // Already gone from the spool: nothing to close, and nothing to remove.
       if (s === undefined) return;
       // The ended case is no longer decided here: `requestCloseSession` archives
