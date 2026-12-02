@@ -13,6 +13,7 @@
  */
 import { readLiveSessions, type LiveSession } from '../../../src/claude/registry';
 import type { AgentCall } from '../../../src/events/types';
+import { shortLived } from '../../../src/lib/short-lived';
 import { withAgents } from '../../../src/process/agents';
 import type { SessionProcess } from '../../../src/process/classify';
 import { snapshot, type ProcTable } from '../../../src/process/scan';
@@ -20,13 +21,22 @@ import { processesBySession } from '../../../src/process/sessions';
 import type { ProcessView, ProcessesView } from '../shared/protocol';
 
 export interface ProcessDeps {
-  table(): Promise<ProcTable>;
+  /** The machine's processes. `fresh`: read now, for whoever is about to act on one. */
+  table(fresh?: boolean): Promise<ProcTable>;
   live(): Promise<ReadonlyMap<string, LiveSession>>;
 }
 
+/**
+ * How long a `ps` of the machine serves. A view that shows the processes is
+ * built again at each change of the state — several times a second while
+ * conversations work — and each build asked the system again for a table
+ * that moves far slower than that.
+ */
+const TABLE_KEPT_MS = 1_500;
+
 export function systemProcessDeps(registryDir: string): ProcessDeps {
   return {
-    table: () => snapshot(),
+    table: shortLived(() => snapshot(), TABLE_KEPT_MS),
     live: () => readLiveSessions(registryDir),
   };
 }
@@ -61,7 +71,7 @@ export interface Located {
  * conversation's — never any pid at all.
  */
 export async function locateProcess(deps: ProcessDeps, pid: number): Promise<Located | undefined> {
-  const [table, live] = await Promise.all([deps.table(), deps.live()]);
+  const [table, live] = await Promise.all([deps.table(true), deps.live()]);
   for (const among of processesBySession(table, live).values()) {
     const proc = among.find((p) => p.pid === pid);
     if (proc !== undefined) return { proc, among };

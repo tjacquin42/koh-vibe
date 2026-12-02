@@ -95,6 +95,14 @@ describe('the manifest', () => {
     for (const v of views) expect(v.when).toBe(v.id === 'kohVibeNext.sidebar' ? "config.kohVibe.interface != 'classic'" : "config.kohVibe.interface == 'classic'");
   });
 
+  it('keeps every command of a row out of the palette: without its row it does nothing', () => {
+    // Each takes the row it was chosen on and returns at once without one —
+    // « Rename folder » picked from the palette opened nothing, and said nothing.
+    const onRows = new Set((manifest.contributes.menus['view/item/context'] ?? []).map((m) => m.command));
+    const offered = [...onRows].filter((command) => palette(command)?.when !== 'false');
+    expect(offered).toEqual([]);
+  });
+
   it('folds Routines until someone opens it', () => {
     const view = manifest.contributes.views['koh-vibe']!.find((v) => v.id === 'kohVibe.routines');
     expect(view?.visibility).toBe('collapsed');

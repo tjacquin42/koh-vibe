@@ -54,6 +54,13 @@ describe('scanProcesses — what a subagent started', () => {
 });
 
 describe('locateProcess', () => {
+  it('reads the processes anew: a row is seconds old, and so is the table the views are drawn from', async () => {
+    const asked: Array<boolean | undefined> = [];
+    const d = deps();
+    await locateProcess({ ...d, table: (fresh) => (asked.push(fresh), d.table()) }, 12);
+    expect(asked).toEqual([true]);
+  });
+
   it('finds a listed process again, with the list it sits in', async () => {
     const found = await locateProcess(deps(), 13);
     expect(found?.proc.pid).toBe(13);
