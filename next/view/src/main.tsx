@@ -11,9 +11,14 @@ import { createBridge } from './bridge';
 
 const root = document.getElementById('root');
 if (root !== null) {
-  createRoot(root).render(
-    <StrictMode>
-      <App bridge={createBridge()} />
-    </StrictMode>,
+  const bridge = createBridge();
+  // Outside the editor the page shows a sample: fetched there only, so the extension's bundle leaves it out.
+  const preview = bridge.inEditor ? Promise.resolve(undefined) : import('./fixture');
+  void preview.then((sample) =>
+    createRoot(root).render(
+      <StrictMode>
+        <App bridge={bridge} preview={sample} />
+      </StrictMode>,
+    ),
   );
 }

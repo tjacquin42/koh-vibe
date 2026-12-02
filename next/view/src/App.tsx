@@ -4,7 +4,6 @@ import type { ReopenOutcome, Snapshot, ViewContext } from '../../src/shared/prot
 import type { Bridge } from './bridge';
 import { answered, expire, onSnapshot, startBusy, type Busy } from './busy';
 import type { ViewCtx } from './context';
-import { sampleSheet, sampleSnapshot } from './fixture';
 import { folderIndex } from './format';
 import { useNotices } from './hooks/useNotices';
 import { useNow } from './hooks/useNow';
@@ -29,8 +28,11 @@ interface State {
 const NOTICE_MS = 8_000;
 const TOAST_MS = 6_000;
 
+/** The sample a page opened outside the editor shows (fixture.ts): loaded there only (main.tsx), so the extension does not ship it. */
+export type Preview = Pick<typeof import('./fixture'), 'sampleSheet' | 'sampleSnapshot'>;
+
 /** Outside the editor there is no host: the page shows a sample, and `?surface=cockpit` the cockpit. */
-function previewState(): State {
+function previewState({ sampleSnapshot }: Preview): State {
   const surface = new URLSearchParams(location.search).get('surface') === 'cockpit' ? 'cockpit' : 'sidebar';
   return {
     context: { surface, language: navigator.language, version: 'preview', launch: String(Date.now()), languageChoice: 'auto' },
@@ -44,12 +46,12 @@ function previewState(): State {
  * is under way — a click being answered, a conversation being opened. The
  * pages draw it (views/SidebarPage.tsx, views/CockpitPage.tsx).
  */
-export function App({ bridge }: { bridge: Bridge }) {
-  const [state, setState] = useState<State | undefined>(() => (bridge.inEditor ? undefined : previewState()));
+export function App({ bridge, preview }: { bridge: Bridge; preview?: Preview }) {
+  const [state, setState] = useState<State | undefined>(() => (preview === undefined ? undefined : previewState(preview)));
   const [ui, setUi] = useState<UiState>(() => {
     const saved = parseUiState(bridge.load());
     // The preview has no init message: its page load is its start.
-    return bridge.inEditor ? saved : atLaunch(saved, String(Date.now()), sampleSnapshot(Date.now()).folders.map((f) => f.id));
+    return preview === undefined ? saved : atLaunch(saved, String(Date.now()), preview.sampleSnapshot(Date.now()).folders.map((f) => f.id));
   });
   // Conversations being opened: their row spins until they are (reopen.ts).
   const [reopening, setReopening] = useState<Reopening>(() => new Map());
@@ -154,8 +156,8 @@ export function App({ bridge }: { bridge: Bridge }) {
   // Outside the editor no host builds the sheet: the preview makes one up.
   const received = state?.snapshot;
   const snapshot = useMemo(
-    () => (received !== undefined && !bridge.inEditor && sheet !== undefined ? { ...received, sheet: sampleSheet(sheet, Date.now()) } : received),
-    [received, bridge, sheet],
+    () => (received !== undefined && preview !== undefined && sheet !== undefined ? { ...received, sheet: preview.sampleSheet(sheet, Date.now()) } : received),
+    [received, preview, sheet],
   );
   const where = useMemo(() => (snapshot === undefined ? new Map<string, string>() : folderIndex(snapshot)), [snapshot]);
   const activeId = useMemo(() => (snapshot === undefined ? undefined : activeSessionId(snapshot)), [snapshot]);
