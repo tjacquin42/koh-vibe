@@ -54,10 +54,10 @@ export function usageFile(home: string): string {
 }
 
 /**
- * Sound settings, shared between editors.
+ * The settings, shared between editors.
  *
  * Same reason as the classification into folders: the same machine must not
- * announce two different chimes depending on which window is looking at it.
+ * behave in two ways depending on which window is looking at it.
  */
 export function settingsFile(home: string): string {
   return join(home, 'settings.json');

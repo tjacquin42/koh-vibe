@@ -211,22 +211,10 @@ pour les écrire à la main. Il faut réinstaller les hooks une fois, pour que c
 soit ajouté.
 
 **Sonner.** Un carillon quand une session se met à vous attendre, un autre quand elle vient
-de finir. Trois niveaux, du plus précis au plus général : le son d'une conversation l'emporte
-sur celui de son dossier, qui l'emporte sur le réglage global. « Aucun » est un choix de
-silence, pas une absence de choix — il ne remonte donc pas d'un cran.
-
-Les sons de macOS servent de base. Koh-Vibe propose d'y ajouter une bibliothèque de cent sons
-d'interface courts ([Kenney](https://kenney.nl/assets/interface-sounds), CC0), téléchargée une
-seule fois et rangée chez lui — jamais dans `~/Library/Sounds`, dont la liste sert aussi au
-panneau Son du système. La ligne *Bibliothèque de sons* des réglages l'installe et la retire.
-
-Deux de ses sons voyagent dans le paquet, renommés d'après ce qu'ils annoncent : **Attente**,
-quand une session se met à vous attendre, et **Fin**, quand elle vient de finir. Une
-installation neuve démarre sur ces deux-là : le tableau de bord carillonne donc dès le premier
-lancement, bibliothèque ou pas. C'est un défaut, pas une règle : un son déjà choisi, silence
-compris, reste en place, et une mise à jour ne le remet jamais.
-
-Dans la liste de choix, les flèches font entendre chaque son ; **→** rejoue le son survolé.
+de finir : **Attente** et **Fin**, deux sons d'interface courts
+([Kenney](https://kenney.nl/assets/interface-sounds), CC0) qui voyagent dans le paquet, nommés
+d'après ce qu'ils annoncent. Ce sont les deux seuls, les mêmes pour tous les dossiers et toutes
+les conversations : la seule chose à régler est leur volume. À 0 %, rien n'est joué.
 
 **Retirer.** Clic droit sur une session → *Retirer de la liste*. Rien n'est arrêté : Claude
 Code tourne dans son terminal, et une session encore vivante réapparaîtra à son prochain
@@ -269,9 +257,9 @@ est de nouveau ouverte, ou après trente secondes sans elle.
 ## Réglages et commandes
 
 Les réglages de Koh-Vibe vivent dans sa propre vue **Réglages**, en bas du panneau, et non
-dans ceux de l'éditeur : deux cases à cocher — *Sessions persistantes* et *Sessions
-temporaires* — le carillon global de chaque événement, le volume, et la bibliothèque de sons.
-Les dossiers et les conversations redéfinissent les carillons depuis leur propre clic droit.
+dans ceux de l'éditeur : trois cases à cocher — *Sessions persistantes*, *Sessions
+temporaires* et *Pastilles animées* — la barre d'onglets de l'éditeur, et le volume des
+carillons.
 
 Depuis la palette de commandes, sous **Koh-Vibe** :
 
@@ -281,14 +269,12 @@ Depuis la palette de commandes, sous **Koh-Vibe** :
 | *Rafraîchir* | relit le registre de Claude Code et ramène toute conversation vivante que la liste a perdue |
 | *Nouvelle session* | ouvre un onglet Claude Code, rangé dans le dossier de la fenêtre |
 | *Nouveau dossier* | crée un dossier |
-| *Son d'un événement* · *Volume des carillons* | les carillons globaux |
-| *Installer la bibliothèque de sons* / *Retirer la bibliothèque de sons* | les cent sons Kenney |
+| *Volume des carillons* | le volume des deux carillons |
 | *Rafraîchir la consommation* | force un relevé, sinon mis en cache cinq minutes |
 | *Rafraîchir les routines* · *Rafraîchir les artifacts* | relit la liste sur claude.ai, sinon mise en cache cinq minutes |
 
-Le reste — rouvrir, fermer, renommer, colorer, sons par dossier et par conversation, lancer ou
-mettre en pause une routine, renommer, épingler ou ranger un artifact — est sur le clic droit de la ligne
-concernée.
+Le reste — rouvrir, fermer, renommer, colorer, lancer ou mettre en pause une routine, renommer,
+épingler ou ranger un artifact — est sur le clic droit de la ligne concernée.
 
 ## Vos données, et ce qui quitte la machine
 
@@ -312,19 +298,18 @@ Tout le reste tient dans `~/.koh-vibe/` :
 | `sessions/` | l'état réduit, un fichier par session |
 | `requests/` | les demandes de mise au premier plan, de réouverture et de fermeture, d'une fenêtre à l'autre |
 | `backups/` | les copies de `settings.json` prises avant chaque pose de hooks |
-| `groups.json` | les dossiers, leurs couleurs, l'ordre choisi et les sons |
+| `groups.json` | les dossiers, leurs couleurs et l'ordre choisi |
 | `rules/` | les règles de chaque dossier, un fichier par dossier |
 | `rules-seen/` | la version des règles de son dossier que chaque conversation a reçue |
 | `closed.json` | les dix conversations fermées le plus récemment |
-| `settings.json` | les sons globaux, le volume, et les deux réglages de la liste |
+| `settings.json` | le volume des carillons et les réglages de la liste |
 | `usage.json` | le dernier relevé de consommation, mis en cache |
 | `routines.json` | la dernière liste de routines lue sur claude.ai, en cache |
 | `artifacts.json` | la dernière liste d'artifacts lue sur claude.ai, en cache |
 | `artifact-projects.json` | le projet sous lequel chaque artifact est rangé |
-| `sounds/` | la bibliothèque, si vous l'avez installée |
 
 Ces fichiers sont **partagés entre toutes les fenêtres et tous les éditeurs** de la machine :
-un dossier créé d'un côté apparaît de l'autre, et un son choisi une fois vaut partout.
+un dossier créé d'un côté apparaît de l'autre, et un réglage changé une fois vaut partout.
 Désinstaller l'extension ne les efface pas ; supprimer le dossier suffit à repartir de zéro.
 
 ## Comment ça marche

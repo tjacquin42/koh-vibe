@@ -757,8 +757,8 @@ export class SessionsTree implements vscode.TreeDataProvider<TreeNode>, vscode.T
     // CAME FROM AN EDITOR — `closePlan` (close/plan.ts) only recognises a tab
     // for `vscode`. A greyed row has no tab any more, a terminal conversation
     // never had one: neither must show a button that would do nothing. The
-    // shared prefix lets the shared menus — sounds, remove, trash, copy the
-    // ID — target all three with a single `=~`.
+    // shared prefix lets the shared menus — remove, trash, copy the ID —
+    // target all three with a single `=~`.
     item.contextValue =
       s.endedAt !== undefined ? 'sessionAsleep' : s.origin === 'vscode' ? 'session' : 'sessionNoTab';
     item.accessibilityInformation = { label: `${sessionLabel(s)}, ${statusLabel(s.status)}` };

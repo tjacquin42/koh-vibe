@@ -1,23 +1,6 @@
 import * as vscode from 'vscode';
-import type { ChimeEvent } from '../sound/model';
 import { isRecord } from '../lib/json';
 import { isSlug } from '../artifacts/model';
-
-/** The two events that chime, in the order they are displayed. */
-export const CHIME_EVENTS: readonly ChimeEvent[] = ['waiting', 'done'];
-
-/**
- * The folder field that carries an event's sound.
- *
- * Two flat fields rather than one nested object: `store.ts`'s three-way
- * merge compares a folder's attributes one by one, and an object would
- * have forced it to compare them in depth — the kind of detail that gets
- * forgotten, and makes a setting silently disappear.
- */
-const GROUP_SOUND: Readonly<Record<ChimeEvent, 'soundWaiting' | 'soundDone'>> = {
-  waiting: 'soundWaiting',
-  done: 'soundDone',
-};
 
 export interface Group {
   id: string;
@@ -32,16 +15,6 @@ export interface Group {
    * view.
    */
   color?: string;
-  /**
-   * This folder's sounds, one per event. They win over the global setting
-   * and yield to a conversation's own — see `soundFor`.
-   *
-   * One sound per event, rather than a single one for the folder:
-   * « Folder sound » did not say what it was setting, and the user could
-   * not discover it without waiting for an actual trigger.
-   */
-  soundWaiting?: string;
-  soundDone?: string;
 }
 
 /**
@@ -53,13 +26,6 @@ export interface Group {
 export interface FiledArtifact {
   group: string;
   title: string;
-}
-
-/** The sounds specific to conversations, arranged by event. */
-export type SessionSounds = Readonly<Record<ChimeEvent, Readonly<Record<string, string>>>>;
-
-function emptySessionSounds(): SessionSounds {
-  return { waiting: {}, done: {} };
 }
 
 export interface GroupsState {
@@ -75,8 +41,6 @@ export interface GroupsState {
    * refuses any empty identifier, so no real folder can claim it.
    */
   sessionOrder: Readonly<Record<string, readonly string[]>>;
-  /** The sound specific to a conversation. The highest priority of the three levels. */
-  sessionSounds: SessionSounds;
   /**
    * The artifacts filed in a folder, by slug. Insertion order is the order
    * they show in: filing one again moves it to the end of its folder.
@@ -93,13 +57,21 @@ export interface GroupsState {
   unknown: Readonly<Record<string, unknown>>;
 }
 
+/**
+ * The top-level fields this file is made of: read here, and so neither
+ * preserved as `unknown` nor written back blindly. `sessionSounds` is the one
+ * that is named without being read: versions up to 1.5 kept a sound per
+ * conversation there (and one per folder, on the folder itself), and the two
+ * chimes are fixed now — it is dropped at the next write rather than carried
+ * along as a dead key.
+ */
 const KNOWN = new Set(['version', 'groups', 'assignments', 'sessionOrder', 'sessionSounds', 'artifacts', 'artifactOrder']);
 
 /** The order key for « Unfiled ». */
 const UNFILED = '';
 
 export function emptyGroups(): GroupsState {
-  return { groups: [], assignments: {}, sessionOrder: {}, sessionSounds: emptySessionSounds(), artifacts: {}, unknown: {} };
+  return { groups: [], assignments: {}, sessionOrder: {}, artifacts: {}, unknown: {} };
 }
 
 /** `undefined` (« Unfiled ») and the empty string designate the same bucket. */
@@ -138,10 +110,6 @@ export function parseGroups(raw: string): GroupsState {
       const color = name(g['color']);
       const group: Group = { id, name: label, order };
       if (color !== undefined) group.color = color;
-      for (const event of CHIME_EVENTS) {
-        const sound = name(g[GROUP_SOUND[event]]);
-        if (sound !== undefined) group[GROUP_SOUND[event]] = sound;
-      }
       groups.push(group);
     }
   }
@@ -174,22 +142,6 @@ export function parseGroups(raw: string): GroupsState {
     }
   }
 
-  // Arranged by event, rather than flat: a flat shape (the one from
-  // before sounds were per event) is not converted but ignored — guessing
-  // which event to attach a sound to would make the editor chime where
-  // the user did not ask for it.
-  const sessionSounds: Record<ChimeEvent, Record<string, string>> = { waiting: {}, done: {} };
-  const rawSounds = root['sessionSounds'];
-  if (isRecord(rawSounds)) {
-    for (const event of CHIME_EVENTS) {
-      const forEvent = rawSounds[event];
-      if (!isRecord(forEvent)) continue;
-      for (const [sessionId, sound] of Object.entries(forEvent)) {
-        if (typeof sound === 'string' && sound.length > 0) sessionSounds[event][sessionId] = sound;
-      }
-    }
-  }
-
   // Same rule as the assignments: an artifact filed in a folder that no
   // longer exists is not filed anywhere. A slug that is not one is dropped —
   // it ends up in a URL, and as a key of a plain object.
@@ -219,7 +171,7 @@ export function parseGroups(raw: string): GroupsState {
   const unknown: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(root)) if (!KNOWN.has(k)) unknown[k] = v;
 
-  const state = { groups, assignments, sessionOrder, sessionSounds, artifacts, unknown };
+  const state = { groups, assignments, sessionOrder, artifacts, unknown };
   return Object.keys(artifactOrder).length === 0 ? state : { ...state, artifactOrder };
 }
 
@@ -230,7 +182,6 @@ export function serializeGroups(s: GroupsState): string {
     groups: s.groups,
     assignments: s.assignments,
     sessionOrder: s.sessionOrder,
-    sessionSounds: s.sessionSounds,
     artifacts: s.artifacts,
     ...(s.artifactOrder === undefined || Object.keys(s.artifactOrder).length === 0 ? {} : { artifactOrder: s.artifactOrder }),
   };
@@ -287,58 +238,6 @@ export function renameGroup(s: GroupsState, id: string, label: string): GroupsSt
   const clean = name(label);
   if (clean === undefined) throw emptyNameError();
   return { ...s, groups: s.groups.map((g) => (g.id === id ? { ...g, name: clean } : g)) };
-}
-
-/**
- * The sound that applies to a conversation, in the intended priority
- * order: the conversation's own, otherwise its folder's, otherwise the
- * global setting. An empty string at one level does not "fall through"
- * to the next — it is an explicit choice of silence, not an absence of
- * choice.
- */
-export function soundFor(
-  s: GroupsState,
-  sessionId: string,
-  event: ChimeEvent,
-  fallback: string,
-): string {
-  const own = s.sessionSounds[event][sessionId];
-  if (own !== undefined) return own;
-  const groupId = s.assignments[sessionId];
-  const group = groupId === undefined ? undefined : s.groups.find((g) => g.id === groupId);
-  return group?.[GROUP_SOUND[event]] ?? fallback;
-}
-
-/** `undefined` removes the conversation's own sound and returns it to its folder. */
-export function setSessionSound(
-  s: GroupsState,
-  sessionId: string,
-  event: ChimeEvent,
-  sound: string | undefined,
-): GroupsState {
-  const { [sessionId]: _dropped, ...rest } = s.sessionSounds[event];
-  return {
-    ...s,
-    sessionSounds: { ...s.sessionSounds, [event]: sound === undefined ? rest : { ...rest, [sessionId]: sound } },
-  };
-}
-
-/** `undefined` removes the folder's sound and returns it to the global setting. */
-export function setGroupSound(
-  s: GroupsState,
-  id: string,
-  event: ChimeEvent,
-  sound: string | undefined,
-): GroupsState {
-  const key = GROUP_SOUND[event];
-  return {
-    ...s,
-    groups: s.groups.map((g) => {
-      if (g.id !== id) return g;
-      const { [key]: _drop, ...rest } = g;
-      return sound === undefined ? rest : { ...rest, [key]: sound };
-    }),
-  };
 }
 
 /**

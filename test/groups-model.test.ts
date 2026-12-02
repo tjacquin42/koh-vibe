@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assign, createGroup, deleteGroup, emptyGroups, groupIdOf, isFiled, parseGroups,
   renameGroup, reorder, serializeGroups, sessionOrderOf, setGroupColor,
-  setGroupSound, setSessionOrder, setSessionSound, soundFor, unassign,
+  setSessionOrder, unassign,
 } from '../src/groups/model';
 import type { GroupsState } from '../src/groups/model';
 
@@ -282,71 +282,34 @@ describe('sessionOrder', () => {
 
 });
 
-describe('soundFor — three priority levels, one setting per event', () => {
-  const state = (): GroupsState =>
-    parseGroups(
-      JSON.stringify({
-        version: 1,
-        groups: [
-          { id: 'g1', name: 'Dossier', order: 0, soundWaiting: 'DossierAttend', soundDone: 'DossierFini' },
-        ],
-        assignments: { s1: 'g1' },
-        sessionSounds: { waiting: { s1: 'ConvAttend' }, done: { s1: 'ConvFini' } },
-      }),
-    );
-
-  it('the conversation wins over its folder', () => {
-    expect(soundFor(state(), 's1', 'waiting', 'Global')).toBe('ConvAttend');
-    expect(soundFor(state(), 's1', 'done', 'Global')).toBe('ConvFini');
+describe('the sounds per folder and per conversation, retired in 2.0', () => {
+  // The two chimes are fixed now. A file written by an older version still
+  // carries a sound on some folders and conversations: read without a word,
+  // and gone at the next write — never kept as a dead key.
+  const old = JSON.stringify({
+    version: 1,
+    groups: [{ id: 'g1', name: 'Dossier', order: 0, color: 'blue', soundWaiting: 'DossierAttend', soundDone: 'DossierFini' }],
+    assignments: { s1: 'g1' },
+    sessionSounds: { waiting: { s1: 'ConvAttend' }, done: { s1: 'ConvFini' } },
+    later: { kept: true },
   });
 
-  it('the folder wins over the global setting', () => {
-    const s = setSessionSound(state(), 's1', 'waiting', undefined);
-    expect(soundFor(s, 's1', 'waiting', 'Global')).toBe('DossierAttend');
+  it('reads such a file as if the sounds were not there, the rest intact', () => {
+    const s = parseGroups(old);
+    expect(s.groups).toEqual([{ id: 'g1', name: 'Dossier', order: 0, color: 'blue' }]);
+    expect(s.assignments).toEqual({ s1: 'g1' });
+    expect(s).not.toHaveProperty('sessionSounds');
   });
 
-  it('the global setting serves as a last resort', () => {
-    let s = setSessionSound(state(), 's1', 'waiting', undefined);
-    s = setGroupSound(s, 'g1', 'waiting', undefined);
-    expect(soundFor(s, 's1', 'waiting', 'Global')).toBe('Global');
+  it('writes it back without them, and still preserves a field it does not know', () => {
+    const written: unknown = JSON.parse(serializeGroups(parseGroups(old)));
+    expect(written).toEqual({
+      later: { kept: true },
+      version: 1,
+      groups: [{ id: 'g1', name: 'Dossier', order: 0, color: 'blue' }],
+      assignments: { s1: 'g1' },
+      sessionOrder: {},
+      artifacts: {},
+    });
   });
-
-  it('a session outside any folder falls straight back to the global setting', () => {
-    expect(soundFor(state(), 'inconnue', 'waiting', 'Global')).toBe('Global');
-  });
-
-  it('a chosen silence does NOT leak through to the level above', () => {
-    // « None » is an explicit choice: it must silence the conversation even
-    // if its folder has a sound. Without that, we could never silence a
-    // single conversation within a folder that has a sound.
-    expect(soundFor(setSessionSound(state(), 's1', 'waiting', ''), 's1', 'waiting', 'Global')).toBe('');
-    const muet = setGroupSound(setSessionSound(state(), 's1', 'waiting', undefined), 'g1', 'waiting', '');
-    expect(soundFor(muet, 's1', 'waiting', 'Global')).toBe('');
-  });
-
-  it('setting one event does not touch the other — at neither level', () => {
-    // The bug these per-event settings come to fix: a single sound per level,
-    // and no way to know when it would ring. Setting them separately only
-    // makes sense if they stay separate.
-    const s = setSessionSound(setGroupSound(state(), 'g1', 'done', 'AutreFini'), 's1', 'done', 'AutreConvFini');
-    expect(soundFor(s, 's1', 'waiting', 'Global')).toBe('ConvAttend');
-    expect(s.groups[0]?.soundWaiting).toBe('DossierAttend');
-  });
-
-  it('makes the round trip through the file', () => {
-    const relu = parseGroups(serializeGroups(state()));
-    expect(soundFor(relu, 's1', 'waiting', 'Global')).toBe('ConvAttend');
-    expect(soundFor(relu, 's1', 'done', 'Global')).toBe('ConvFini');
-    expect(relu.groups[0]?.soundDone).toBe('DossierFini');
-  });
-
-  it('ignores a file written before per-event sounds, rather than guessing', () => {
-    // Reattaching an old sound to a random event would make the editor chime
-    // where the user never asked for it.
-    const ancien = parseGroups(
-      JSON.stringify({ version: 1, groups: [], assignments: {}, sessionSounds: { s1: 'Ping' } }),
-    );
-    expect(ancien.sessionSounds).toEqual({ waiting: {}, done: {} });
-  });
-
 });

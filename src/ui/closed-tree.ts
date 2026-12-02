@@ -144,9 +144,8 @@ export class ClosedTree implements vscode.TreeDataProvider<ClosedNode> {
     item.id = closedNodeId(node);
     item.description = closedDescription(e, now);
     item.tooltip = closedTooltip(e, now);
-    // Deliberately distinct from `session`: the session menus — sounds, remove
-    // from the list, close, drag and drop — must not apply to a dead
-    // conversation.
+    // Deliberately distinct from `session`: the session menus — remove from
+    // the list, close, drag and drop — must not apply to a dead conversation.
     item.contextValue = 'closedSession';
     item.accessibilityInformation = { label: `${sessionLabel(e)}, ${closedDescription(e, now)}` };
     if (this.reopening.has(e.id)) {

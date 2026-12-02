@@ -24,7 +24,6 @@ const groups = (state: Partial<GroupsState>): GroupsState => ({
   groups: [],
   assignments: {},
   sessionOrder: {},
-  sessionSounds: { waiting: {}, done: {} },
   artifacts: {},
   unknown: {},
   ...state,

@@ -63,7 +63,7 @@ describe('the manifest', () => {
   });
 
   it('lets every shared session menu reach a greyed row', () => {
-    for (const command of ['kohVibe.closeSession', 'kohVibe.forgetSession', 'kohVibe.copySessionId', 'kohVibe.soundSession.waiting']) {
+    for (const command of ['kohVibe.closeSession', 'kohVibe.forgetSession', 'kohVibe.copySessionId']) {
       const whens = context(command)
         .map((m) => m.when ?? '')
         .filter((w) => w.includes('view == kohVibe.sessions'));

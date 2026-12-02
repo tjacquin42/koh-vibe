@@ -29,13 +29,13 @@ import { readClosed, rememberClosed } from './closed/store';
 import { toClosedEntry, type ClosedEntry } from './closed/model';
 import { reopenClosedSession } from './closed/reopen';
 import { closedSource } from './closed/source';
-import { readSettings, seedSettings, writeSettings } from './settings/store';
-import { defaultSettings, settingsFromEditor, settingsPatch, type AppSettings } from './settings/model';
+import { readSettings, writeSettings } from './settings/store';
+import { defaultSettings, settingsPatch, type AppSettings } from './settings/model';
 import { migrateLegacyHome } from './store/migrate';
 import { readUsage, refreshFromApi } from './usage/reader';
-import { chimeFor, statusesOf, type ChimeEvent } from './sound/model';
-import { availableSounds, NO_SOUND, playFile, playNamed, soundDirs } from './sound/player';
-import { EVENT_TITLE, FooterTree, SETTING_TOGGLES, tabsModeLabel, type SettingToggle, type SoundSettings } from './ui/footer-tree';
+import { chimeFor, statusesOf } from './sound/model';
+import { playChime } from './sound/player';
+import { FooterTree, SETTING_TOGGLES, tabsModeLabel, type SettingToggle } from './ui/footer-tree';
 import { parseTabsMode, TABS_MODES, tabsTarget, type TabsMode } from './settings/tabs';
 import { UsageView } from './ui/usage-view';
 import { OpenedHere } from './claude/opened-here';
@@ -47,15 +47,14 @@ import { dropEndedWithoutTranscript, ensureDirs, hideSession, readSession, readS
 import { appendLocalEvent, SpoolWatcher } from './spool/watcher';
 import {
   applyDrop, colorGroupCommand, createGroupCommand, deleteGroupCommand, fileArtifactsCommand, fileSessionCommand,
-  renameGroupCommand, reorderGroupsCommand, runGroupAction, soundGroupCommand, soundSessionCommand,
+  renameGroupCommand, reorderGroupsCommand, runGroupAction,
 } from './groups/commands';
 import { colorChoice, GROUP_COLORS, NO_COLOR_LABEL } from './ui/colors';
 import { readGroups } from './groups/store';
 import { addRulePrompt, ensureRulesFile } from './groups/rules';
-import { CHIME_EVENTS, isFiled, soundFor } from './groups/model';
+import { isFiled } from './groups/model';
 import { searchItems, type SearchItem } from './ui/search';
 import { artifactUrl } from './artifacts/model';
-import { installedCount, installLibrary, LIBRARY, librarySoundsDir, removeLibrary } from './sound/library';
 import { readTranscript, type TranscriptStats } from './transcript/reader';
 import { withTokens } from './transcript/tokens';
 import { SessionsTree, folderArtifactOfNode, groupIdOfNode, processOfNode, sessionIdOfNode } from './ui/tree';
@@ -142,9 +141,6 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   void removeRetiredFiles(home);
   const groupsPath = groupsFile(home);
   const settingsPath = settingsFile(home);
-  // Given once, passed everywhere: the package's path is only known from here,
-  // and it is what carries the two sounds of the default setting.
-  const soundPaths = soundDirs(home, context.extensionPath);
   const closedPath = closedFile(home);
   // Claude Code's registry of running processes (`~/.claude/sessions/`): the
   // only source saying that a conversation is alive when its hooks are silent.
@@ -425,21 +421,13 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   }
 
   /**
-   * The sound settings, held in a file SHARED between editors.
+   * The settings, held in a file SHARED between editors (settings/model.ts).
    *
-   * They used to live in VSCode's settings, so in each editor's own —
-   * the same machine announced « Chute 3 » on one side and « Funk » on the
-   * other. Filing sessions into folders had already settled the question, and
-   * there was no reason sound should escape it.
-   *
-   * Read again on every render and kept here: the chime and the settings rows
-   * need it synchronously, in the middle of an already asynchronous round.
+   * Read again on every render and kept here: the chime, the drain's end
+   * policy and the settings rows need them synchronously, in the middle of an
+   * already asynchronous round.
    */
-  let sound: AppSettings = defaultSettings();
-
-  function soundSettings(): SoundSettings {
-    return sound;
-  }
+  let settings: AppSettings = defaultSettings();
 
   /**
    * Flip one of the on/off settings. Nothing else moves: turning "persistent
@@ -447,96 +435,15 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
    * greyed stay where they are.
    */
   async function toggleSetting(key: SettingToggle, on: boolean): Promise<void> {
-    if (sound[key] === on) return;
-    sound = await writeSettings(settingsPath, settingsPatch(key, on));
+    if (settings[key] === on) return;
+    settings = await writeSettings(settingsPath, settingsPatch(key, on));
     await render();
-  }
-
-  /** What this editor had of its own, and which will only be used once. */
-  function legacySettings(): AppSettings {
-    const config = vscode.workspace.getConfiguration('kohVibe');
-    return settingsFromEditor((key) => config.get(key));
   }
 
   // The previous round's reference for the chime. `undefined` = first render:
   // everything would look like a transition, and the editor would chime on
   // every window opening for sessions sometimes hours old.
   let lastStatuses: Map<string, Session['status']> | undefined;
-
-  /** What the right arrow replays, set for the duration of a sound choice. */
-  const PICKING_SOUND = 'kohVibe.pickingSound';
-
-  // These labels are compared against what the user chose: naming them once
-  // stops a translation from making the question diverge from its answer.
-  const NONE_LABEL = vscode.l10n.t('None');
-  const INSTALL_LABEL = vscode.l10n.t('Install');
-  let replay: (() => void) | undefined;
-
-  /**
-   * Picks a sound, playing it as the arrow keys move.
-   *
-   * `inherit` names the level above: « Global setting » for a folder,
-   * « Folder sound » for a conversation. Removing it is a choice, distinct
-   * from closing the list — hence the `{ sound }` return rather than a
-   * string, which would conflate « none » with « cancelled ».
-   */
-  async function pickSound(
-    title: string,
-    inherit: string | undefined,
-  ): Promise<{ sound: string | undefined } | undefined> {
-    const sounds = await availableSounds(soundPaths);
-    if (sounds.length === 0) {
-      const go = await vscode.window.showInformationMessage(
-        vscode.l10n.t('Koh-Vibe: no sound found on this machine.'),
-        vscode.l10n.t('Install the library'),
-      );
-      if (go !== undefined) await vscode.commands.executeCommand('kohVibe.installSounds');
-      return undefined;
-    }
-    const volume = soundSettings().volume;
-    // `createQuickPick` and not `showQuickPick`: only the built form exposes
-    // `onDidChangeActive`, hence the keyboard hover. Picking a sound without
-    // hearing it forces waiting for a real switch to know what was taken.
-    const picker = vscode.window.createQuickPick();
-    picker.title = title;
-    picker.placeholder = vscode.l10n.t('The arrow keys play each sound; → replays it');
-    picker.items = [
-      ...(inherit === undefined
-        ? []
-        : [{ label: inherit, description: vscode.l10n.t('set nothing at this level') }]),
-      { label: NONE_LABEL, description: vscode.l10n.t('silence, even if the level above has a sound') },
-      ...sounds.map((s) => ({ label: s.name, description: s.path })),
-    ];
-    const hear = (label: string | undefined): void => {
-      if (label === undefined || label === inherit || label === NONE_LABEL) return;
-      void playNamed(label, volume, soundPaths);
-    };
-    picker.onDidChangeActive((active) => hear(active[0]?.label));
-    // The right arrow does not cross the API: VSCode exposes no keyboard
-    // event on a quick pick list. The only path is a command bound to the
-    // key, enabled by a context that is raised ONLY during this choice —
-    // without which the right arrow would stop moving the cursor everywhere
-    // else in the editor.
-    replay = () => hear(picker.activeItems[0]?.label);
-    await vscode.commands.executeCommand('setContext', PICKING_SOUND, true);
-    let chosen: string | undefined;
-    try {
-      chosen = await new Promise<string | undefined>((resolve) => {
-        picker.onDidAccept(() => resolve(picker.selectedItems[0]?.label));
-        picker.onDidHide(() => resolve(undefined));
-        picker.show();
-      });
-    } finally {
-      // Whatever happens: a context left raised would make the right arrow
-      // inert throughout the editor, with nothing to say why.
-      replay = undefined;
-      await vscode.commands.executeCommand('setContext', PICKING_SOUND, false);
-      picker.dispose();
-    }
-    if (chosen === undefined) return undefined;
-    if (chosen === inherit) return { sound: undefined };
-    return { sound: chosen === NONE_LABEL ? NO_SOUND : chosen };
-  }
 
   const tree = new SessionsTree(checkHooksInstalled, onSessionsDropped, onGroupsDropped, context.extensionPath, onArtifactsDropped);
   const footer = new FooterTree();
@@ -755,15 +662,14 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         // The cloud views read their shared caches — and ask claude.ai, at
         // their own pace, only while they are open.
         await cloud.render();
-        sound = await readSettings(settingsPath);
-        footer.setSound(sound);
+        settings = await readSettings(settingsPath);
+        footer.setVolume(settings.volume);
         footer.setToggles({
-          persistent: sound.persistent,
-          expireTemporary: sound.expireTemporary,
-          animate: sound.animate,
+          persistent: settings.persistent,
+          expireTemporary: settings.expireTemporary,
+          animate: settings.animate,
         });
-        tree.setAnimate(sound.animate);
-        footer.setLibrary(await installedCount(librarySoundsDir(home)));
+        tree.setAnimate(settings.animate);
         const map = await withTokens(await readSessions(dirs), transcripts, () => {
           if (transcriptFailureWarned) return;
           transcriptFailureWarned = true;
@@ -809,7 +715,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         // is removed for good; an open one leaves with its tab, or stays.
         // Read over `map`, hidden rows included: the ones the old rule hid
         // still have a tab to close.
-        if (sound.expireTemporary) {
+        if (settings.expireTemporary) {
           const filed = (id: string): boolean => isFiled(groups, id);
           const expiry = temporaryToExpire(map.values(), filed, (id) => tabToCloseOf(id) !== undefined, Date.now());
           for (const s of expiry.remove) {
@@ -837,12 +743,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         // switch would eventually chime twice.
         const statuses = statusesOf(shown);
         const changed = chimeFor(lastStatuses, statuses);
-        if (changed !== undefined) {
-          const global = changed.event === 'waiting' ? sound.waiting : sound.done;
-          // The conversation's own sound wins, then its folder's, then the
-          // global setting — see `soundFor`.
-          void playNamed(soundFor(groups, changed.sessionId, changed.event, global), sound.volume, soundPaths);
-        }
+        if (changed !== undefined) playChime(context.extensionPath, changed.event, settings.volume);
         lastStatuses = statuses;
         // Only while there is nothing to show — the sole case where the hooks
         // row is displayed (I5): the row must notice an installation made
@@ -1042,7 +943,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     // relies on the rejection to leave the event in place and retry it.
     archive,
     // What `SessionEnd` does to the row, per the setting as last read.
-    () => (sound.persistent ? 'keep' : 'remove'),
+    () => (settings.persistent ? 'keep' : 'remove'),
     hasTranscript,
     filedNow,
   );
@@ -1333,26 +1234,6 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       const terminal = vscode.window.createTerminal('Koh-Vibe');
       terminal.sendText(`node "${installScript}"`);
       terminal.show();
-      // Offered here, once, and never forced: this is the moment of
-      // installing, hence the moment the question makes sense. `void` — the
-      // question must not delay the installation itself.
-      void vscode.commands.executeCommand('kohVibe.offerSounds');
-    }),
-    vscode.commands.registerCommand('kohVibe.offerSounds', async () => {
-      // Nothing to offer if the library is already in place: a question with
-      // no object is noise.
-      if ((await installedCount(librarySoundsDir(home))) > 0) return;
-      const go = await vscode.window.showInformationMessage(
-        vscode.l10n.t(
-          'Koh-Vibe can install {0} short interface sounds ({1}, {2}).',
-          LIBRARY.count,
-          LIBRARY.name,
-          LIBRARY.license,
-        ),
-        INSTALL_LABEL,
-        vscode.l10n.t('Later'),
-      );
-      if (go === INSTALL_LABEL) await vscode.commands.executeCommand('kohVibe.installSounds');
     }),
     vscode.commands.registerCommand('kohVibe.uninstallHooks', () => {
       const terminal = vscode.window.createTerminal('Koh-Vibe');
@@ -1450,19 +1331,10 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         );
       }
     }),
-    vscode.commands.registerCommand('kohVibe.replaySound', () => replay?.()),
-    vscode.commands.registerCommand('kohVibe.chooseSound', async (event: unknown) => {
-      const which: ChimeEvent = event === 'done' ? 'done' : 'waiting';
-      // No level above: this is the global setting, the last resort.
-      const chosen = await pickSound(EVENT_TITLE[which](), undefined);
-      if (chosen === undefined) return;
-      await writeSettings(settingsPath, { [which]: chosen.sound ?? NO_SOUND });
-      await render();
-    }),
     vscode.commands.registerCommand('kohVibe.reopenSession', (entry: ClosedEntry) => bringBack(entry)),
     vscode.commands.registerCommand('kohVibe.toggleSetting', (key: unknown) => {
       const toggle = SETTING_TOGGLES.find((k) => k === key);
-      return toggle === undefined ? undefined : toggleSetting(toggle, !sound[toggle]);
+      return toggle === undefined ? undefined : toggleSetting(toggle, !settings[toggle]);
     }),
     vscode.commands.registerCommand('kohVibe.chooseTabs', async () => {
       const current = showTabs();
@@ -1488,21 +1360,18 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       );
     }),
     vscode.commands.registerCommand('kohVibe.chooseVolume', async () => {
-      const settings = soundSettings();
       const steps = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
-      const sounds = await availableSounds(soundPaths);
-      // The trial sound is the one already chosen; failing that, whichever
-      // comes first — without which setting the volume before choosing a
-      // sound would happen in silence.
-      const sample = sounds.find((s) => s.name === settings.waiting) ?? sounds[0];
+      // `createQuickPick` and not `showQuickPick`: only the built form exposes
+      // `onDidChangeActive`, hence a level that is heard as the arrow keys
+      // move — setting a volume without hearing it means waiting for a real
+      // chime to know what was chosen.
       const picker = vscode.window.createQuickPick();
       picker.title = vscode.l10n.t('Chime volume');
       picker.placeholder = vscode.l10n.t('The arrow keys play each level');
       picker.items = steps.map((p) => ({ label: `${p} %` }));
       picker.onDidChangeActive((active) => {
         const item = active[0];
-        if (item === undefined || sample === undefined) return;
-        playFile(sample.path, Number.parseInt(item.label, 10) / 100);
+        if (item !== undefined) playChime(context.extensionPath, 'waiting', Number.parseInt(item.label, 10) / 100);
       });
       const chosen = await new Promise<string | undefined>((resolve) => {
         picker.onDidAccept(() => resolve(picker.selectedItems[0]?.label));
@@ -1514,103 +1383,6 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       await writeSettings(settingsPath, { volume: Number.parseInt(chosen, 10) / 100 });
       await render();
     }),
-    vscode.commands.registerCommand('kohVibe.installSounds', async () => {
-      const target = librarySoundsDir(home);
-      const already = await installedCount(target);
-      if (already > 0) {
-        void vscode.window.showInformationMessage(
-          vscode.l10n.t('Koh-Vibe: the library is already installed ({0} sounds).', already),
-        );
-        return;
-      }
-      const go = await vscode.window.showInformationMessage(
-        vscode.l10n.t('Install {0} interface sounds?', LIBRARY.count),
-        {
-          modal: true,
-          detail: vscode.l10n.t(
-            '{0}, by {1} — {2}, so free for any use.\nAround 2 MB downloaded once (3 MB on disk), placed in {3}, and removable in one click.',
-            LIBRARY.name,
-            LIBRARY.author,
-            LIBRARY.license,
-            target,
-          ),
-        },
-        INSTALL_LABEL,
-      );
-      if (go !== INSTALL_LABEL) return;
-      const added = await vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Notification, title: vscode.l10n.t('Koh-Vibe: installing sounds…') },
-        () => installLibrary(target),
-      );
-      void vscode.window.showInformationMessage(
-        added === 0
-          ? vscode.l10n.t('Koh-Vibe: the library could not be installed — network unreachable?')
-          : vscode.l10n.t('Koh-Vibe: {0} sounds installed.', added),
-      );
-      await render();
-    }),
-    vscode.commands.registerCommand('kohVibe.removeSounds', async () => {
-      const target = librarySoundsDir(home);
-      const present = await installedCount(target);
-      if (present === 0) {
-        void vscode.window.showInformationMessage(vscode.l10n.t('Koh-Vibe: the library is not installed.'));
-        return;
-      }
-      const remove = vscode.l10n.t('Remove');
-      const go = await vscode.window.showWarningMessage(
-        vscode.l10n.t('Remove the {0} sounds of the library?', present),
-        {
-          modal: true,
-          detail: vscode.l10n.t(
-            'Only {0} is erased: the system sounds and your own stay put.',
-            target,
-          ),
-        },
-        remove,
-      );
-      if (go !== remove) return;
-      const gone = await removeLibrary(target);
-      // Zero means the removal failed, not that there was nothing: the count
-      // of what was there was checked just above.
-      if (gone === 0) {
-        void vscode.window.showWarningMessage(
-          vscode.l10n.t('Koh-Vibe: the library could not be removed — is its folder writable?'),
-        );
-      } else {
-        void vscode.window.showInformationMessage(vscode.l10n.t('Koh-Vibe: {0} sounds removed.', gone));
-      }
-      await render();
-    }),
-    // Two commands per level, one per event, rather than a single one that
-    // would then ask « which one? »: the menu must say what is about to be
-    // set before it opens, or a sound gets chosen without knowing when it
-    // will play.
-    ...CHIME_EVENTS.flatMap((event) => [
-      vscode.commands.registerCommand(`kohVibe.soundGroup.${event}`, async (node: unknown) => {
-        const id = groupIdOfNode(node);
-        if (id === undefined) return;
-        const chosen = await pickSound(vscode.l10n.t('{0} — this folder', EVENT_TITLE[event]()), vscode.l10n.t('Global setting'));
-        if (chosen === undefined) return;
-        await runGroupAction(
-          () => soundGroupCommand(groupsPath, id, event, chosen.sound),
-          (message) => void vscode.window.showErrorMessage(message),
-        );
-        await render();
-      }),
-      vscode.commands.registerCommand(`kohVibe.soundSession.${event}`, async (node: unknown) => {
-        const id = sessionIdOfNode(node);
-        if (id === undefined) return;
-        const chosen = await pickSound(vscode.l10n.t('{0} — this conversation', EVENT_TITLE[event]()),
-          vscode.l10n.t('Folder sound'),
-        );
-        if (chosen === undefined) return;
-        await runGroupAction(
-          () => soundSessionCommand(groupsPath, id, event, chosen.sound),
-          (message) => void vscode.window.showErrorMessage(message),
-        );
-        await render();
-      }),
-    ]),
     /**
      * Terminates a process a session started — and, with it, everything that
      * process started (see process/kill.ts).
@@ -1788,11 +1560,6 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     }),
   );
 
-  // Before the first render: the shared file does not exist yet for someone
-  // who just updated, and it must be seeded with what THIS editor had in its
-  // own settings. The first one started fixes the value; the following ones
-  // read it — see seedSettings, which never overwrites a file that is present.
-  await seedSettings(settingsPath, legacySettings);
   // Before the first render, so that a conversation lost while this window was
   // away — ended by a window reload before its tab was resumed, or removed by
   // hand — is back on screen at once.

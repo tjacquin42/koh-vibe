@@ -28,7 +28,6 @@ export async function makeHome(): Promise<string> {
     ],
     assignments: { a: 'g1', b: 'g1', e: 'g2', ghost: 'g1' },
     sessionOrder: { g1: ['a'] },
-    sessionSounds: { waiting: {}, done: {} },
     artifacts: {},
   });
   await write('usage.json', {
@@ -54,7 +53,7 @@ export async function makeHome(): Promise<string> {
       { id: 'q', name: 'Paused one', enabled: false, fired: false, repos: [] },
     ],
   });
-  await write('settings.json', { version: 1, waiting: 'Glass', done: 'Pop', volume: 0.3, persistent: true, expireTemporary: true, animate: false });
+  await write('settings.json', { version: 1, volume: 0.3, persistent: true, expireTemporary: true, animate: false });
   await write('closed.json', { version: 1, closed: [{ id: '11111111-1111-4111-8111-111111111111', cwd: '/w', project: 'old', origin: 'vscode', closedAt: NOW - 9_000 }, { id: '22222222-2222-4222-8222-222222222222', cwd: '/w', project: 'batch', origin: 'sdk', closedAt: NOW - 8_000 }] });
   return home;
 }

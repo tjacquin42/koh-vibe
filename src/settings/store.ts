@@ -30,18 +30,3 @@ export function writeSettings(file: string, patch: Partial<AppSettings>): Promis
     commitMerged(file, 'settings', (latestRaw) => ({ ...toSettings(latestRaw), ...patch }), serializeSettings),
   );
 }
-
-/**
- * Lays down the shared file if it does not exist yet, from what this editor
- * had in its own settings.
- *
- * Does nothing if the file is already there: the first editor to start after
- * the migration fixes the value, the following ones read it. Without this
- * guard, every startup would reimpose ITS editor's local settings, and the
- * two would keep contradicting each other — worse than before, since they
- * would now fight over it.
- */
-export async function seedSettings(file: string, from: () => AppSettings): Promise<AppSettings> {
-  const raw = await readRaw(file);
-  return raw === undefined ? writeSettings(file, from()) : parseSettings(raw);
-}

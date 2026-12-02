@@ -140,13 +140,13 @@ describe('folders, written through V1 stores', () => {
 
 describe('settings, written through V1 store', () => {
   it('toggles and sets the volume in V1 units', async () => {
-    await run({ kind: 'setting.toggle', key: 'animate', on: true });
+    await run({ kind: 'setting.toggle', key: 'persistent', on: false });
     await run({ kind: 'setting.volume', percent: 75 });
     const s = await readSettings(join(home, 'settings.json'));
-    expect(s.animate).toBe(true);
+    expect(s.persistent).toBe(false);
     expect(s.volume).toBe(0.75);
-    // Untouched fields survive.
-    expect(s.waiting).toBe('Glass');
+    // Untouched fields survive: the animation was off to begin with.
+    expect(s.animate).toBe(false);
   });
 
   it('keeps where artifacts open, and reads only the two places there are (15/11)', async () => {

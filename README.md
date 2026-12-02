@@ -195,23 +195,11 @@ started with the folder and the `koh-vibe` skill, asking which rule to add;
 *Open the rules* opens the file to write them by hand. This needs the hooks installed again
 once, for the rules hook to be added.
 
-**Chimes.** One when a session starts waiting for you, another when it finishes. Three levels,
-most specific first: a conversation's sound beats its folder's, which beats the global
-setting. "None" is a chosen silence rather than an absent choice, so it does not fall through
-to the level above.
-
-The macOS sounds are the baseline. Koh-Vibe offers to add a library of a hundred short
-interface sounds ([Kenney](https://kenney.nl/assets/interface-sounds), CC0), downloaded once
-and kept in its own folder — never in `~/Library/Sounds`, whose listing also feeds the system
-Sound panel. The *Sound library* row in the settings installs and removes it.
-
-Two of its sounds travel inside the package, renamed after what they announce: **Attente**,
-when a session starts waiting for you, and **Fin**, when it finishes. A fresh install starts
-on those two, so the dashboard chimes from the first launch, library or no library. They are
-a default, not a policy: a sound already chosen — a chosen silence included — stays as it is,
-and an update never puts them back.
-
-In the picker, the arrow keys play each sound; **→** replays the highlighted one.
+**Chimes.** One when a session starts waiting for you, another when it finishes: **Attente**
+and **Fin**, two short interface sounds ([Kenney](https://kenney.nl/assets/interface-sounds),
+CC0) that travel inside the package, named after what they announce. They are the only two,
+and the same for every folder and every conversation: the one thing to set is how loud they
+play. At 0 % nothing plays at all.
 
 **Removing.** Right-click a session → *Remove from the list*. Nothing is stopped: Claude Code
 runs in its own terminal, and a session still alive reappears on its next event.
@@ -251,9 +239,8 @@ after thirty seconds without it.
 ## Settings and commands
 
 Koh-Vibe's settings live in its own **Settings** view, at the bottom of the panel, not in the
-editor's settings: two checkboxes — *Persistent sessions* and *Temporary sessions* — the
-global chime for each event, the volume, and the sound library. Folders and conversations
-override the chimes from their own right-click menu.
+editor's settings: three checkboxes — *Persistent sessions*, *Temporary sessions* and
+*Animated status dots* — the editor's tab bar, and the volume of the chimes.
 
 From the command palette, under **Koh-Vibe**:
 
@@ -263,14 +250,12 @@ From the command palette, under **Koh-Vibe**:
 | *Refresh* | re-reads Claude Code's registry and brings back every live conversation the list lost |
 | *New session* | opens a new Claude Code tab, filed in the current window's folder |
 | *New folder* | creates a folder |
-| *Sound for an event* · *Chime volume* | the global chimes |
-| *Install the sound library* / *Remove the sound library* | the hundred Kenney sounds |
+| *Chime volume* | how loud the two chimes play |
 | *Refresh usage* | forces a usage reading, which is otherwise cached for five minutes |
 | *Refresh routines* · *Refresh artifacts* | reads the list again from claude.ai, which is otherwise cached for five minutes |
 
-The rest — reopening, closing, renaming, colouring, per-folder and per-conversation sounds,
-running or pausing a routine, renaming, pinning or filing an artifact — is on the right-click menu of
-the row it applies to.
+The rest — reopening, closing, renaming, colouring, running or pausing a routine, renaming,
+pinning or filing an artifact — is on the right-click menu of the row it applies to.
 
 ## Your data, and what leaves the machine
 
@@ -293,19 +278,18 @@ Everything else sits under `~/.koh-vibe/`:
 | `sessions/` | the reduced state, one file per session |
 | `requests/` | focus, reopen and close requests, from one window to another |
 | `backups/` | copies of `settings.json` taken before each hook install |
-| `groups.json` | folders, their colours, the chosen order and the sounds |
+| `groups.json` | folders, their colours and the chosen order |
 | `rules/` | each folder's rules, one file per folder |
 | `rules-seen/` | which version of its folder's rules each conversation was given |
 | `closed.json` | the ten most recently closed conversations |
-| `settings.json` | global sounds, volume, and the two list settings |
+| `settings.json` | the chime volume and the list settings |
 | `usage.json` | the last usage reading, cached |
 | `routines.json` | the last list of routines read from claude.ai, cached |
 | `artifacts.json` | the last list of artifacts read from claude.ai, cached |
 | `artifact-projects.json` | which project each artifact is filed under |
-| `sounds/` | the library, if you installed it |
 
 These files are **shared across every window and every editor** on the machine: a folder made
-on one side shows up on the other, and a sound chosen once applies everywhere. Uninstalling
+on one side shows up on the other, and a setting changed once applies everywhere. Uninstalling
 the extension does not erase them; deleting the directory is enough to start over.
 
 ## How it works

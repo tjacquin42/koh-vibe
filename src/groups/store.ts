@@ -47,14 +47,6 @@ function merge(latestRaw: string | undefined, before: GroupsState, after: Groups
     groups,
     assignments: mergeAssignments(latest.assignments, before.assignments, after.assignments),
     sessionOrder: mergeSessionOrder(latest.sessionOrder, before.sessionOrder, after.sessionOrder),
-    // Same rule, same reason as the assignments, and once per event: setting
-    // the "done" sound of ONE conversation must not erase either its
-    // "waiting" sound, or the one another window has just set on a
-    // different one.
-    sessionSounds: {
-      waiting: mergeAssignments(latest.sessionSounds.waiting, before.sessionSounds.waiting, after.sessionSounds.waiting),
-      done: mergeAssignments(latest.sessionSounds.done, before.sessionSounds.done, after.sessionSounds.done),
-    },
     artifacts: mergeArtifacts(latest.artifacts, before.artifacts, after.artifacts, groups),
     ...artifactOrderOf(mergeSessionOrder(latest.artifactOrder ?? {}, before.artifactOrder ?? {}, after.artifactOrder ?? {}), groups),
   };
@@ -102,18 +94,15 @@ function toState(raw: string | undefined): GroupsState {
   return raw === undefined ? emptyGroups() : parseGroups(raw);
 }
 
-/** Order is not part of it: it gets recalculated at the end of the merge. */
+/**
+ * What a folder carries and a window can modify. `order` is deliberately NOT
+ * here: it is positional, not an attribute — listing it would make every
+ * folder of a reorder count as edited, and `applyEdit` would then push OUR
+ * name over a rename another window had just made. Where the sequence goes is
+ * decided by `sequence()` below.
+ */
 function sameAttributes(a: Group, b: Group): boolean {
-  return (
-    a.name === b.name &&
-    // `order` is deliberately NOT here. It is positional, not an attribute:
-    // listing it would make every folder of a reorder count as edited, and
-    // `applyEdit` would then push OUR name over a rename another window had
-    // just made. Where the sequence goes is decided by `sequence()` below.
-    a.color === b.color &&
-    a.soundWaiting === b.soundWaiting &&
-    a.soundDone === b.soundDone
-  );
+  return a.name === b.name && a.color === b.color;
 }
 
 /**
@@ -123,11 +112,9 @@ function sameAttributes(a: Group, b: Group): boolean {
  * leave a dead key behind.
  */
 function applyEdit(target: Group, edit: Group): Group {
-  const { color: _color, soundWaiting: _waiting, soundDone: _done, ...rest } = target;
+  const { color: _color, ...rest } = target;
   const merged: Group = { ...rest, name: edit.name };
   if (edit.color !== undefined) merged.color = edit.color;
-  if (edit.soundWaiting !== undefined) merged.soundWaiting = edit.soundWaiting;
-  if (edit.soundDone !== undefined) merged.soundDone = edit.soundDone;
   return merged;
 }
 

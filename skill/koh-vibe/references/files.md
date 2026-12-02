@@ -10,24 +10,22 @@ fields not listed here: keep them as they are.
 {
   "version": 1,
   "groups": [
-    { "id": "3f2a…", "name": "VIDEO", "order": 0, "color": "purple", "soundWaiting": "Ping", "soundDone": "Glass" }
+    { "id": "3f2a…", "name": "VIDEO", "order": 0, "color": "purple" }
   ],
   "assignments": { "<conversation id>": "<folder id>" },
   "sessionOrder": { "<folder id>": ["<conversation id>", "…"], "": ["…"] },
-  "sessionSounds": { "waiting": { "<conversation id>": "Ping" }, "done": {} },
   "artifacts": { "<artifact slug>": { "group": "<folder id>", "title": "…" } }
 }
 ```
 
 - `groups` — the folders. `id` is a UUID and never changes; `name` is what the user sees and
-  can change. Folders are shown sorted by `order`. `color`, `soundWaiting` and `soundDone` are
-  optional; colours are neutral identifiers (`blue`, `green`, `purple`…).
+  can change. Folders are shown sorted by `order`. `color` is optional: a neutral identifier
+  (`blue`, `green`, `purple`…).
 - `assignments` — which folder each conversation is filed in. A conversation absent from it is
   temporary. An entry pointing to a folder that no longer exists is ignored.
 - `sessionOrder` — an order the user set by hand, per folder; the key `""` is the temporary
   section. Conversations it does not name come after, by status then freshness. You never need
   to touch it: a conversation filed without an order simply sorts with the others.
-- `sessionSounds` — a sound for one conversation, overriding its folder's and the global one.
 - `artifacts` — claude.ai artifacts filed in a folder of the Sessions view, next to its
   conversations. `title` is a snapshot, taken when it was filed.
 

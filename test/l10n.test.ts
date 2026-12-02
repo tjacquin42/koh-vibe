@@ -19,14 +19,21 @@ function unescape(literal: string): string {
   return literal.replace(/\\(.)/g, (_whole, c: string) => (c === 'n' ? '\n' : c));
 }
 
-/** Every string literal passed first to `l10n.t`, across `src/`. */
+/**
+ * Every string literal passed first to a translator, with the files that do
+ * so: `vscode.l10n.t` across the engine and the classic views (`src/`), and
+ * the V2 host (`next/src`), where the same bundle is also read through `t(…)`
+ * — Koh-Vibe's own language rather than the editor's (next/src/host/menus.ts).
+ */
 function displayedStrings(): Map<string, string[]> {
   const out = new Map<string, string[]>();
-  for (const file of sources(join(ROOT, 'src'))) {
-    const text = readFileSync(file, 'utf8');
-    for (const m of text.matchAll(/l10n\.t\(\s*'((?:[^'\\]|\\.)*)'/g)) {
-      const key = unescape(m[1] ?? '');
-      out.set(key, [...(out.get(key) ?? []), file.slice(ROOT.length + 1)]);
+  for (const dir of ['src', join('next', 'src')]) {
+    for (const file of sources(join(ROOT, dir))) {
+      const text = readFileSync(file, 'utf8');
+      for (const m of text.matchAll(/(?:l10n\.t|\bt)\(\s*'((?:[^'\\]|\\.)*)'/g)) {
+        const key = unescape(m[1] ?? '');
+        out.set(key, [...(out.get(key) ?? []), file.slice(ROOT.length + 1)]);
+      }
     }
   }
   return out;
@@ -49,6 +56,13 @@ describe('the French translations', () => {
     expect(displayed.size).toBeGreaterThan(50);
     const missing = [...displayed].filter(([key]) => !french.has(key)).map(([key, files]) => `${key} (${files.join(', ')})`);
     expect(missing).toEqual([]);
+  });
+
+  it('hold no string the code no longer displays', () => {
+    // The other direction: a key nothing passes to a translator any more is a
+    // sentence somebody keeps translating for nobody.
+    const displayed = displayedStrings();
+    expect([...keysOf('l10n/bundle.l10n.fr.json')].filter((key) => !displayed.has(key))).toEqual([]);
   });
 
   it('cover every label the manifest contributes, and nothing else', () => {

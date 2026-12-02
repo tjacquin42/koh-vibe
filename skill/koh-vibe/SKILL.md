@@ -26,7 +26,7 @@ to record something about the user — that belongs in your memory or in a folde
   *Pinned* and *Recent* on top; and their scheduled cloud routines.
 - **Processes** — what runs under each conversation (dev servers, watchers), and the orphans
   left behind.
-- **Settings** — sounds, persistent/temporary behaviour, the editor tab bar.
+- **Settings** — the chime volume, persistent/temporary behaviour, the editor tab bar.
 
 Koh-Vibe never names a conversation: the name shown is Claude Code's own (`/rename` changes
 it). If a name looks wrong, the cause is on Claude Code's side.
@@ -38,7 +38,7 @@ The root is `$KOH_VIBE_HOME` when set, otherwise `~/.koh-vibe`. Find it with
 
 | File | What it holds | You may |
 |---|---|---|
-| `groups.json` | Folders, which conversation is in which folder, manual order, sounds, artifacts filed in folders | read; write with care (below) |
+| `groups.json` | Folders, which conversation is in which folder, manual order, artifacts filed in folders | read; write with care (below) |
 | `rules/<folder id>.md` | A folder's rules | read and write |
 | `rules/artifacts.md` | The rules of the agent that files the artifacts under projects | read and write |
 | `artifact-projects.json` | Which project each artifact is filed under in the Artifacts view | read; write with care |
