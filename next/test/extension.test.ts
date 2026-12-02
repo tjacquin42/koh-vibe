@@ -18,7 +18,7 @@ import { readGroups } from '../../src/groups/store';
 import { installHooks } from '../../src/hooks/installer';
 import { tableOf } from '../../src/process/scan';
 import type { HostMessage } from '../src/shared/protocol';
-import { ExtensionMode, FakePanel, FakeWebviewView, recorded, Uri } from './stubs/vscode';
+import { ExtensionMode, FakePanel, FakeWebviewView, recorded, Uri, window } from './stubs/vscode';
 import { fingerprint, makeHome, session } from './home';
 import { DEFAULT_TUNE, KV_PALETTE, tuneHex } from '../src/shared/theme';
 
@@ -269,6 +269,66 @@ describe('activate', () => {
     await view.webview.receive({ type: 'openArtifact', slug: 'abc-123' });
     await view.webview.receive({ type: 'openArtifact', slug: '../evil' });
     expect(recorded.opened).toEqual(['https://claude.ai/artifact/abc-123']);
+  });
+
+  it('stops reading what a sidebar showed once that sidebar is disposed', async () => {
+    start(ExtensionMode.Production);
+    const view = sidebar();
+    await view.webview.receive({ type: 'ready' });
+    await view.webview.receive({ type: 'tab', tab: 'processes' });
+    expect(fakeProcs.scans).toBeGreaterThan(0);
+    view.dispose();
+    const scans = fakeProcs.scans;
+    const posted = messages(view).length;
+    await recorded.windowState.fire({ focused: false });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Nobody shows the Processes tab any more, and the gone view is told nothing.
+    expect(fakeProcs.scans).toBe(scans);
+    expect(messages(view)).toHaveLength(posted);
+  });
+
+  it('rebuilds when the window gains or loses the focus, and says which', async () => {
+    start(ExtensionMode.Production);
+    const view = sidebar();
+    await view.webview.receive({ type: 'ready' });
+    const first = messages(view)[0];
+    expect(first?.type === 'init' && first.snapshot.focused).toBe(true);
+    window.state.focused = false;
+    await recorded.windowState.fire({ focused: false });
+    await vi.waitFor(() => {
+      const last = messages(view).at(-1);
+      expect(last?.type === 'snapshot' && last.snapshot.focused).toBe(false);
+    });
+  });
+
+  it('rebuilds when the editor’s tab bar setting changes, and not for another setting', async () => {
+    recorded.config.set('workbench.editor.showTabs', 'multiple');
+    start(ExtensionMode.Production);
+    const view = sidebar();
+    await view.webview.receive({ type: 'ready' });
+    recorded.config.set('workbench.editor.showTabs', 'none');
+    await recorded.configChanged.fire({ affectsConfiguration: (s) => s === 'editor.fontSize' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(messages(view).filter((m) => m.type === 'snapshot')).toEqual([]);
+    await recorded.configChanged.fire({ affectsConfiguration: (s) => s === 'workbench.editor.showTabs' });
+    await vi.waitFor(() => {
+      const last = messages(view).at(-1);
+      expect(last?.type === 'snapshot' && last.snapshot.editorTabs).toBe('none');
+    });
+  });
+
+  it('asks again for the conversation tab in front when the tabs or their groups move', async () => {
+    start(ExtensionMode.Production);
+    const view = sidebar();
+    await view.webview.receive({ type: 'ready' });
+    expect(recorded.tabsChanged.count).toBe(1);
+    expect(recorded.tabGroupsChanged.count).toBe(1);
+    const before = messages(view).length;
+    await recorded.tabsChanged.fire();
+    await vi.waitFor(() => expect(messages(view).length).toBeGreaterThan(before));
+    const afterTabs = messages(view).length;
+    await recorded.tabGroupsChanged.fire();
+    await vi.waitFor(() => expect(messages(view).length).toBeGreaterThan(afterTabs));
   });
 
   it('counts open conversations in the status bar', async () => {
