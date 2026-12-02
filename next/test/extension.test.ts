@@ -532,20 +532,25 @@ describe('activate', () => {
     expect(again?.type === 'init' && [again.context.language, again.context.languageChoice]).toEqual(['en', 'en']);
   });
 
-  it('reads the transcripts only while a cockpit is open', async () => {
+  it('reads the transcripts only while a cockpit is open, and shows what it read to the cockpit alone', async () => {
     start(ExtensionMode.Production);
     const view = sidebar();
     await view.webview.receive({ type: 'ready' });
     const init = messages(view)[0];
     expect(init?.type === 'init' && init.snapshot.activity).toBeUndefined();
     await view.webview.receive({ type: 'openCockpit' });
+    const panel = recorded.panels[0];
+    if (panel === undefined) throw new Error('no cockpit');
+    await panel.webview.receive({ type: 'ready' });
     await vi.waitFor(
       () => {
-        const last = messages(view).at(-1);
-        expect(last?.type === 'snapshot' && last.snapshot.activity?.sessions).toEqual([]);
+        const last = (panel.webview.posted as HostMessage[]).filter((m) => m.type === 'snapshot' || m.type === 'init').at(-1);
+        expect(last?.type === 'snapshot' || last?.type === 'init' ? last.snapshot.activity?.sessions : undefined).toEqual([]);
       },
       { timeout: 2_000, interval: 20 },
     );
+    // The sidebar has no use for it: never sent.
+    expect(messages(view).some((m) => (m.type === 'snapshot' || m.type === 'init') && 'activity' in m.snapshot)).toBe(false);
   });
 
   it('does not read the transcripts for a cockpit that is behind another tab, and reads them when it is back in front', async () => {

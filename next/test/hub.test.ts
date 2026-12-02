@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { contentKey, Hub, type Client } from '../src/host/hub';
-import type { HostMessage, Snapshot } from '../src/shared/protocol';
+import type { HostMessage, Snapshot, Surface } from '../src/shared/protocol';
 
 /** A snapshot told from another by what it lists — nothing in one says when it was built. */
 const snap = (mark: string | number): Snapshot => ({ sessions: [], folders: [], unfiled: [String(mark)], artifacts: undefined, routines: undefined, closed: [], settings: { animate: true, persistent: true, expireTemporary: true, volume: 50 } });
 const markOf = (s: Snapshot | undefined): string | undefined => s?.unfiled[0];
 
-function client(): Client & { got: HostMessage[] } {
+function client(surface: Surface = 'sidebar'): Client & { got: HostMessage[] } {
   const got: HostMessage[] = [];
-  return { got, context: { surface: 'sidebar', language: 'en', version: '0', launch: 'l', languageChoice: 'auto' }, post: (m) => got.push(m) };
+  return { got, context: { surface, language: 'en', version: '0', launch: 'l', languageChoice: 'auto' }, post: (m) => got.push(m) };
 }
 
 function hub(build: () => Promise<Snapshot>) {
@@ -139,5 +139,63 @@ describe('Hub', () => {
     expect(contentKey(built())).toBe(contentKey(built()));
     expect(contentKey(built())).not.toBe(contentKey(built(6)));
     expect(contentKey(built())).not.toBe(contentKey({ ...built(), processes: { bySession: {} } }));
+  });
+
+  it('hands two views that attach while the first build runs the same snapshot, each its own init, with one build', async () => {
+    let builds = 0;
+    let release: () => void = () => undefined;
+    const { h } = hub(
+      () =>
+        new Promise<Snapshot>((resolve) => {
+          builds++;
+          release = () => resolve(snap(builds));
+        }),
+    );
+    const a = client();
+    const b = client();
+    const first = h.attach(a);
+    const second = h.attach(b);
+    release();
+    await Promise.all([first, second]);
+    expect(builds).toBe(1);
+    expect(a.got.map((m) => m.type)).toEqual(['init']);
+    expect(b.got.map((m) => m.type)).toEqual(['init']);
+    expect(a.got[0]?.type === 'init' && markOf(a.got[0].snapshot)).toBe('1');
+    expect(b.got[0]?.type === 'init' && markOf(b.got[0].snapshot)).toBe('1');
+  });
+
+  describe('what only the cockpit shows (the activity, the sheet)', () => {
+    const withActivity = (mark: number): Snapshot => ({
+      ...snap('x'),
+      activity: { sessions: [], feed: [] },
+      sheet: { id: String(mark), tools: [], toolCount: mark, agents: [], files: [], tokens: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 }, subagentTokens: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 } },
+    });
+    const snapshotOf = (m: HostMessage | undefined): Snapshot | undefined => (m?.type === 'init' || m?.type === 'snapshot' ? m.snapshot : undefined);
+
+    it('is sent to the cockpit and left out of what the sidebar is sent', async () => {
+      const { h } = hub(async () => withActivity(1));
+      const sidebar = client('sidebar');
+      const cockpit = client('cockpit');
+      await h.attach(sidebar);
+      await h.attach(cockpit);
+      expect(snapshotOf(cockpit.got[0])?.activity).toEqual({ sessions: [], feed: [] });
+      expect(snapshotOf(cockpit.got[0])?.sheet?.id).toBe('1');
+      expect(snapshotOf(sidebar.got[0])).not.toHaveProperty('activity');
+      expect(snapshotOf(sidebar.got[0])).not.toHaveProperty('sheet');
+      // What the hub keeps for the status bar and the actions is the whole.
+      expect(h.current?.activity).toBeDefined();
+    });
+
+    it('does not make the sidebar draw again when only that changed: it is told the build ended, nothing more', async () => {
+      let n = 0;
+      const { h } = hub(async () => withActivity(++n));
+      const sidebar = client('sidebar');
+      const cockpit = client('cockpit');
+      await h.attach(sidebar);
+      await h.attach(cockpit);
+      await h.refresh();
+      expect(sidebar.got.map((m) => m.type)).toEqual(['init', 'steady']);
+      expect(cockpit.got.map((m) => m.type)).toEqual(['init', 'snapshot']);
+    });
   });
 });

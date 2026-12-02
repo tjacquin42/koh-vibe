@@ -1,4 +1,4 @@
-import type { HostMessage, Snapshot, ViewContext } from '../shared/protocol';
+import type { HostMessage, Snapshot, Surface, ViewContext } from '../shared/protocol';
 import type { Disposable } from './watch';
 
 /** One open web view, as the hub sees it: somewhere to post, and what it renders. */
@@ -20,6 +20,22 @@ export function contentKey(snap: Snapshot): string {
 }
 
 /**
+ * What the sidebar is sent: the snapshot without the activity and the sheet,
+ * which only the cockpit draws. Without them a build that changed only those
+ * (every few seconds, while a cockpit is open) is not a change to the sidebar.
+ */
+function forSidebar(snap: Snapshot): Snapshot {
+  if (snap.activity === undefined && snap.sheet === undefined) return snap;
+  const { activity: _activity, sheet: _sheet, ...rest } = snap;
+  return rest;
+}
+
+const viewsOf = (snap: Snapshot): Record<Surface, Snapshot> => ({ cockpit: snap, sidebar: forSidebar(snap) });
+
+/** A client that has just attached has not been sent anything yet. */
+const NOT_SAME: Record<Surface, boolean> = { cockpit: false, sidebar: false };
+
+/**
  * Keeps every open view on the same snapshot.
  *
  * A build that found nothing new is not sent again (16/11): the watcher's
@@ -39,7 +55,7 @@ export class Hub implements Disposable {
   private readonly listeners = new Set<(snap: Snapshot) => void>();
   private latest: Snapshot | undefined;
   /** What `latest` says, but for the moment it was built: two builds that read the same thing compare equal. */
-  private latestKey: string | undefined;
+  private latestKeys: Record<Surface, string> | undefined;
   private running: Promise<void> | undefined;
   private again = false;
   private readonly watcher: Disposable;
@@ -61,8 +77,9 @@ export class Hub implements Disposable {
    */
   async attach(client: Client): Promise<Disposable> {
     this.clients.set(client, false);
-    if (this.latest === undefined) await this.refresh();
-    else this.send(client, this.latest);
+    // A build already under way will serve this view too: asking for another would build the same thing twice.
+    if (this.latest === undefined) await (this.running ?? this.refresh());
+    else this.send(client, viewsOf(this.latest), NOT_SAME);
     return { dispose: () => this.clients.delete(client) };
   }
 
@@ -85,12 +102,13 @@ export class Hub implements Disposable {
     return this.running;
   }
 
-  private send(client: Client, snap: Snapshot, same = false): void {
+  private send(client: Client, views: Record<Surface, Snapshot>, same: Record<Surface, boolean>): void {
+    const surface = client.context.surface;
     if (this.clients.get(client) === true) {
-      client.post(same ? { type: 'steady' } : { type: 'snapshot', snapshot: snap });
+      client.post(same[surface] ? { type: 'steady' } : { type: 'snapshot', snapshot: views[surface] });
     } else {
       this.clients.set(client, true);
-      client.post({ type: 'init', context: client.context, snapshot: snap });
+      client.post({ type: 'init', context: client.context, snapshot: views[surface] });
     }
   }
 
@@ -100,12 +118,15 @@ export class Hub implements Disposable {
       try {
         const snap = await this.deps.build();
         if (this.disposed) return;
-        const key = contentKey(snap);
-        const same = key === this.latestKey;
+        const views = viewsOf(snap);
+        const cockpit = contentKey(snap);
+        const keys: Record<Surface, string> = { cockpit, sidebar: views.sidebar === snap ? cockpit : contentKey(views.sidebar) };
+        const same = { cockpit: keys.cockpit === this.latestKeys?.cockpit, sidebar: keys.sidebar === this.latestKeys?.sidebar };
         this.latest = snap;
-        this.latestKey = key;
-        for (const c of [...this.clients.keys()]) this.send(c, snap, same);
-        if (!same) for (const l of [...this.listeners]) l(snap);
+        this.latestKeys = keys;
+        for (const c of [...this.clients.keys()]) this.send(c, views, same);
+        // The listeners (the status bar) see the whole snapshot, so anything that changed in it.
+        if (!same.cockpit) for (const l of [...this.listeners]) l(snap);
       } catch (err) {
         this.deps.log(`snapshot failed: ${err instanceof Error ? err.message : String(err)}`);
       }
