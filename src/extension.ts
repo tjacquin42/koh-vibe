@@ -36,7 +36,7 @@ import { FooterTree, type SettingToggle } from './ui/footer-tree';
 import { parseTabsMode, type TabsMode } from './settings/tabs';
 import { UsageView } from './ui/usage-view';
 import { OpenedHere } from './claude/opened-here';
-import { ClosedTree, closedIdOfNode } from './ui/closed-tree';
+import { ClosedTree } from './ui/closed-tree';
 import { registerCloudViews } from './ui/cloud-views';
 import { Reopening } from './ui/reopening';
 import { showBusy } from './ui/busy';
@@ -47,20 +47,20 @@ import { readGroups } from './groups/store';
 import { registerFolderCommands } from './ui/folder-commands';
 import { registerProcessCommands } from './ui/process-commands';
 import { registerSettingsCommands } from './ui/settings-commands';
+import { registerSessionCommands } from './ui/session-commands';
 import { isFiled } from './groups/model';
 import { searchItems, type SearchItem } from './ui/search';
 import { artifactUrl } from './artifacts/model';
 import { readTranscript, type TranscriptStats } from './transcript/reader';
 import { loadStats, StatsKeeper } from './transcript/cache';
 import { withTokens } from './transcript/tokens';
-import { SessionsTree, folderArtifactOfNode, groupIdOfNode, processOfNode, sessionIdOfNode } from './ui/tree';
+import { SessionsTree, folderArtifactOfNode, groupIdOfNode, processOfNode } from './ui/tree';
 import { decorationColorOf } from './ui/decorations';
 import { StatusSummary } from './ui/statusbar';
 import { readBuildStamp, versionLabel } from './ui/version';
-import { sessionLabel } from './ui/labels';
 import { FocusBroker } from './focus/broker';
 import { acknowledgeClickedSession, acknowledgeVisibleSessions } from './focus/acknowledge';
-import { closeSessionHere, needsConfirmation, requestCloseSession, sleepSessionHere } from './close/close';
+import { closeSessionHere, sleepSessionHere } from './close/close';
 import { forgetRow, removeRow, type RowDeps } from './close/rows';
 import { closeSessionTab, vscodeTabs, type CloseOutcome } from './close/tabs';
 import { hooksInstalled } from './hooks/settings-file';
@@ -938,52 +938,6 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   // triggered no event.
   const onViewVisible = view.onDidChangeVisibility(() => revealActiveSession());
 
-  /**
-   * A click on a conversation: a restored tab brought to the front, an ended
-   * one brought back, a live one acknowledged and focused. Takes the session
-   * as the list shows it — a restored tab is only known to this window.
-   */
-  const focusSession = (s: Session): void => {
-    // A restored tab is right there in the tab bar: bring it to the front.
-    // Only when it cannot be told apart does the Claude Code command take
-    // over — which, at worst, resumes the conversation in a second tab.
-    if (s.dormant === true) {
-      void windowTabs.reveal(s.id)
-        .then((done) => {
-          if (done) return;
-          // Never the Claude Code command here: it would open the
-          // conversation a second time, or a blank one.
-          void vscode.window.showInformationMessage(
-            vscode.l10n.t('Koh-Vibe: « {0} » is a restored tab this window cannot tell apart — click it in the tab bar.', sessionLabel(s)),
-          );
-        })
-        .catch(() => undefined);
-      return;
-    }
-    // An ended conversation is brought back, not focused: the same three-way
-    // decision the closed history used (closed/reopen.ts) — a tab in the
-    // window that holds the project, a terminal, or an explanation.
-    if (s.endedAt !== undefined) {
-      const endedAt = s.endedAt;
-      void hasTranscript(s).then((has) => {
-        if (has) return bringBack(toClosedEntry(s, endedAt));
-        // Nothing to resume: the row should not even be here (rescan drops such rows)
-        // — unless a folder holds it, and then it stays where it was put.
-        void vscode.window.showInformationMessage(
-          vscode.l10n.t('Koh-Vibe: « {0} » never got a message — nothing to resume.', sessionLabel(s)),
-        );
-        return filedNow().then((isFiledNow) => (isFiledNow(s.id) ? undefined : remove(s.id)));
-      });
-      return;
-    }
-    // The click acknowledges unconditionally (spec §5: « click on the
-    // session »), independent of claims() — which only governs the passive
-    // acknowledgement of acknowledgeVisibleSessions, above.
-    // acknowledgeClickedSession is tested directly, like its twin.
-    void acknowledgeClickedSession(dirs, s).catch(() => undefined);
-    void broker.request(s).catch(() => undefined);
-  };
-
   // Absolute path: the terminal launched by the two commands below can have
   // any current directory, the script does not depend on it.
   const installScript = join(context.extensionPath, 'out', 'install-hooks.cjs');
@@ -1032,100 +986,6 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     // command because a title button has to be one; it does nothing on
     // purpose, and package.json keeps it disabled.
     vscode.commands.registerCommand('kohVibe.rescanning', () => undefined),
-    vscode.commands.registerCommand('kohVibe.focusSession', (s: Session) => focusSession(s)),
-    // Koh-Vibe 2's click: the id alone, resolved here as this window shows the
-    // conversation — a tab restored at reload is dormant in memory only, and
-    // read from disk it looked closed: resuming it opened a blank one.
-    vscode.commands.registerCommand('kohVibe.focusSessionById', async (id: unknown) => {
-      if (typeof id !== 'string') return;
-      const s = lastShown.get(id) ?? windowTabs.dormantOf(id) ?? (await readSession(dirs, id));
-      if (s !== undefined) focusSession(s);
-    }),
-    // « Mark as unread » (19/11): its dot green again, as if it had just
-    // finished — through the spool like an acknowledgement, so every window
-    // agrees. The reducer only takes it for a conversation at rest.
-    vscode.commands.registerCommand('kohVibe.markUnread', async (node: unknown) => {
-      const id = sessionIdOfNode(node);
-      if (id === undefined) return;
-      const s = lastShown.get(id) ?? windowTabs.dormantOf(id) ?? (await readSession(dirs, id));
-      if (s === undefined) return;
-      await appendLocalEvent(dirs, { event: 'Unread', sessionId: s.id, cwd: s.cwd });
-    }),
-    /**
-     * The moon: closes the tab and leaves the conversation on the dashboard.
-     *
-     * The confirmation is the trash's, word for word in intent, because the
-     * act underneath is the same one: closing a tab ends the conversation
-     * behind it (close/close.ts). What the moon promises is about the ROW, not
-     * about the agent — it stays in its folder, greyed, and a click reopens
-     * it. Promising more would be a lie the first time someone put a working
-     * conversation to sleep and found it stopped.
-     */
-    vscode.commands.registerCommand('kohVibe.sleepSession', async (node: unknown) => {
-      const id = sessionIdOfNode(node);
-      if (id === undefined) return;
-      const s = await readForClose(id);
-      // Already asleep, or gone: the menu should not even have offered this.
-      if (s === undefined || s.endedAt !== undefined) return;
-      if (
-        needsConfirmation(s.status) &&
-        (await vscode.window.showWarningMessage(
-          vscode.l10n.t(
-            'Put « {0} » to sleep? This conversation is still active — closing its tab ends it.',
-            sessionLabel(s),
-          ),
-          { modal: true },
-          vscode.l10n.t('Put to sleep'),
-        )) === undefined
-      ) {
-        return;
-      }
-      await broker.requestSleep(s).catch(() => {
-        void vscode.window.showErrorMessage(
-          vscode.l10n.t('Koh-Vibe: could not put « {0} » to sleep.', sessionLabel(s)),
-        );
-      });
-    }),
-    /**
-     * The trash on a live conversation. The three-part decision — nothing to
-     * close, ask first, route — belongs to requestCloseSession (close/close.ts)
-     * and is tested there, for the same reason reopenClosedSession was pulled
-     * out of this file: a composition point living directly in extension.ts has
-     * no automated coverage.
-     */
-    vscode.commands.registerCommand('kohVibe.closeSession', async (node: unknown) => {
-      const id = sessionIdOfNode(node);
-      if (id === undefined) return;
-      // A dormant tab is closable too — first: over an ended file, the tab
-      // is the thing to close, and the file goes with it (`remove`).
-      const s = windowTabs.dormantOf(id) ?? (await readSession(dirs, id));
-      // Already gone from the spool: nothing to close, and nothing to remove.
-      if (s === undefined) return;
-      // The ended case is no longer decided here: `requestCloseSession` archives
-      // then forgets it, so the rule lives with its twin and is tested with it.
-      await requestCloseSession(s, {
-        confirm: async (target) =>
-          (await vscode.window.showWarningMessage(
-            vscode.l10n.t(
-              'Close « {0} »? This conversation is still active — closing its tab ends it.',
-              sessionLabel(target),
-            ),
-            { modal: true },
-            vscode.l10n.t('Close'),
-          )) !== undefined,
-        route: (target) => broker.requestClose(target),
-        archive,
-        forget,
-      }).catch(() => {
-        // Surfaced, never swallowed: the click would otherwise do and say
-        // nothing at all. Same precedent as reopenClosedSession (closed/
-        // reopen.ts), where a silently swallowed failure left a section whose
-        // only gesture IS that click doing nothing.
-        void vscode.window.showErrorMessage(
-          vscode.l10n.t('Koh-Vibe: could not close « {0} ».', sessionLabel(s)),
-        );
-      });
-    }),
     vscode.commands.registerCommand('kohVibe.installHooks', () => {
       const terminal = vscode.window.createTerminal('Koh-Vibe');
       terminal.sendText(`node "${installScript}"`);
@@ -1182,7 +1042,25 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         );
       }
     }),
-    vscode.commands.registerCommand('kohVibe.reopenSession', (entry: ClosedEntry) => bringBack(entry)),
+    ...registerSessionCommands({
+      shown: (id) => lastShown.get(id),
+      restored: (id) => windowTabs.dormantOf(id),
+      read: (id) => readSession(dirs, id),
+      click: {
+        revealTab: (id) => windowTabs.reveal(id),
+        hasTranscript,
+        bringBack,
+        filed: filedNow,
+        remove,
+        acknowledge: (s) => acknowledgeClickedSession(dirs, s),
+        request: (s) => broker.request(s),
+      },
+      markUnread: (s) => appendLocalEvent(dirs, { event: 'Unread', sessionId: s.id, cwd: s.cwd }),
+      requestSleep: (s) => broker.requestSleep(s),
+      requestClose: (s) => broker.requestClose(s),
+      archive,
+      forget,
+    }),
     ...registerSettingsCommands({
       settingsPath,
       settings: () => settings,
@@ -1191,42 +1069,6 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       render,
     }),
     ...registerProcessCommands({ at: processAt, kill: (targets) => killAll(targets), render }),
-    /**
-     * Copies the id of a conversation, from either view.
-     *
-     * The two trees do not share a node shape, and neither should have to know
-     * about the other's: the id is asked of each in turn, and the first one
-     * that recognises the row answers. A click that matches neither — the row
-     * standing in for an empty list, a folder — leaves the clipboard alone
-     * rather than writing something wrong into it.
-     */
-    vscode.commands.registerCommand('kohVibe.copySessionId', async (node: unknown) => {
-      const id = sessionIdOfNode(node) ?? closedIdOfNode(node);
-      if (id === undefined) return;
-      await vscode.env.clipboard.writeText(id);
-      // A notification would weigh more than the action it reports, and would
-      // have to be dismissed. The status bar says it happened and withdraws.
-      vscode.window.setStatusBarMessage(vscode.l10n.t('Koh-Vibe: conversation ID copied'), 3000);
-    }),
-    /**
-     * Removes a conversation from the dashboard.
-     *
-     * Kills nothing: Claude Code runs in its own terminal, and this extension
-     * only knows its traces. A conversation that is STILL ALIVE will
-     * therefore reappear on its next event — or on the next Refresh, which
-     * reads the process registry again. This is deliberate, and the menu
-     * label says so (« remove from the list », not « close »), rather than
-     * suggesting a stop that never happened.
-     */
-    vscode.commands.registerCommand('kohVibe.forgetSession', async (node: unknown) => {
-      const id = sessionIdOfNode(node);
-      if (id === undefined) return;
-      try {
-        await forget(id);
-      } catch {
-        void vscode.window.showErrorMessage(vscode.l10n.t('Koh-Vibe: this conversation could not be removed.'));
-      }
-    }),
     ...registerFolderCommands({
       groupsPath,
       home,
