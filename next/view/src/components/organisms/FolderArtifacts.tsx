@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { FolderArtifactView } from '../../../../src/shared/protocol';
 import type { ViewCtx } from '../../context';
 import { cx } from '../../lib/cx';
@@ -31,9 +31,8 @@ export function FolderArtifacts({ ctx, folder, artifacts, dnd }: { ctx: ViewCtx;
   const { drag, setDrag } = dnd;
   /** The row a dragged artifact of this folder would land against, and on which side. */
   const [over, setOver] = useState<{ slug: string; after: boolean } | undefined>();
-  useEffect(() => {
-    if (drag === undefined) setOver(undefined);
-  }, [drag]);
+  // A drag that ends anywhere else sends no dragleave: nothing stays marked, and no frame draws it so.
+  if (drag === undefined && over !== undefined) setOver(undefined);
   const mine = drag?.kind === 'artifact' && drag.from === folder ? drag.slug : undefined;
   return (
     <SubGroup

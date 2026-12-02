@@ -1,4 +1,4 @@
-import { useEffect, useState, type DragEvent, type HTMLAttributes } from 'react';
+import { useState, type DragEvent, type HTMLAttributes } from 'react';
 import { MAX_NAME } from '../../../../src/shared/actions';
 import type { ArtifactView } from '../../../../src/shared/protocol';
 import type { ViewCtx } from '../../context';
@@ -44,13 +44,9 @@ export function ProjectSection({ ctx, project, items, dnd, made = false }: { ctx
   // Dropped where it already is, an artifact has nothing to write: `undefined` is « Other », the project of those that have none.
   const accepts = drag !== undefined && drag.project !== project;
   const takes = moving !== undefined && moving !== project;
-  // A drag that ends anywhere else leaves nothing lit here.
-  useEffect(() => {
-    if (drag === undefined) setOver(false);
-  }, [drag]);
-  useEffect(() => {
-    if (moving === undefined) setSide(undefined);
-  }, [moving]);
+  // A drag that ends anywhere else sends no dragleave: nothing stays lit here, and no frame draws it so.
+  if (drag === undefined && over) setOver(false);
+  if (moving === undefined && side !== undefined) setSide(undefined);
   const sideOf = (e: DragEvent<HTMLElement>): 'before' | 'after' => {
     // Onto « Other »: after every project, which is right above it.
     if (project === undefined) return 'before';

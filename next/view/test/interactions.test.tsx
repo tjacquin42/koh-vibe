@@ -242,6 +242,16 @@ describe('NewProject', () => {
     expect(ctx.acted).toEqual([]);
   });
 
+  it('stops being lit when the drag ends somewhere else — no dragleave comes then', () => {
+    let carried: ArtifactDrag | undefined = { slug: 'a1', project: undefined };
+    const m = new Mounted(() => <NewProject ctx={testCtx()} dnd={{ ...dndWith(carried).dnd }} />);
+    m.fire(m.button(t('artifacts.newProject')), 'onDragOver', { preventDefault: noop, dataTransfer: { dropEffect: '' } });
+    expect(m.button(t('artifacts.newProject')).props['className']).toBe('new-folder drop-in');
+    carried = undefined;
+    m.render();
+    expect(m.button(t('artifacts.newProject')).props['className']).toBe('new-folder');
+  });
+
   it('ignores a drag over it, and a drop on it, when nothing of ours is carried', () => {
     const { dnd, calls } = dndWith(undefined);
     const m = new Mounted(() => <NewProject ctx={testCtx()} dnd={dnd} />);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { MAX_NAME } from '../../../../src/shared/actions';
 import type { ViewCtx } from '../../context';
 import { cx } from '../../lib/cx';
@@ -19,9 +19,8 @@ export function NewProject({ ctx, dnd }: { ctx: ViewCtx; dnd: ArtifactDnd }) {
   const [naming, setNaming] = useState<ArtifactDrag | 'empty' | undefined>();
   const [over, setOver] = useState(false);
   const { drag } = dnd;
-  useEffect(() => {
-    if (drag === undefined) setOver(false);
-  }, [drag]);
+  // A drag that ends anywhere else sends no dragleave: nothing stays lit, and no frame draws it so.
+  if (drag === undefined && over) setOver(false);
   if (naming !== undefined) {
     return (
       <div className="new-folder open">
