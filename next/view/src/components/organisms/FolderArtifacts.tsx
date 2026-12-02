@@ -51,7 +51,7 @@ export function FolderArtifacts({ ctx, folder, artifacts, dnd }: { ctx: ViewCtx;
           <ArtifactFrame
             key={a.slug}
             busy={busy}
-            menu={listed === undefined ? undefined : menuContext('kvnArtifact', { kvnSlug: a.slug, kvnTitle: listed.title, kvnPinned: listed.pinned })}
+            menu={listed === undefined ? undefined : menuContext('kvnArtifact', { kvnSlug: a.slug, kvnTitle: listed.title, kvnPinned: listed.pinned, kvnBrowserHere: snapshot.editor?.integratedBrowser })}
             className={cx(drag?.kind === 'artifact' && drag.slug === a.slug && 'dragging', dnd.landed === a.slug && 'landed', over?.slug === a.slug && (over.after ? 'drop-below' : 'drop-above'))}
             draggable
             onDragStart={(e) => {

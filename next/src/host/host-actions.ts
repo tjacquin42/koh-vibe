@@ -87,7 +87,7 @@ export function hostActions(deps: HostActionsDeps): HostActions {
     sheet: (id) => openCockpit(id),
     reopen: (id) => void reopen(id),
     openUrl: (url) => void vscode.env.openExternal(vscode.Uri.parse(url)),
-    openArtifact: (slug) => void artifacts.open(slug),
+    openArtifact: (slug, where) => void artifacts.open(slug, where),
     ask: (prompt, value) => vscode.window.showInputBox({ prompt, value }),
     pickColor: (current) => pickFolderColor(current, t, (items, placeHolder) => vscode.window.showQuickPick(items, { placeHolder })),
     confirm: async (message, yes) => (await vscode.window.showWarningMessage(message, { modal: true }, yes)) === yes,

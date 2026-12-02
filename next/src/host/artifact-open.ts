@@ -30,7 +30,8 @@ export interface ArtifactOpener {
   where(): ArtifactOpen;
   /** Whether this editor has an integrated browser — asked once, it does not come and go. */
   hasBrowser(): Promise<boolean>;
-  open(slug: string): Promise<void>;
+  /** Opens it where the settings say — or `where`, when the right-click chose (02/12). */
+  open(slug: string, where?: ArtifactOpen): Promise<void>;
 }
 
 export function artifactOpener(deps: ArtifactOpenDeps): ArtifactOpener {
@@ -48,9 +49,9 @@ export function artifactOpener(deps: ArtifactOpenDeps): ArtifactOpener {
   return {
     where,
     hasBrowser,
-    async open(slug) {
+    async open(slug, at = where()) {
       const url = artifactUrl(slug);
-      if (where() === 'browser') {
+      if (at === 'browser') {
         deps.openExternal(url);
         return;
       }

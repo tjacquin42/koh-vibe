@@ -13,7 +13,7 @@ export const SECTIONS = ['kvnSession', 'kvnClosed', 'kvnFolder', 'kvnUnfiled', '
 export type Section = (typeof SECTIONS)[number];
 
 /** The icons a menu line may carry: all in the view's set (atoms/Icon.tsx) — the compiler checks it there. */
-type MenuIcon = 'chat' | 'sheet' | 'moon' | 'close' | 'unread' | 'copy' | 'resume' | 'plus' | 'doc' | 'edit' | 'palette' | 'trash' | 'external' | 'pin' | 'play' | 'pause' | 'term';
+type MenuIcon = 'chat' | 'sheet' | 'moon' | 'close' | 'unread' | 'copy' | 'resume' | 'plus' | 'doc' | 'edit' | 'palette' | 'trash' | 'external' | 'panel' | 'pin' | 'play' | 'pause' | 'term';
 
 export interface MenuItem {
   /** What the host runs (host/menus.ts `runMenu`). */
@@ -46,7 +46,10 @@ export const MENU_ITEMS: readonly MenuItem[] = [
   { id: 'folder.rename', section: 'kvnFolder', group: 3, icon: 'edit', en: 'Rename…', fr: 'Renommer…' },
   { id: 'folder.color', section: 'kvnFolder', group: 3, icon: 'palette', en: 'Color…', fr: 'Couleur…' },
   { id: 'folder.delete', section: 'kvnFolder', group: 9, icon: 'trash', danger: true, en: 'Delete the folder…', fr: 'Supprimer le dossier…' },
-  { id: 'artifact.open', section: 'kvnArtifact', group: 1, icon: 'external', en: 'Open on claude.ai', fr: 'Ouvrir sur claude.ai' },
+  { id: 'artifact.open', section: 'kvnArtifact', when: ['!kvnBrowserHere'], group: 1, icon: 'external', en: 'Open on claude.ai', fr: 'Ouvrir sur claude.ai' },
+  // Where the editor has a browser of its own (artifact-open.ts), the right-click picks where it opens (02/12); the click keeps the settings' choice.
+  { id: 'artifact.openEditor', section: 'kvnArtifact', when: ['kvnBrowserHere'], group: 1, icon: 'panel', en: 'Open in the editor', fr: 'Ouvrir dans l’éditeur' },
+  { id: 'artifact.openBrowser', section: 'kvnArtifact', when: ['kvnBrowserHere'], group: 1, icon: 'external', en: 'Open in the browser', fr: 'Ouvrir dans le navigateur' },
   { id: 'artifact.pin', section: 'kvnArtifact', when: ['!kvnPinned'], group: 2, icon: 'pin', en: 'Pin', fr: 'Épingler' },
   { id: 'artifact.unpin', section: 'kvnArtifact', when: ['kvnPinned'], group: 2, icon: 'pin', en: 'Unpin', fr: 'Désépingler' },
   { id: 'artifact.rename', section: 'kvnArtifact', group: 2, icon: 'edit', en: 'Rename…', fr: 'Renommer…' },

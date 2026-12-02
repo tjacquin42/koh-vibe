@@ -47,7 +47,7 @@ export function ArtifactRow({ ctx, a, dnd, landed = false }: { ctx: ViewCtx; a: 
   return (
     <ArtifactFrame
       busy={busy}
-      menu={menuContext('kvnArtifact', { kvnSlug: a.slug, kvnTitle: a.title, kvnPinned: a.pinned })}
+      menu={menuContext('kvnArtifact', { kvnSlug: a.slug, kvnTitle: a.title, kvnPinned: a.pinned, kvnBrowserHere: snapshot.editor?.integratedBrowser })}
       className={cx(panel !== undefined && 'open', dnd?.drag?.slug === a.slug && 'dragging', landed && 'landed')}
       // Not while its name is being typed: the field's own selection must not start a drag.
       draggable={dnd !== undefined && panel !== 'rename' ? true : undefined}

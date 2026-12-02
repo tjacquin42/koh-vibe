@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { tableOf } from '../../src/process/scan';
 import type { SessionProcess } from '../../src/process/classify';
 import { hostActions, type HostActions, type HostActionsDeps } from '../src/host/host-actions';
+import { runMenu } from '../src/host/menus';
 import { Preferences } from '../src/host/preferences';
 import { hostSay } from '../src/host/say';
 import type { ActionResult } from '../src/shared/actions';
@@ -129,5 +130,17 @@ describe('adapting the editor’s colours', () => {
     await act({ kind: 'theme.ide', mode: 'adapt' });
     expect(recorded.infos.at(-1)).toContain('now wears Koh-Vibe’s colours');
     expect(recorded.config.has('workbench.colorCustomizations')).toBe(true);
+  });
+});
+
+describe('an artifact opened from its right-click', () => {
+  it('opens where the line chose, not where the settings say', async () => {
+    const opened: string[] = [];
+    const host = wire({ artifacts: { where: () => 'browser', hasBrowser: async () => true, open: async (slug, where) => void opened.push(`${slug}:${where ?? 'settings'}`) } });
+    const row = { webviewSection: 'kvnArtifact', kvnSlug: '11111111-2222-4333-8444-555555555555' };
+    await runMenu('artifact.openEditor', row, host.menuDeps);
+    await runMenu('artifact.openBrowser', row, host.menuDeps);
+    await runMenu('artifact.open', row, host.menuDeps);
+    expect(opened).toEqual(['11111111-2222-4333-8444-555555555555:editor', '11111111-2222-4333-8444-555555555555:browser', '11111111-2222-4333-8444-555555555555:settings']);
   });
 });

@@ -18,6 +18,7 @@ import { translator } from '../src/i18n';
 import type { ViewCtx } from '../src/context';
 import { Mounted, textOf, type HostNode } from './mini';
 import { NOW, testCtx } from './ctx';
+import { sampleSnapshot } from '../src/fixture';
 
 vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), ...(await import('./mini')).hooks }));
 
@@ -345,6 +346,16 @@ describe('ArtifactRow', () => {
     const { m } = row(art(), { bridge });
     m.click(m.button(`Plan — ${t('artifacts.open')}`));
     expect(posted).toEqual([{ type: 'openArtifact', slug: 'a1' }]);
+  });
+
+  it('tells its right-click whether this editor can open it in a tab of its own (02/12)', () => {
+    const menu = (integratedBrowser: boolean): unknown => {
+      const { m } = row(art(), { snapshot: { ...sampleSnapshot(NOW), editor: { name: 'Code', integratedBrowser } } });
+      const raw = m.find((n) => typeof n.props['data-kv-menu'] === 'string').props['data-kv-menu'];
+      return JSON.parse(String(raw))['kvnBrowserHere'];
+    };
+    expect(menu(true)).toBe(true);
+    expect(menu(false)).toBe(false);
   });
 
   it('names an untitled page', () => {

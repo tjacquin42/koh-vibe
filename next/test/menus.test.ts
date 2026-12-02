@@ -24,6 +24,9 @@ describe('the right-click menus are Koh-Vibe’s own (21/11)', () => {
       ['session.copyId'],
     ]);
     expect(ids({ webviewSection: 'kvnArtifact', kvnPinned: true })[1]).toEqual(['artifact.unpin', 'artifact.rename']);
+    // Where the editor has a browser of its own, the right-click picks where an artifact opens (02/12).
+    expect(ids({ webviewSection: 'kvnArtifact' })[0]).toEqual(['artifact.open']);
+    expect(ids({ webviewSection: 'kvnArtifact', kvnBrowserHere: true })[0]).toEqual(['artifact.openEditor', 'artifact.openBrowser']);
     expect(ids({ webviewSection: 'kvnUnfiled' })).toEqual([['unfiled.newSession']]);
     // A flag must be true itself: a string « true » from a page is not.
     expect(ids({ webviewSection: 'kvnClosed', kvnResumable: 'true' })).toEqual([['closed.copyId']]);
@@ -44,7 +47,7 @@ function deps(over: Partial<MenuDeps> = {}) {
     sheet: (id) => calls.push(`sheet ${id}`),
     reopen: (id) => calls.push(`reopen ${id}`),
     openUrl: (u) => calls.push(`url ${u}`),
-    openArtifact: (slug) => calls.push(`artifact ${slug}`),
+    openArtifact: (slug, where) => calls.push(where === undefined ? `artifact ${slug}` : `artifact ${slug} in ${where}`),
     ask: async () => 'Renamed',
     pickColor: async () => 'pink',
     confirm: async () => true,
@@ -68,6 +71,16 @@ describe('what the right-click asks, in Koh-Vibe’s language (19/11)', () => {
 });
 
 describe('right-click commands', () => {
+  it('opens an artifact where the settings say, or where the item says (02/12)', async () => {
+    const { d, calls } = deps();
+    const row = { webviewSection: 'kvnArtifact', kvnSlug: 'abc-123' };
+    await runMenu('artifact.open', row, d);
+    await runMenu('artifact.openEditor', row, d);
+    await runMenu('artifact.openBrowser', row, d);
+    await runMenu('artifact.openEditor', { webviewSection: 'kvnArtifact' }, d);
+    expect(calls).toEqual(['artifact abc-123', 'artifact abc-123 in editor', 'artifact abc-123 in browser']);
+  });
+
   it('reads only well-formed rows', () => {
     expect(parseTarget({ webviewSection: 'kvnSession', kvnSessionId: 'a', kvnPid: 12 })).toEqual({ section: 'kvnSession', sessionId: 'a', pid: 12 });
     expect(parseTarget({ webviewSection: 'treeItem' })).toBeUndefined();

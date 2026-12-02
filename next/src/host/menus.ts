@@ -5,7 +5,7 @@
  * view (actions.ts) — what needs a word or a yes (rename, colour, delete,
  * run) asks with the editor's own boxes.
  */
-import { MAX_NAME, MAX_TITLE, type Action, type ActionResult, type FolderColor } from '../shared/actions';
+import { MAX_NAME, MAX_TITLE, type Action, type ActionResult, type ArtifactOpen, type FolderColor } from '../shared/actions';
 import { SECTIONS, type Section } from '../shared/menus';
 import { isRecord } from '../../../src/lib/json';
 
@@ -70,8 +70,8 @@ export interface MenuDeps {
   sheet(sessionId: string): void;
   reopen(sessionId: string): void;
   openUrl(url: string): void;
-  /** Where the settings say artifacts open (artifact-open.ts). */
-  openArtifact(slug: string): void;
+  /** Opens an artifact where the settings say, or `where` when the right-click chose (artifact-open.ts). */
+  openArtifact(slug: string, where?: ArtifactOpen): void;
   ask(prompt: string, value: string): Thenable<string | undefined>;
   pickColor(current: string | undefined): Thenable<FolderColor | null | undefined>;
   confirm(message: string, yes: string): Thenable<boolean>;
@@ -142,6 +142,10 @@ export async function runMenu(command: string, arg: unknown, deps: MenuDeps): Pr
         return;
       case 'artifact.open':
         if (slug !== undefined) deps.openArtifact(slug);
+        return;
+      case 'artifact.openEditor':
+      case 'artifact.openBrowser':
+        if (slug !== undefined) deps.openArtifact(slug, command === 'artifact.openEditor' ? 'editor' : 'browser');
         return;
       case 'artifact.pin':
       case 'artifact.unpin':

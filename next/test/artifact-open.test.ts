@@ -38,6 +38,14 @@ describe('where an artifact opens', () => {
     expect(e.asked()).toBe(0);
   });
 
+  it('opens where it is told, whatever the settings say (02/12, the right-click)', async () => {
+    const e = editor({ kept: 'browser', browser: true });
+    await e.opener.open('abc-123', 'editor');
+    const f = editor({ kept: 'editor', browser: true });
+    await f.opener.open('abc-123', 'browser');
+    expect([...e.log, ...f.log]).toEqual([`${INTEGRATED_BROWSER} ${URL}`, `external ${URL}`]);
+  });
+
   it('opens the editor’s integrated browser when the editor has one', async () => {
     const e = editor({ kept: 'editor', browser: true });
     await e.opener.open('abc-123');
