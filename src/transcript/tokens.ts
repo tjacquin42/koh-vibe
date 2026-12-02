@@ -1,4 +1,5 @@
 import type { Session } from '../events/types';
+import { forEachLimit } from '../lib/pool';
 import { readTranscript, type TranscriptStats } from './reader';
 
 /**
@@ -18,6 +19,13 @@ export function settleInterrupted(s: Session, interruptedAt: number | undefined)
 }
 
 /**
+ * How many transcripts are read at a time. As many as the threads Node reads
+ * files with: more would only queue behind them, and each one in flight holds
+ * a block of its file (transcript/reader.ts).
+ */
+const AT_ONCE = 4;
+
+/**
  * Attaches each session's transcript token counters to it.
  *
  * Isolated per session: `readTranscript` only guards against the missing-
@@ -34,8 +42,8 @@ export async function withTokens(
   transcripts: Map<string, TranscriptStats>,
   onFailure?: (session: Session, err: unknown) => void,
 ): Promise<Map<string, Session>> {
-  for (const s of sessions.values()) {
-    if (s.transcriptPath === undefined) continue;
+  await forEachLimit(sessions.values(), AT_ONCE, async (s) => {
+    if (s.transcriptPath === undefined) return;
     try {
       const stats = await readTranscript(s.transcriptPath, transcripts.get(s.id));
       transcripts.set(s.id, stats);
@@ -46,6 +54,6 @@ export async function withTokens(
     } catch (err) {
       onFailure?.(s, err);
     }
-  }
+  });
   return sessions;
 }
