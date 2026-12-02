@@ -44,19 +44,20 @@ export function parseTarget(arg: unknown): MenuTarget | undefined {
   const section = SECTIONS.find((s) => s === arg['webviewSection']);
   if (section === undefined) return undefined;
   const t: MenuTarget = { section };
-  const fields: [keyof MenuTarget, string, number][] = [
-    ['sessionId', 'kvnSessionId', 128],
-    ['folderId', 'kvnFolderId', 128],
-    ['name', 'kvnName', MAX_NAME],
-    ['color', 'kvnColor', 32],
-    ['slug', 'kvnSlug', 128],
-    ['title', 'kvnTitle', MAX_TITLE],
-    ['routineId', 'kvnRoutineId', 128],
-  ];
-  for (const [key, field, max] of fields) {
-    const v = str(arg[field], max);
-    if (v !== undefined) (t as unknown as Record<string, unknown>)[key] = v;
-  }
+  const sessionId = str(arg['kvnSessionId']);
+  if (sessionId !== undefined) t.sessionId = sessionId;
+  const folderId = str(arg['kvnFolderId']);
+  if (folderId !== undefined) t.folderId = folderId;
+  const name = str(arg['kvnName'], MAX_NAME);
+  if (name !== undefined) t.name = name;
+  const color = str(arg['kvnColor'], 32);
+  if (color !== undefined) t.color = color;
+  const slug = str(arg['kvnSlug']);
+  if (slug !== undefined) t.slug = slug;
+  const title = str(arg['kvnTitle'], MAX_TITLE);
+  if (title !== undefined) t.title = title;
+  const routineId = str(arg['kvnRoutineId']);
+  if (routineId !== undefined) t.routineId = routineId;
   const pid = arg['kvnPid'];
   if (typeof pid === 'number' && Number.isSafeInteger(pid) && pid > 1) t.pid = pid;
   return t;
