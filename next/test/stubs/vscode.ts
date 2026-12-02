@@ -145,6 +145,11 @@ export const recorded = {
   clipboard: [] as string[],
   statusMessages: [] as string[],
   config: new Map<string, unknown>(),
+  /** The boxes shown, and what the person answers next (one answer per box, in order; none means dismissed). */
+  warnings: [] as { message: string; modal: boolean; detail: string | undefined; items: string[] }[],
+  infos: [] as string[],
+  documents: [] as string[],
+  answers: [] as string[],
   /** The editor's own events, fired by tests. */
   configChanged: new FakeEmitter<{ affectsConfiguration(section: string): boolean }>(),
   tabsChanged: new FakeEmitter<void>(),
@@ -158,6 +163,10 @@ export const recorded = {
     window.state.focused = true;
     this.providerOptions.clear();
     this.config.clear();
+    this.warnings.length = 0;
+    this.infos.length = 0;
+    this.documents.length = 0;
+    this.answers.length = 0;
     this.clipboard.length = 0;
     this.statusMessages.length = 0;
     this.providers.clear();
@@ -172,6 +181,20 @@ export const recorded = {
 };
 
 export const window = {
+  showWarningMessage(message: string, ...rest: (string | { modal?: boolean; detail?: string })[]): Promise<string | undefined> {
+    const options = rest.find((r) => typeof r !== 'string');
+    const items = rest.filter((r): r is string => typeof r === 'string');
+    recorded.warnings.push({ message, modal: options?.modal === true, detail: options?.detail, items });
+    return Promise.resolve(recorded.answers.shift());
+  },
+  showInformationMessage(message: string): Promise<string | undefined> {
+    recorded.infos.push(message);
+    return Promise.resolve(undefined);
+  },
+  showTextDocument(uri: Uri): Promise<void> {
+    recorded.documents.push(uri.fsPath);
+    return Promise.resolve();
+  },
   /** No tab open, as in a window that has none: the API always has a group. */
   tabGroups: {
     all: [] as unknown[],
