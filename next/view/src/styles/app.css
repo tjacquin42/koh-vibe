@@ -705,6 +705,8 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .fm-group { display: grid; gap: 2px; }
 .fm-sep { height: 1px; margin: 3px 6px 5px; background: var(--line); }
 .fm-btn:focus-visible { outline: none; background: var(--surface); }
+/* A floating menu is drawn in --raised, the colour .fm-btn:hover gives: there the line under the pointer lights up instead (02/12). */
+.popover .fm-btn:hover { background: color-mix(in srgb, var(--text) 10%, var(--raised)); }
 .menu-on { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 7px; }
 @media (prefers-reduced-motion: no-preference) {
   .popover { animation: pop-in 0.12s ease-out; transform-origin: top right; }
