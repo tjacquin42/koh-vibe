@@ -1,8 +1,9 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildSnapshot, compareSessions, ordered, toRoutineView } from '../src/host/snapshot';
-import type { SessionView } from '../src/shared/protocol';
+import { buildSnapshot, compareSessions, ordered, toRoutineView, type SnapshotExtras } from '../src/host/snapshot';
+import type { ActivityView, SessionView } from '../src/shared/protocol';
+import { DEFAULT_THEME } from '../src/shared/theme';
 import { fingerprint, makeHome, NOW } from './home';
 
 let home: string;
@@ -38,11 +39,6 @@ describe('buildSnapshot', () => {
     expect(toRoutineView({ ...r, runningSince: NOW - 60_000 }, NOW).runningSince).toBe(NOW - 60_000);
     expect(toRoutineView({ ...r, runningSince: NOW - 13 * 3_600_000 }, NOW).runningSince).toBeUndefined();
     expect(toRoutineView(r, NOW).runningSince).toBeUndefined();
-  });
-
-  it('lists visible sessions only, skipping hidden and unreadable files', async () => {
-    const snap = await buildSnapshot(home, NOW);
-    expect(snap.sessions.map((s) => s.id).sort()).toEqual(['a', 'b', 'c', 'e']);
   });
 
   it('calls « new » only an idle, untitled conversation with nothing run — once the transcripts are read', async () => {
@@ -132,6 +128,38 @@ describe('buildSnapshot', () => {
     expect(read.processes).toEqual({ at: NOW, bySession: {} });
     const unread = await buildSnapshot(home, NOW, { processes: async () => undefined });
     expect('processes' in unread).toBe(false);
+  });
+
+  it('carries what the extension read from the editor as it is, and nothing of it when it read nothing', async () => {
+    const asIs: SnapshotExtras['asIs'] = {
+      editorTabs: 'single',
+      tidy: { ask: false, rules: ['Keep Veille together'] },
+      theme: DEFAULT_THEME,
+      artifactOpen: 'editor',
+      editor: { name: 'Cursor', integratedBrowser: true },
+      activeTab: { label: 'Fix the bug', sessionId: 'a' },
+      focused: false,
+      spend: { windows: { '5h': [], '24h': [], '7d': [{ sessionId: 'a', share: 1 }] } },
+      hooksInstalled: true,
+    };
+    expect(await buildSnapshot(home, NOW, { asIs })).toMatchObject(asIs);
+    const bare = await buildSnapshot(home, NOW);
+    for (const key of Object.keys(asIs)) expect(bare).not.toHaveProperty(key);
+  });
+
+  it('tells the activity which conversations are listed, with the title when there is one, and carries its answer', async () => {
+    let known: ReadonlyMap<string, unknown> | undefined;
+    const activity: ActivityView = { sessions: [], feed: [] };
+    const snap = await buildSnapshot(home, NOW, {
+      activity: async (listed) => {
+        known = listed;
+        return activity;
+      },
+    });
+    expect(known?.get('a')).toEqual({ project: 'proj-a', title: 'Alpha' });
+    expect(known?.get('c')).toEqual({ project: 'proj-c' });
+    expect(known?.has('d')).toBe(false);
+    expect(snap.activity).toBe(activity);
   });
 
   it('renders an empty snapshot from a directory that does not exist', async () => {

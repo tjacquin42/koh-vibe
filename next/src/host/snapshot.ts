@@ -233,14 +233,11 @@ export interface SnapshotExtras {
    * conversations started in ~/DEV.
    */
   transcripts?: Map<string, TranscriptStats>;
-  /** The editor's tab bar, read by the extension (it is the editor's setting, not a file here). */
-  editorTabs?: Snapshot['editorTabs'];
-  tidy?: Snapshot['tidy'];
-  theme?: Snapshot['theme'];
-  artifactOpen?: Snapshot['artifactOpen'];
-  editor?: Snapshot['editor'];
-  activeTab?: Snapshot['activeTab'];
-  hooksInstalled?: boolean;
+  /**
+   * What the extension reads from the editor and the machine — its settings, its tabs, its
+   * focus — and the snapshot carries as it is, none of it a file of koh-vibe's.
+   */
+  asIs?: Partial<Pick<Snapshot, 'editorTabs' | 'tidy' | 'theme' | 'artifactOpen' | 'editor' | 'activeTab' | 'focused' | 'spend' | 'hooksInstalled'>>;
   /**
    * The conversations whose tab the editor restored in this window (15/11):
    * a reload stops every process, so the hooks mark them all ended, while
@@ -248,8 +245,6 @@ export interface SnapshotExtras {
    * (claude/dormant.ts `shownSession`), not greyed.
    */
   restored?: ReadonlySet<string>;
-  focused?: boolean;
-  spend?: Snapshot['spend'];
 }
 
 /**
@@ -313,17 +308,9 @@ export async function buildSnapshot(home: string, now: number, extras: SnapshotE
       return e.title === undefined ? c : { ...c, title: e.title };
     }),
     settings: toSettingsView(settings),
+    ...extras.asIs,
   };
   if (usage !== undefined) snap.usage = toUsageView(usage);
-  if (extras.editorTabs !== undefined) snap.editorTabs = extras.editorTabs;
-  if (extras.tidy !== undefined) snap.tidy = extras.tidy;
-  if (extras.theme !== undefined) snap.theme = extras.theme;
-  if (extras.artifactOpen !== undefined) snap.artifactOpen = extras.artifactOpen;
-  if (extras.editor !== undefined) snap.editor = extras.editor;
-  if (extras.activeTab !== undefined) snap.activeTab = extras.activeTab;
-  if (extras.focused !== undefined) snap.focused = extras.focused;
-  if (extras.spend !== undefined) snap.spend = extras.spend;
-  if (extras.hooksInstalled !== undefined) snap.hooksInstalled = extras.hooksInstalled;
   if (extras.processes !== undefined) {
     const processes = await extras.processes((id) => all.get(id)?.agentCalls);
     if (processes !== undefined) snap.processes = processes;

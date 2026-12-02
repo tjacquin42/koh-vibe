@@ -391,16 +391,18 @@ export function activate(context: vscode.ExtensionContext): void {
       if (names === undefined) await Promise.race([warmNames(), new Promise((done) => setTimeout(done, NAMES_WAIT_MS))]);
       const editorTabs = parseTabsMode(editorConfig().get('showTabs'));
       return buildSnapshot(home, Date.now(), {
-        editorTabs,
-        tidy: { ask: context.globalState.get(TIDY_ASK_KEY) !== false, rules: await readTidyRules(rulesFile) },
-        theme: readStoredTheme(context.globalState.get(THEME_KEY)) ?? DEFAULT_THEME,
-        artifactOpen: artifacts.where(),
-        editor: { name: vscode.env.appName, integratedBrowser: await artifacts.hasBrowser() },
-        ...(await activeTabExtra()),
+        asIs: {
+          editorTabs,
+          tidy: { ask: context.globalState.get(TIDY_ASK_KEY) !== false, rules: await readTidyRules(rulesFile) },
+          theme: readStoredTheme(context.globalState.get(THEME_KEY)) ?? DEFAULT_THEME,
+          artifactOpen: artifacts.where(),
+          editor: { name: vscode.env.appName, integratedBrowser: await artifacts.hasBrowser() },
+          ...(await activeTabExtra()),
+          focused: vscode.window.state.focused,
+          ...spendExtra(),
+          hooksInstalled: await hooksInstalled(claudeSettings.current ?? claudeSettingsFile()),
+        },
         restored: await activeTab.restored(Date.now()),
-        focused: vscode.window.state.focused,
-        ...spendExtra(),
-        hooksInstalled: await hooksInstalled(claudeSettings.current ?? claudeSettingsFile()),
         ...(names === undefined ? {} : { transcripts: names }),
         // Shown by the Processes tab and by a conversation's sheet, and read for them only (16/11).
         processes: async (callsOf) => (showing('processes') || sheetFor !== undefined ? scanProcesses(procs, Date.now(), callsOf) : undefined),
