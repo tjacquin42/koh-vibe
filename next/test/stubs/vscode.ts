@@ -62,6 +62,21 @@ export class FakeStatusBarItem {
 
 type Listener<T> = (value: T) => unknown;
 
+/** An editor event: what `vscode.Event` hands out, plus `fire`, which the test calls where the editor would. */
+export class FakeEmitter<T> {
+  private listeners: Listener<T>[] = [];
+  readonly event = (listener: Listener<T>): { dispose(): void } => {
+    this.listeners.push(listener);
+    return { dispose: () => (this.listeners = this.listeners.filter((l) => l !== listener)) };
+  };
+  async fire(value: T): Promise<void> {
+    await Promise.all([...this.listeners].map((l) => l(value)));
+  }
+  get count(): number {
+    return this.listeners.length;
+  }
+}
+
 export class FakeWebview {
   html = '';
   options: unknown = {};
@@ -130,7 +145,17 @@ export const recorded = {
   clipboard: [] as string[],
   statusMessages: [] as string[],
   config: new Map<string, unknown>(),
+  /** The editor's own events, fired by tests. */
+  configChanged: new FakeEmitter<{ affectsConfiguration(section: string): boolean }>(),
+  tabsChanged: new FakeEmitter<void>(),
+  tabGroupsChanged: new FakeEmitter<void>(),
+  windowState: new FakeEmitter<{ focused: boolean }>(),
   reset(): void {
+    this.configChanged = new FakeEmitter();
+    this.tabsChanged = new FakeEmitter();
+    this.tabGroupsChanged = new FakeEmitter();
+    this.windowState = new FakeEmitter();
+    window.state.focused = true;
     this.providerOptions.clear();
     this.config.clear();
     this.clipboard.length = 0;
@@ -147,6 +172,15 @@ export const recorded = {
 };
 
 export const window = {
+  /** No tab open, as in a window that has none: the API always has a group. */
+  tabGroups: {
+    all: [] as unknown[],
+    activeTabGroup: { tabs: [] as unknown[], activeTab: undefined as unknown },
+    onDidChangeTabs: (listener: Listener<void>) => recorded.tabsChanged.event(listener),
+    onDidChangeTabGroups: (listener: Listener<void>) => recorded.tabGroupsChanged.event(listener),
+  },
+  state: { focused: true },
+  onDidChangeWindowState: (listener: Listener<{ focused: boolean }>) => recorded.windowState.event(listener),
   setStatusBarMessage(text: string, _ms?: number) {
     recorded.statusMessages.push(text);
     return { dispose: () => undefined };
@@ -222,9 +256,7 @@ export const workspace = {
       },
     };
   },
-  onDidChangeConfiguration(_listener: (e: { affectsConfiguration(s: string): boolean }) => void) {
-    return { dispose: () => undefined };
-  },
+  onDidChangeConfiguration: (listener: Listener<{ affectsConfiguration(section: string): boolean }>) => recorded.configChanged.event(listener),
 };
 
 export const l10n = {

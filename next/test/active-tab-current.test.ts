@@ -12,7 +12,7 @@ interface FakeGroup {
   activeTab: FakeTab | undefined;
 }
 
-const window: { tabGroups: { all: FakeGroup[]; activeTabGroup: FakeGroup } | undefined } = { tabGroups: undefined };
+const window: { tabGroups: { all: FakeGroup[]; activeTabGroup: FakeGroup } } = { tabGroups: { all: [], activeTabGroup: { tabs: [], activeTab: undefined } } };
 const memento = vi.fn<(db: string) => Promise<string | undefined>>();
 
 vi.mock('vscode', () => ({
@@ -51,13 +51,13 @@ const raw = (leaves: { title: string; id: string }[][]): string =>
   );
 
 beforeEach(() => {
-  window.tabGroups = undefined;
+  show([group([])]);
   memento.mockReset();
   memento.mockResolvedValue(undefined);
 });
 
 describe('the conversation whose tab is in front (14/11)', () => {
-  it('says nothing outside an editor that has tab groups', async () => {
+  it('says nothing in a window with no tab open', async () => {
     expect(await new ActiveTab('db').current(1)).toBeUndefined();
     expect([...(await new ActiveTab('db').restored(1))]).toEqual([]);
   });

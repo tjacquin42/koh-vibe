@@ -292,20 +292,8 @@ export const transcriptsRoot: { current: string | undefined } = { current: undef
 
 /** Tab changes, and group changes — the tab in front changes with the group in front. */
 function watchActiveTab(changed: () => void): vscode.Disposable[] {
-  const tabGroups = vscode.window.tabGroups as vscode.TabGroups | undefined;
-  return tabGroups === undefined ? [] : [tabGroups.onDidChangeTabs(changed), tabGroups.onDidChangeTabGroups(changed)];
-}
-
-/** Whether this window has the focus; nothing where the editor does not say. */
-function focusedExtra(): { focused?: boolean } {
-  const focused = (vscode.window as { state?: vscode.WindowState }).state?.focused;
-  return focused === undefined ? {} : { focused };
-}
-
-/** The window gaining or losing the focus — another window took a conversation forward. */
-function watchFocus(changed: () => void): vscode.Disposable[] {
-  const on = (vscode.window as { onDidChangeWindowState?: vscode.Event<vscode.WindowState> }).onDidChangeWindowState;
-  return on === undefined ? [] : [on(changed)];
+  const { tabGroups } = vscode.window;
+  return [tabGroups.onDidChangeTabs(changed), tabGroups.onDidChangeTabGroups(changed)];
 }
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -410,7 +398,7 @@ export function activate(context: vscode.ExtensionContext): void {
         editor: { name: vscode.env.appName, integratedBrowser: await artifacts.hasBrowser() },
         ...(await activeTabExtra()),
         restored: await activeTab.restored(Date.now()),
-        ...focusedExtra(),
+        focused: vscode.window.state.focused,
         ...spendExtra(),
         hooksInstalled: await hooksInstalled(claudeSettings.current ?? claudeSettingsFile()),
         ...(names === undefined ? {} : { transcripts: names }),
@@ -448,7 +436,8 @@ export function activate(context: vscode.ExtensionContext): void {
       activeTab.forget();
       void hub.refresh();
     }),
-    ...watchFocus(() => void hub.refresh()),
+    // The window gaining or losing the focus — another window took a conversation forward.
+    vscode.window.onDidChangeWindowState(() => void hub.refresh()),
     // A routine running (15/11): its list is read again every 30 s while its
     // tab shows, so the run's end shows soon after it happens. The cache file
     // it writes is what rebuilds the views.

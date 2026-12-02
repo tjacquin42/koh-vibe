@@ -37,8 +37,7 @@ export class ActiveTab {
   constructor(private readonly stateDb: string | undefined) {}
 
   async current(now: number): Promise<ActiveTabView | undefined> {
-    const tabGroups = vscode.window.tabGroups as vscode.TabGroups | undefined;
-    if (tabGroups === undefined) return undefined;
+    const { tabGroups } = vscode.window;
     const groups = tabGroups.all;
     const active = tabGroups.activeTabGroup;
     const group = groups.indexOf(active);
@@ -58,10 +57,8 @@ export class ActiveTab {
    * a moment ago.
    */
   async restored(now: number): Promise<ReadonlySet<string>> {
-    const tabGroups = vscode.window.tabGroups as vscode.TabGroups | undefined;
-    if (tabGroups === undefined) return new Set();
     await this.read(now);
-    const labels = new Set(claudeTabsOf(tabGroups.all).map((t) => t.label));
+    const labels = new Set(claudeTabsOf(vscode.window.tabGroups.all).map((t) => t.label));
     return new Set(this.memento.filter((t) => labels.has(t.title)).map((t) => t.sessionId));
   }
 
