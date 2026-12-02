@@ -59,8 +59,16 @@ describe('forgetRow — off the list, closing nothing', () => {
   it('removes the ended file a restored tab sat over', async () => {
     const { deps, log } = rows(session({ endedAt: 5 }), session({ dormant: true }));
     await forgetRow('s1', deps);
-    expect(log.filter((l) => l !== 'dismiss:s1')).toEqual(['removeFile:s1', 'render']);
-    expect(log).toContain('dismiss:s1');
+    expect(log).toEqual(['dismiss:s1', 'removeFile:s1', 'render']);
+  });
+
+  it('hides a conversation at work whose tab this window still remembers as restored', async () => {
+    // The memory of a restored tab is only as fresh as the last stock taken:
+    // its tab woken since, the conversation has an open state file — and that
+    // is what tells. Trusting the memory left the row where it was.
+    const { deps, log } = rows(session({ status: 'running' }), session({ dormant: true }));
+    await forgetRow('s1', deps);
+    expect(log).toEqual(['hide:s1', 'render']);
   });
 
   it('draws again even when there was nothing left to take off', async () => {

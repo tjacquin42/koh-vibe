@@ -25,18 +25,22 @@ export async function removeRow(id: string, deps: RowDeps): Promise<void> {
 /**
  * Takes a conversation off the list, closing nothing and archiving nothing.
  *
- * Three kinds of row, three ways out. An open one is hidden, not removed: a
- * removed file is exactly what the rescan brings back. An ended one is removed
- * for good — nothing runs behind it. A dormant tab has no file at all: it
- * leaves this window's memory, and stays out. The folder assignment is kept
- * either way: a conversation that comes back comes back where it was filed.
+ * Three kinds of row, three ways out. An ended one is removed for good —
+ * nothing runs behind it, and the file a restored tab sat over goes the same
+ * way. An open one is hidden, not removed: a removed file is exactly what the
+ * rescan brings back. A restored tab with no file at all leaves this window's
+ * memory, and stays out. The folder assignment is kept either way: a
+ * conversation that comes back comes back where it was filed.
+ *
+ * The file tells before the window's memory of a restored tab does: that
+ * memory is only as fresh as the last stock taken, and a tab woken since has
+ * a conversation at work behind it. Asked first, it left such a row where it
+ * was — neither hidden nor removed.
  */
 export async function forgetRow(id: string, deps: RowDeps): Promise<void> {
-  const wasDormant = deps.tabs.dormantOf(id) !== undefined;
-  if (wasDormant) deps.tabs.dismiss(id);
   const s = await deps.read(id);
-  // A dormant row over an ended file: the file goes with it.
   if (s?.endedAt !== undefined) return removeRow(id, deps);
-  if (s !== undefined && !wasDormant) await deps.hide(id);
+  if (s !== undefined) await deps.hide(id);
+  else if (deps.tabs.dormantOf(id) !== undefined) deps.tabs.dismiss(id);
   await deps.render();
 }
