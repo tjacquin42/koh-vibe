@@ -38,7 +38,6 @@ export interface FileState {
   subagent: boolean;
   offset: number;
   size: number;
-  mtimeMs: number;
   cwd?: string;
   title?: string;
   titleSource?: 'custom' | 'ai';
@@ -167,14 +166,13 @@ export class ActivityIndex {
       let state = this.files.get(path);
       if (state !== undefined && (s.size < state.offset || s.size < state.size)) state = undefined; // replaced or truncated
       if (state === undefined) {
-        state = { path, sessionId: s.sessionId, subagent: s.subagent, offset: await startOffset(this.fs, path, s.size, since), size: s.size, mtimeMs: s.mtimeMs, usage: new Map(), items: [] };
+        state = { path, sessionId: s.sessionId, subagent: s.subagent, offset: await startOffset(this.fs, path, s.size, since), size: s.size, usage: new Map(), items: [] };
         // The title and cwd sit wherever Claude Code last wrote them, often before the window.
         await this.readHeader(state);
         this.files.set(path, state);
       }
       if (s.size > state.offset) await readForward(this.fs, state, s.size, since);
       state.size = s.size;
-      state.mtimeMs = s.mtimeMs;
     }
     for (const [path, state] of this.files) {
       if (!seen.has(path)) {

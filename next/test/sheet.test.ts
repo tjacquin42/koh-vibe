@@ -10,7 +10,7 @@ const T = 1_800_000_000_000;
 function state(path: string, sessionId: string, subagent: boolean, items: Item[], tokens = 0): FileState {
   const usage = new Map();
   if (tokens > 0) usage.set(`m-${path}`, { at: T, usage: { input: tokens, output: 0, cacheWrite: 0, cacheRead: 0 } });
-  return { path, sessionId, subagent, offset: 0, size: 0, mtimeMs: 0, cwd: CWD, usage, items };
+  return { path, sessionId, subagent, offset: 0, size: 0, cwd: CWD, usage, items };
 }
 
 const own = state(`/p/s1.jsonl`, 's1', false, [
