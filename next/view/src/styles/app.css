@@ -21,6 +21,10 @@
   --font-display: 'Bricolage Grotesque Variable', 'Geist Variable', system-ui, sans-serif;
   --font-body: 'Geist Variable', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: 'Geist Mono Variable', 'SF Mono', Menlo, monospace;
+  /* The name's rainbow, a band of stripes crossing transparent ground (the waiting count, the header's name),
+     and the same stripes closed into a loop (a conversation with no title yet). Its own colours, not the states'. */
+  --rainbow-band: transparent 0%, transparent 36%, #ff7a7a 40%, #ff9e5e 43%, #f5d06b 46%, #7ee0a8 50%, #5cc8f0 54%, #8a9bff 57%, #f59ac8 60%, transparent 64%, transparent 100%;
+  --rainbow-loop: #ff7a7a, #ff9e5e, #f5d06b, #7ee0a8, #5cc8f0, #8a9bff, #b9a6ff, #f59ac8, #ff7a7a;
   color-scheme: dark;
 }
 
@@ -68,7 +72,7 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--scroll, var(--accent)) 55%, transparent); border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--scroll, var(--accent)); }
 .boot { display: grid; place-items: center; height: 100%; color: var(--muted); }
-/* While the view waits (App.tsx BootBrand): the name larger, the rainbow on a loop. */
+/* While the view waits (components/organisms/Brand.tsx BootBrand): the name larger, the rainbow on a loop. */
 .boot .boot-brand { font-size: 34px; cursor: default; }
 .boot-band { animation: boot-rainbow 1.6s cubic-bezier(.4, 0, .2, 1) infinite; }
 @keyframes boot-rainbow { from { background-position: 100% 0; } to { background-position: 0% 0; } }
@@ -93,22 +97,21 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .count.tone-done b { color: var(--done); }
 /* The sidebar's counts (organisms/StatusPeek.tsx, 21/11): buttons that list their conversations on
    hover. « waiting for you »: While something does, it darkens like a notification, and the name's rainbow
-   (.brand-band) runs through its text once every 30 seconds. */
+   (.brand-band) runs through its text every 10 seconds. */
 .count-wrap { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
 .count-wrap > .count { flex: 1 1 auto; font: inherit; color: var(--text); text-align: left; cursor: default; }
 .count-ink { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 5px; min-width: 0; }
 .count.peekable { cursor: pointer; transition: background 0.2s, border-color 0.2s; }
 .count.peekable:hover, .count.peekable[aria-expanded="true"] { background: var(--raised); }
 .count.peekable:focus-visible { outline: 2px solid var(--line); outline-offset: 2px; }
-.count.asking { cursor: pointer; background: color-mix(in srgb, var(--wait) 34%, var(--bg)); border-color: var(--wait); transition: background 0.2s, border-color 0.2s; }
+.count.asking { position: relative; overflow: hidden; cursor: pointer; background: color-mix(in srgb, var(--wait) 34%, var(--bg)); border-color: var(--wait); transition: background 0.2s, border-color 0.2s; }
 .count.asking:hover, .count.asking[aria-expanded="true"] { background: color-mix(in srgb, var(--wait) 44%, var(--bg)); }
 .count.asking:focus-visible { outline: 2px solid var(--wait); outline-offset: 2px; }
 .count.asking b, .count.asking span { color: var(--text); }
-.count.asking { position: relative; overflow: hidden; }
 .count.asking .count-ink { position: relative; z-index: 1; }
 .count.asking.moving::before {
   content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(100deg, transparent 0%, transparent 36%, #ff7a7a 40%, #ff9e5e 43%, #f5d06b 46%, #7ee0a8 50%, #5cc8f0 54%, #8a9bff 57%, #f59ac8 60%, transparent 64%, transparent 100%);
+  background: linear-gradient(100deg, var(--rainbow-band));
   background-size: 300% 100%; background-position: 100% 0; opacity: 0.85;
   animation: wait-rainbow 10s infinite;
 }
@@ -123,7 +126,7 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 
 
 .body { position: relative; flex: 1; min-height: 0; overflow: auto; overflow-x: hidden; padding: 0 6px 12px; }
-.sec { margin: 14px 6px 6px; display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13px; }
+.sec { position: relative; margin: 14px 6px 6px; display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13px; }
 .sec .n { font-family: var(--font-body); font-weight: 400; color: var(--muted); }
 .sec-btn { display: flex; align-items: center; gap: 8px; width: 100%; padding: 2px 2px; margin: -2px -2px; border: 0; background: transparent; color: var(--text); font: inherit; font-family: var(--font-display); font-weight: 700; text-align: left; border-radius: 6px; }
 .sec-btn:hover { background: var(--surface); }
@@ -134,15 +137,14 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .hint.pad { margin: 14px 12px; }
 .fold { width: 9px; height: 9px; border-radius: 3px; flex: none; }
 
-.srow { border-radius: 10px; }
-.srow-line { display: flex; align-items: flex-start; }
+.srow { position: relative; border-radius: 10px; }
+.srow-line { position: relative; display: flex; align-items: flex-start; }
 .srow.open { background: var(--surface); }
 /* The conversation whose tab is in front (14/11): a bar of accent at its left edge, a tint. */
 .srow.active { background: color-mix(in srgb, var(--accent) 9%, transparent); }
 /* The selected row's mark (16/11): the row's own left edge in the accent,
    following its rounded corners — a border on a box of the row's shape, over
    the row's hover ground, faded in and out. */
-.srow { position: relative; }
 .srow::before {
   content: ''; position: absolute; z-index: 1; inset: 0; border-radius: inherit;
   border-left: 3px solid var(--accent); pointer-events: none;
@@ -151,8 +153,6 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .srow.active::before { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .srow::before { transition: none; } }
 .srow.active.open { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
-.srow .tools { display: flex; padding: 6px 4px 0 0; opacity: 0; }
-.srow:hover .tools, .srow.open .tools, .srow .tools:focus-within { opacity: 1; }
 .srow-main { display: flex; gap: 9px; align-items: flex-start; width: 100%; padding: 7px 8px; border: 0; background: transparent; text-align: left; border-radius: 10px; }
 .srow-main:hover { background: var(--surface); }
 .srow.tone-wait .srow-main { background: var(--wait-bg); outline: 1px solid var(--wait-line); outline-offset: -1px; }
@@ -169,7 +169,6 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .l1 { display: flex; gap: 8px; }
 .ttl { flex: 1; min-width: 0; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* « On two lines » (settings): a conversation's title wraps once, then « … ». */
 /* A conversation's title, on two lines at most (15/11). */
 .conv-ttl { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
 .tm { flex: none; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -184,7 +183,6 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .dot .turn-wait { animation: ring-turn 3.1s cubic-bezier(.5, 0, .5, 1) infinite; }
 .dot .turn-run { animation: ring-turn 4.2s linear infinite; }
 @keyframes ring-turn { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
-.dot.tone-ended, .dot.tone-rest { color: var(--idle); }
 
 .empty { text-align: center; padding: 40px 16px; }
 .empty h2 { font-size: 15px; margin-bottom: 6px; }
@@ -194,17 +192,19 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .search:focus-within { border-color: var(--accent); }
 .search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; outline: none; }
 .search input::-webkit-search-cancel-button { display: none; }
-.tabs { display: flex; gap: 2px; margin: 0 10px 6px; padding: 3px; background: var(--surface); border-radius: 9px; }
-.tabs button { flex: 1; min-width: 0; height: 26px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 11px; font-weight: 500; padding: 0 3px; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 4px; }
-.tabs button span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.tabs button .icon { flex: none; }
+/* A bar of tabs (molecules/TabBar.tsx): the sidebar's `.tabs`, the cockpit's `.ck-tabs`. */
+.tabbar { display: flex; gap: 2px; background: var(--surface); border-radius: 9px; }
+.tabbar button { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.tabbar button span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tabbar button .icon { flex: none; }
+.tabs { margin: 0 10px 6px; padding: 3px; }
+.tabs button { height: 26px; border-radius: 7px; font-size: 11px; padding: 0 3px; gap: 4px; }
 .tabs.icons-only button .icon { width: 16px; height: 16px; }
 /* What an icon is, on hover (atoms/Tip.tsx). */
 .tip { position: fixed; z-index: 50; max-width: calc(100vw - 12px); box-sizing: border-box; padding: 4px 8px; border-radius: 6px; background: var(--raised); border: 1px solid var(--line); color: var(--text); font-size: 11.5px; width: max-content; pointer-events: none; box-shadow: 0 4px 14px rgb(0 0 0 / 0.35); animation: tip-in 0.12s ease-out; }
 @keyframes tip-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .tip { animation: none; } }
 .tabs button:hover { color: var(--soft); }
-.tabs button[aria-selected="true"] { background: var(--raised); color: var(--text); }
 
 .row { display: flex; gap: 9px; align-items: center; width: 100%; padding: 6px 8px; border-radius: 9px; border: 0; background: transparent; text-align: left; color: inherit; font: inherit; }
 .row .ttl { flex: 1; }
@@ -283,9 +283,8 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .fchip .icon { color: var(--muted); }
 .fchip[aria-checked="true"] .icon { color: var(--text); }
 .cockpit { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.ck-main { flex: 1; }
 /* Never sideways: a line too long is cut with « … » inside its box, it does not widen the view. */
-.ck-main { min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 8px 20px 24px; }
+.ck-main { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 8px 20px 24px; }
 .small { font-size: 11.5px; }
 
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 2px 0 8px; }
@@ -394,7 +393,7 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .ibtn[aria-pressed="true"] { background: var(--raised); color: var(--text); }
 
 .sec-tools { display: flex; margin-left: auto; opacity: 0; }
-.sec:hover .sec-tools, .sec-tools:focus-within, .sec-tools [aria-expanded="true"] { opacity: 1; }
+.sec:hover .sec-tools, .sec-tools:focus-within, .sec-tools:has([aria-expanded="true"]) { opacity: 1; }
 .sec[draggable="true"] { cursor: grab; }
 
 .btn-ghost, .btn-danger { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 7px; font: inherit; font-size: 12px; cursor: pointer; }
@@ -467,7 +466,7 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 
 .info-acts { display: flex; gap: 6px; padding-top: 4px; }
 
-.toast { position: sticky; bottom: 34px; margin: 0 10px 6px; padding: 8px 11px; border-radius: 9px; background: var(--raised); border: 1px solid var(--wait); color: var(--text); font-size: 12px; box-shadow: 0 6px 18px rgb(0 0 0 / 0.3); }
+.toast { position: sticky; bottom: 34px; margin: 0 10px 6px; padding: 8px 11px; border-radius: 9px; background: var(--raised); border: 1px solid var(--wait); color: var(--text); font-size: 12px; box-shadow: 0 6px 18px rgb(0 0 0 / 0.3); display: flex; align-items: flex-start; gap: 8px; }
 
 /* Settings, in place of the tabs. */
 .settings { padding: 4px 6px 10px; }
@@ -542,16 +541,17 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .switch[aria-checked="true"] span { transform: translateX(14px); background: var(--done); }
 @media (prefers-reduced-motion: reduce) { .switch span { transition: none; } }
 
-/* Row tools float over the time, on hover only: hidden, they take no width. */
-.srow-line { position: relative; }
-.srow .tools { position: absolute; right: 4px; top: 4px; padding: 2px; gap: 2px; border-radius: 8px; background: var(--bg); box-shadow: -10px 0 10px var(--bg); pointer-events: none; }
-.srow:hover .tools, .srow.open .tools, .srow .tools:focus-within { pointer-events: auto; }
-.srow.tone-wait .tools { background: var(--wait-bg); box-shadow: -10px 0 10px var(--wait-bg); }
-.sec-tools:has([aria-expanded="true"]) { opacity: 1; }
+/* The tools of a row float over its end, on hover only: hidden, they take no width. */
+.srow .tools, .arow .tools, .proc-tools { position: absolute; right: 4px; display: flex; gap: 2px; background: var(--surface); box-shadow: -10px 0 10px var(--surface); opacity: 0; pointer-events: none; }
+.srow:hover .tools, .srow.open .tools, .srow .tools:focus-within,
+.arow:hover .tools, .arow.open .tools, .arow .tools:focus-within,
+.proc:hover .proc-tools, .proc-tools:focus-within { opacity: 1; pointer-events: auto; }
+.srow .tools { top: 4px; padding: 2px; border-radius: 8px; }
+.arow .tools { top: 3px; padding: 2px; border-radius: 8px; }
+.proc-tools { top: 50%; transform: translateY(-50%); padding: 1px; border-radius: 7px; }
 .srow:hover .srow-main { background: var(--surface); }
-.srow .tools, .srow.open .tools { background: var(--surface); box-shadow: -10px 0 10px var(--surface); }
-.srow.tone-wait .tools, .srow.tone-wait:hover .srow-main { background: var(--wait-bg); }
-.srow.tone-wait .tools { box-shadow: -10px 0 10px var(--wait-bg); }
+.srow.tone-wait .tools { background: var(--wait-bg); box-shadow: -10px 0 10px var(--wait-bg); }
+.srow.tone-wait:hover .srow-main { background: var(--wait-bg); }
 
 /* Artifacts, routines, processes: actions. */
 .cloudbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 8px 2px; font-size: 11.5px; color: var(--muted); }
@@ -561,8 +561,6 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .proc-bar + .group > .sec { margin-top: 0; }
 .btn-ghost:disabled { opacity: 0.6; cursor: progress; }
 .arow-line { position: relative; }
-.arow .tools { position: absolute; right: 4px; top: 3px; display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--surface); box-shadow: -10px 0 10px var(--surface); opacity: 0; pointer-events: none; }
-.arow:hover .tools, .arow.open .tools, .arow .tools:focus-within { opacity: 1; pointer-events: auto; }
 .arow:hover .row-btn { background: var(--surface); }
 .arow .tbtn[aria-pressed="true"] { color: var(--accent); }
 .arow .row .name-input { font-family: var(--font-body); font-weight: 500; }
@@ -572,8 +570,6 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .card-acts { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
 .card-acts-end { display: flex; gap: 2px; margin-left: auto; }
 .proc { position: relative; }
-.proc-tools { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; padding: 1px; border-radius: 7px; background: var(--surface); box-shadow: -10px 0 10px var(--surface); opacity: 0; pointer-events: none; }
-.proc:hover .proc-tools, .proc-tools:focus-within { opacity: 1; pointer-events: auto; }
 .proc-tools .tbtn { width: 22px; height: 22px; }
 .tbtn.danger:hover { color: var(--danger); }
 .pid-btn { font-size: 12px; font-weight: 700; }
@@ -669,11 +665,11 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
   animation: busy-sweep 1s ease-in-out infinite;
 }
 @keyframes busy-sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-.ibtn.busy .icon { animation: spin 0.9s linear infinite; }
+.ibtn.busy .icon, .btn-ghost.busy .icon { animation: spin 0.9s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   .tbtn:active, .ibtn:active, .btn-ghost:active, .btn-go:active, .btn-danger:active, .fm-btn:active, .srow-main:active, .row-btn:active, .new-folder:active, .sub-head:active { transform: none; }
-  .spinner, .ibtn.busy .icon { animation: none; }
+  .spinner, .ibtn.busy .icon, .btn-ghost.busy .icon { animation: none; }
   /* Still a mark, just a still one. */
   .srow.busy .srow-main::after, .arow.busy .row::after, .card.busy::after, .proc.busy::after, .group.busy > .sec::after, .opening::after { animation: none; width: 100%; opacity: 0.6; }
 }
@@ -682,7 +678,7 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
    the colours run only while animations are on. */
 .new-name {
   font-style: italic; font-weight: 600; padding-right: 2px;
-  background: linear-gradient(90deg, #ff7a7a, #ff9e5e, #f5d06b, #7ee0a8, #5cc8f0, #8a9bff, #b9a6ff, #f59ac8, #ff7a7a);
+  background: linear-gradient(90deg, var(--rainbow-loop));
   background-size: 200% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
@@ -691,8 +687,7 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 @media (prefers-reduced-motion: reduce) { .new-name.moving { animation: none; } }
 
 /* A folder's « ⋯ » menu floats under its button, over the conversations,
-   and shows whether the folder is folded or not (14/11). */
-.sec { position: relative; }
+   and shows whether the folder is folded or not (14/11): it is placed against the heading, `.sec`. */
 .popover {
   position: fixed; z-index: 50; overflow: auto; border-radius: 10px;
   width: min(250px, calc(100vw - 28px));
@@ -722,7 +717,6 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 
 /* A waiting card's text takes the room; the toast's ×. */
 .ask-h .txt { flex: 1; min-width: 0; }
-.toast { display: flex; align-items: flex-start; gap: 8px; }
 .toast > span { flex: 1; min-width: 0; padding-top: 2px; }
 .toast .tbtn { flex: none; margin: -3px -5px -3px 0; }
 /* In the cockpit, over the view's bottom corner: nothing there to push up. */
@@ -731,13 +725,13 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 /* The cockpit's views, across the whole width (14/11). */
 /* No inner padding (15/11): the selected tab lines up with the filters and the tiles above it. */
 .ck-usage { max-width: 560px; padding: 4px 8px 16px; }
-.ck-tabs { display: flex; gap: 2px; margin: 0 18px 6px; padding: 0; background: var(--surface); border-radius: 9px; }
-.ck-tabs button { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 32px; padding: 0 8px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; }
-.ck-tabs button span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ck-tabs button .icon { flex: none; }
+.ck-tabs { margin: 0 18px 6px; }
+.ck-tabs button { gap: 7px; height: 32px; padding: 0 8px; border-radius: 9px; font-size: 12.5px; overflow: hidden; }
 .ck-tabs button:hover { color: var(--text); }
-.ck-tabs button[aria-selected="true"] { background: var(--raised); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
-.tabs button[data-dragging], .ck-tabs button[data-dragging] { opacity: 0.45; }
+/* After the variants' hover: a selected tab keeps its colour under the pointer. */
+.tabbar button[aria-selected="true"] { background: var(--raised); color: var(--text); }
+.tabbar button[data-dragging] { opacity: 0.45; }
+.ck-tabs button[aria-selected="true"] { box-shadow: inset 0 -2px 0 var(--accent); }
 
 /* The name in the header (14/11): each click lays a layer of the same text
    over it, transparent but for a rainbow band that crosses the letters, then
@@ -745,7 +739,7 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .brand { position: relative; border: 0; padding: 0; margin: 0; cursor: pointer; font: inherit; color: var(--text); background: none; user-select: none; }
 .brand-band {
   position: absolute; inset: 0; pointer-events: none; color: transparent; white-space: nowrap;
-  background: linear-gradient(90deg, transparent 0%, transparent 36%, #ff7a7a 40%, #ff9e5e 43%, #f5d06b 46%, #7ee0a8 50%, #5cc8f0 54%, #8a9bff 57%, #f59ac8 60%, transparent 64%, transparent 100%);
+  background: linear-gradient(90deg, var(--rainbow-band));
   background-size: 300% 100%; background-position: 100% 0;
   -webkit-background-clip: text; background-clip: text;
 }
@@ -768,7 +762,7 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
   -webkit-mask: var(--brand-mask) center / 100% 100% no-repeat; mask: var(--brand-mask) center / 100% 100% no-repeat;
 }
 /* The logo alone, for a sidebar too narrow for the name, in the logo's own
-   colours (App.tsx BrandLogo). No glow, no pulse. */
+   colours (components/organisms/Brand.tsx BrandLogo). No glow, no pulse. */
 .brand-logo { display: none; align-items: center; line-height: 0; }
 .surface-sidebar .head { container: kvhead / inline-size; }
 @container kvhead (max-width: 290px) {
@@ -782,7 +776,6 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 
 /* The tidying agent: its question under Tidy, its rules. */
 .cloudbar-act { position: relative; display: inline-flex; align-items: center; gap: 6px; }
-.tidy-ask { width: min(320px, calc(100vw - 28px)); }
 .tidy-ask p { margin: 0 0 8px; }
 .rules ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
 .rules li { padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 12px; overflow-wrap: anywhere; }
@@ -790,15 +783,13 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .rule-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 .check { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 12.5px; }
 .check input { accent-color: var(--accent); }
-.btn-ghost.busy .icon { animation: spin 0.9s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .btn-ghost.busy .icon { animation: none; } }
 .popover .confirm.calm { background: var(--raised); border-color: var(--line); }
 .popover:has(.tidy-ask) { width: min(330px, calc(100vw - 16px)); }
 .tidy-ask { width: auto; }
 .confirm-btns { flex-wrap: wrap; }
 
 /* The sections side by side while one pushes the other (hooks/usePanes.ts, 21/11): the one
-   left lies over the place it held, then stays hidden, mounted, until the next change. */
+   left lies over the place it held, then stays hidden, and empty, until the next change. */
 .panes { position: relative; overflow: clip; }
 /* Its own block (21/11): the first heading's top margin stays inside it. Collapsed through it
    while it sat in the flow, then held inside once it lay over the place it left, the margin

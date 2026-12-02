@@ -188,6 +188,8 @@ export function ThemeEditor({ ctx }: { ctx: ViewCtx }) {
 const BASE_HUE = 252;
 /** Where the strength starts when a first texture is picked, and goes back on a double-click. */
 const TEXTURE_START = 40;
+/** What the pad fades to at the bottom, where the colour is gone: a grey with the violet's cast. */
+const PAD_GREY = '#8a8794';
 const HUES = [-180, -120, -60, 0, 60, 120, 180].map((d) => `hsl(${BASE_HUE + d}deg 80% 68%)`).join(', ');
 
 /**
@@ -265,7 +267,7 @@ function ColorPad({
       }}
       onDoubleClick={disabled ? undefined : onReset}
     >
-      <div className="tpad-colours" style={{ backgroundImage: `linear-gradient(to bottom, transparent 0%, transparent 45%, #8a8794 100%), linear-gradient(to right, ${HUES})` }} />
+      <div className="tpad-colours" style={{ backgroundImage: `linear-gradient(to bottom, transparent 0%, transparent 45%, ${PAD_GREY} 100%), linear-gradient(to right, ${HUES})` }} />
       <span className="tpad-knob" style={{ left: `${((tune.hue + 180) / 360) * 100}%`, top: `${(1 - tune.saturation / 200) * 100}%` }} />
     </div>
   );

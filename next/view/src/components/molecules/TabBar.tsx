@@ -47,7 +47,7 @@ export function TabBar<T extends string>({
   const { shown, itemProps, barProps } = useReorder(order, onOrder);
   const iconsOnly = useIconsOnly(nav);
   return (
-    <nav ref={nav} className={cx(className, iconsOnly && 'icons-only')} role="tablist" aria-label={label} {...barProps}>
+    <nav ref={nav} className={cx('tabbar', className, iconsOnly && 'icons-only')} role="tablist" aria-label={label} {...barProps}>
       {shown.map((id) => (
         <button
           key={id}
