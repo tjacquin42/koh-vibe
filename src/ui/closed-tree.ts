@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { CLOSED_SHOWN, type ClosedEntry } from '../closed/model';
 import { closedDescription, closedTooltip, sessionLabel } from './labels';
+import { textOfNode } from './node';
 
 /**
  * A row of the closed-conversation view, or the line standing in for an empty
@@ -29,10 +30,7 @@ export function closedNodeId(node: ClosedNode): string {
  * so it is anything at all as far as the types are concerned.
  */
 export function closedIdOfNode(node: unknown): string | undefined {
-  if (typeof node !== 'object' || node === null) return undefined;
-  const candidate = node as { kind?: unknown; entry?: { id?: unknown } };
-  if (candidate.kind !== 'entry' || candidate.entry === undefined) return undefined;
-  return typeof candidate.entry.id === 'string' ? candidate.entry.id : undefined;
+  return textOfNode(node, 'entry', 'entry', 'id');
 }
 
 /**
