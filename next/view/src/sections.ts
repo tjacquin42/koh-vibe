@@ -38,7 +38,11 @@ export function artifactSections(items: readonly ArtifactView[], folders: readon
   const pinned = items.filter((a) => a.pinned);
   const recent = items.filter((a) => !a.pinned).slice(0, RECENT_COUNT);
   const byProject = new Map<string | undefined, ArtifactView[]>();
-  for (const a of items) byProject.set(a.project, [...(byProject.get(a.project) ?? []), a]);
+  for (const a of items) {
+    const list = byProject.get(a.project);
+    if (list === undefined) byProject.set(a.project, [a]);
+    else list.push(a);
+  }
   for (const folder of folders) if (!byProject.has(folder)) byProject.set(folder, []);
   const named = [...byProject.entries()]
     .filter((e): e is [string, ArtifactView[]] => e[0] !== undefined)
