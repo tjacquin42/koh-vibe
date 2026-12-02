@@ -1,20 +1,20 @@
 import * as vscode from 'vscode';
-import { readFileSync } from 'node:fs';
 import { hooksInstalled } from '../../../src/hooks/settings-file';
 import { realEngine, startEngine, type StartEngine } from './engine';
 import { ActiveTab } from './active-tab';
-import { adapted, asCustomizations, type IdeBackup } from './ide-theme';
-import { DEFAULT_THEME, readStoredTheme, storedTheme } from '../shared/theme';
+import { adapted, asCustomizations } from './ide-theme';
 import { readClosed } from '../../../src/closed/store';
 import { artifactProjectsFile, claudeHome, claudeSessionsDir, claudeSettingsFile, closedFile, groupsFile, kohVibeHome, settingsFile, spoolDirs } from '../../../src/paths';
 import { readSessions } from '../../../src/spool/persist';
 import { parseViewMessage, type ActiveTabView, type HostMessage, type ReopenOutcome, type SidebarTab, type SpendView, type Surface, type ViewContext } from '../shared/protocol';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import { FOLDER_COLOR_IDS, LANGUAGE_CHOICES, type Action, type ActionResult, type FolderColor, type LanguageChoice } from '../shared/actions';
+import { FOLDER_COLOR_IDS, type Action, type ActionResult, type FolderColor } from '../shared/actions';
 import { artifactOpener } from './artifact-open';
 import { parseTabsMode, tabsTarget } from '../../../src/settings/tabs';
-import { hostTranslator, runMenu, type MenuDeps } from './menus';
+import { runMenu, type MenuDeps } from './menus';
+import { Preferences } from './preferences';
+import { hostSay, type Say } from './say';
 import { applyMoves, ensureTidyRulesFile, parseMoves, readTidyRules, runClaude, tidyPrompt, tidyRulesFile, type TidyItem } from './tidy';
 import { SKILL_NAME } from '../../../src/skill/install';
 import { runAction, type Copied } from './actions';
@@ -83,9 +83,6 @@ function webviewOptions(context: vscode.ExtensionContext): vscode.WebviewOptions
   return { enableScripts: true, localResourceRoots: [viewRoot(context)] };
 }
 
-/** What the host says, in Koh-Vibe's language (`hostTranslator`). */
-type Say = (message: string, ...args: (string | number)[]) => string;
-
 /** A folder colour's name, as the classic picker says it (src/ui/colors.ts). */
 function colorName(id: FolderColor, t: Say): string {
   const names: Record<FolderColor, string> = {
@@ -134,49 +131,6 @@ interface ViewActions {
   menu(item: string, context: Record<string, unknown>): Promise<void>;
 }
 
-/**
- * Wires one web view to the hub: HTML, then a client once the page says it
- * is ready — never before, since a message posted to a page that has not
- * loaded its script yet is lost.
- */
-/** The language picked in the settings (kept by the editor, across starts); `auto` when none. */
-const LANGUAGE_KEY = 'kohVibeNext.language';
-function languageChoiceOf(context: vscode.ExtensionContext): LanguageChoice {
-  const v: unknown = context.globalState.get(LANGUAGE_KEY);
-  return LANGUAGE_CHOICES.find((c) => c === v) ?? 'auto';
-}
-
-/** The language Koh-Vibe speaks: the one picked in its settings, else the editor's. */
-function languageOf(context: vscode.ExtensionContext): string {
-  const choice = languageChoiceOf(context);
-  return choice === 'auto' ? vscode.env.language : choice;
-}
-
-/** The French strings of the host, read once: the file ships with the extension and does not move. */
-function frenchBundle(extensionPath: string): Record<string, string> | undefined {
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(join(extensionPath, 'l10n', 'bundle.l10n.fr.json'), 'utf8'));
-    return isRecord(parsed) ? Object.fromEntries(Object.entries(parsed).filter((e): e is [string, string] => typeof e[1] === 'string')) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * What the host itself says — a picker, a confirmation, a line in the status
- * bar — in Koh-Vibe's language (19/11): the views it answers speak that one,
- * and `vscode.l10n` only follows the editor's. The language is asked at each
- * use, since it can change; English for any other than French, or when the
- * bundle cannot be read.
- */
-function hostSay(context: vscode.ExtensionContext): Say {
-  let french: { bundle: Record<string, string> | undefined } | undefined;
-  return (message, ...args) => {
-    const bundle = languageOf(context).toLowerCase().startsWith('fr') ? (french ??= { bundle: frenchBundle(context.extensionPath) }).bundle : undefined;
-    return hostTranslator(bundle)(message, ...args);
-  };
-}
-
 /** The longest the first list waits for the conversations' names. */
 const NAMES_WAIT_MS = 8_000;
 
@@ -186,27 +140,22 @@ const RUN_POLL_MS = 30_000;
 /** How often the conversations' spending is read again while the Usage tab is open. */
 const SPEND_EVERY_MS = 30_000;
 
-/** Koh-Vibe's colours (shared/theme.ts), kept by the editor for every view. */
-const THEME_KEY = 'kohVibeNext.theme';
-/** Where artifacts open (shared/actions.ts ArtifactOpen), for every view. */
-const ARTIFACT_OPEN_KEY = 'kohVibeNext.artifactOpen';
-/** The editor's colour customizations as they were before « Adapt to the IDE » (ide-theme.ts). */
-const IDE_BACKUP_KEY = 'kohVibeNext.ideColorsBackup';
-/** Whether Tidy asks before running the agent (default yes), kept by the editor. */
-const TIDY_ASK_KEY = 'kohVibeNext.tidyAsk';
-/** Where the agent's rules were kept before they moved to a file (tidy.ts): moved there once. */
-const OLD_TIDY_RULES_KEY = 'kohVibeNext.tidyRules';
-
 /** The editor's tab bar setting, read where it lives (src/settings/tabs.ts). */
 const editorConfig = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration('workbench.editor');
 
 /** One per activation: see ViewContext.launch. */
 const launch = randomUUID();
 
+/**
+ * Wires one web view to the hub: HTML, then a client once the page says it
+ * is ready — never before, since a message posted to a page that has not
+ * loaded its script yet is lost.
+ */
 function connect(
   webview: vscode.Webview,
   surface: Surface,
   context: vscode.ExtensionContext,
+  prefs: Preferences,
   hub: Hub,
   actions: ViewActions,
 ): Disposable {
@@ -214,13 +163,12 @@ function connect(
   webview.html = renderHtml(webview, context);
   // Read at every start of the view: a reload after a change of language must see the new one.
   const viewContext = (): ViewContext => {
-    const choice = languageChoiceOf(context);
     return {
-    surface,
-    language: languageOf(context),
-    languageChoice: choice,
-    version: versionOf(context.extension.packageJSON as unknown),
-    launch,
+      surface,
+      language: prefs.language(),
+      languageChoice: prefs.languageChoice(),
+      version: versionOf(context.extension.packageJSON as unknown),
+      launch,
     };
   };
   let client: Disposable | undefined;
@@ -298,7 +246,8 @@ function watchActiveTab(changed: () => void): vscode.Disposable[] {
 
 export function activate(context: vscode.ExtensionContext): void {
   const home = kohVibeHome();
-  const t = hostSay(context);
+  const prefs = new Preferences(context.globalState, () => vscode.env.language);
+  const t = hostSay(() => prefs.language(), context.extensionPath);
   // One channel for the whole extension: what the views write and what the
   // engine writes read in the same place, under the product's name.
   const output = vscode.window.createOutputChannel(OUTPUT_CHANNEL);
@@ -306,13 +255,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const engineStarted = startEngine(context, (c) => engineDeps.current(c, output), (line) => output.appendLine(`${new Date().toISOString()} ${line}`));
   const procs = processDeps.current ?? systemProcessDeps(claudeSessionsDir(claudeHome()));
   const rulesFile = tidyRulesFile(home);
-  const oldRules: unknown = context.globalState.get(OLD_TIDY_RULES_KEY);
-  if (Array.isArray(oldRules)) {
-    const rules = oldRules.filter((r): r is string => typeof r === 'string');
-    void (rules.length === 0 ? Promise.resolve() : ensureTidyRulesFile(rulesFile, rules))
-      .then(() => context.globalState.update(OLD_TIDY_RULES_KEY, undefined))
-      .then(undefined, (e: unknown) => output.appendLine(`tidy rules → not moved to ${rulesFile}: ${String(e)}`));
-  }
+  void prefs.moveOldTidyRules(rulesFile, (line) => output.appendLine(line));
   // claude.ai, as the engine calls it: a failed call is written to the output channel
   // (the engine's cloud/log.ts) — never the token, never the body.
   const cloud = cloudActions(home, cloudDeps.current ?? { send: logged(send, (line) => output.appendLine(line)), credentials: () => readCredentials() });
@@ -329,7 +272,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const transcripts = transcriptsRoot.current ?? join(claudeHome(), 'projects');
   // Where artifacts open (artifact-open.ts): the browser, or the editor's integrated browser.
   const artifacts = artifactOpener({
-    kept: () => context.globalState.get(ARTIFACT_OPEN_KEY),
+    kept: () => prefs.artifactOpen(),
     commands: () => vscode.commands.getCommands(true),
     run: (command, arg) => vscode.commands.executeCommand(command, arg),
     openExternal: (url) => void vscode.env.openExternal(vscode.Uri.parse(url)),
@@ -393,8 +336,8 @@ export function activate(context: vscode.ExtensionContext): void {
       return buildSnapshot(home, Date.now(), {
         asIs: {
           editorTabs,
-          tidy: { ask: context.globalState.get(TIDY_ASK_KEY) !== false, rules: await readTidyRules(rulesFile) },
-          theme: readStoredTheme(context.globalState.get(THEME_KEY)) ?? DEFAULT_THEME,
+          tidy: { ask: prefs.tidyAsk(), rules: await readTidyRules(rulesFile) },
+          theme: prefs.theme(),
           artifactOpen: artifacts.where(),
           editor: { name: vscode.env.appName, integratedBrowser: await artifacts.hasBrowser() },
           ...(await activeTabExtra()),
@@ -530,17 +473,16 @@ export function activate(context: vscode.ExtensionContext): void {
   // editor's state and given back whole.
   const ideTheme = async (mode: 'adapt' | 'restore'): Promise<void> => {
     const workbench = vscode.workspace.getConfiguration('workbench');
-    const backup = context.globalState.get<IdeBackup>(IDE_BACKUP_KEY);
+    const backup = prefs.ideBackup();
     if (mode === 'restore') {
       if (backup === undefined) return;
       await workbench.update('colorCustomizations', backup.value ?? undefined, vscode.ConfigurationTarget.Global);
-      await context.globalState.update(IDE_BACKUP_KEY, undefined);
+      await prefs.setIdeBackup(undefined);
       return;
     }
     const original = backup !== undefined ? backup.value : asCustomizations(workbench.inspect('colorCustomizations')?.globalValue);
-    if (backup === undefined) await context.globalState.update(IDE_BACKUP_KEY, { value: original } satisfies IdeBackup);
-    const tune = (readStoredTheme(context.globalState.get(THEME_KEY)) ?? DEFAULT_THEME).current;
-    await workbench.update('colorCustomizations', adapted(original, tune, workbench.get<string>('colorTheme')), vscode.ConfigurationTarget.Global);
+    if (backup === undefined) await prefs.setIdeBackup({ value: original });
+    await workbench.update('colorCustomizations', adapted(original, prefs.theme().current, workbench.get<string>('colorTheme')), vscode.ConfigurationTarget.Global);
   };
 
   // What the view asks to change: shared files through the engine's stores,
@@ -578,11 +520,11 @@ export function activate(context: vscode.ExtensionContext): void {
       },
       // Every view starts again in the new language: its strings are built at load.
       setLanguage: async (choice) => {
-        await context.globalState.update(LANGUAGE_KEY, choice);
+        await prefs.setLanguage(choice);
         for (const v of views) v.reload();
       },
       tidy: () => tidy(),
-      setTidyAsk: (ask) => context.globalState.update(TIDY_ASK_KEY, ask),
+      setTidyAsk: (ask) => prefs.setTidyAsk(ask),
       // Said once done: the editor repaints, but the click gave no other sign.
       ideTheme: async (mode) => {
         await ideTheme(mode);
@@ -592,13 +534,13 @@ export function activate(context: vscode.ExtensionContext): void {
             : t('Koh-Vibe: the editor’s colours are back as they were.'),
         );
       },
-      setArtifactOpen: (where) => context.globalState.update(ARTIFACT_OPEN_KEY, where),
+      setArtifactOpen: (where) => prefs.setArtifactOpen(where),
       // The code editor wears Koh-Vibe's colours only once « Koh-Vibe's » was
       // picked for its background (15/11, organisms/ThemeEditor.tsx); from then on it follows
       // the tuning, until « The editor's » gives its own colours back.
       setTheme: async (theme) => {
-        await context.globalState.update(THEME_KEY, storedTheme(theme));
-        if (theme.current.ground === 'koh' && context.globalState.get(IDE_BACKUP_KEY) !== undefined) await ideTheme('adapt');
+        await prefs.setTheme(theme);
+        if (theme.current.ground === 'koh' && prefs.ideBackup() !== undefined) await ideTheme('adapt');
       },
       // As a folder rule (src/groups/rules.ts): a conversation that starts with
       // a title, the skill and the file, left in the input unsent.
@@ -688,7 +630,7 @@ export function activate(context: vscode.ExtensionContext): void {
   function adoptCockpit(panel: vscode.WebviewPanel): void {
     cockpit?.dispose();
     panel.iconPath = vscode.Uri.joinPath(context.extensionUri, 'resources', 'logo-mono.svg');
-    const link = connect(panel.webview, 'cockpit', context, hub, tabTracker('cockpit'));
+    const link = connect(panel.webview, 'cockpit', context, prefs, hub, tabTracker('cockpit'));
     const entry = { webview: panel.webview, reload: () => (panel.webview.html = renderHtml(panel.webview, context)) };
     views.push(entry);
     cockpit = panel;
@@ -708,7 +650,7 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(SIDEBAR_VIEW, {
       resolveWebviewView(view: vscode.WebviewView): void {
-        const link = connect(view.webview, 'sidebar', context, hub, tabTracker('sidebar'));
+        const link = connect(view.webview, 'sidebar', context, prefs, hub, tabTracker('sidebar'));
         const entry = { webview: view.webview, reload: () => (view.webview.html = renderHtml(view.webview, context)) };
         views.push(entry);
         view.onDidDispose(() => {
