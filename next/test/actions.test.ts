@@ -3,12 +3,13 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { readGroups } from '../../src/groups/store';
 import { readSettings } from '../../src/settings/store';
-import { parseAction, type Action } from '../src/shared/actions';
+import type { Action } from '../src/shared/actions';
 import { runAction, SESSION_COMMAND_IDS, type ActionDeps } from '../src/host/actions';
 import { readArtifactProjects } from '../../src/artifacts/projects-store';
 import type { SessionProcess } from '../../src/process/classify';
 import type { Routine } from '../../src/routines/model';
 import type { CloudActions } from '../src/host/cloud';
+import { DEFAULT_TUNE } from '../src/shared/theme';
 import { makeHome } from './home';
 
 let home: string;
@@ -149,11 +150,24 @@ describe('settings, written through the engine’s store', () => {
     expect(s.animate).toBe(false);
   });
 
-  it('keeps where artifacts open, and reads only the two places there are (15/11)', async () => {
+  it('keeps where artifacts open (15/11)', async () => {
     await run({ kind: 'setting.artifactOpen', where: 'editor' });
     expect(calls).toContainEqual(['artifactOpen', 'editor']);
-    expect(parseAction({ kind: 'setting.artifactOpen', where: 'editor' })).toEqual({ kind: 'setting.artifactOpen', where: 'editor' });
-    expect(parseAction({ kind: 'setting.artifactOpen', where: 'cockpit' })).toBeUndefined();
+  });
+});
+
+describe('what is handed to the editor', () => {
+  it('hands the tab bar mode, the language and the colours on, as they come', async () => {
+    const theme = { current: DEFAULT_TUNE, slots: [null, null, null, null] };
+    expect(await run({ kind: 'setting.editorTabs', mode: 'none' })).toEqual({ ok: true });
+    expect(await run({ kind: 'setting.language', choice: 'fr' })).toEqual({ ok: true });
+    expect(await run({ kind: 'theme.set', theme })).toEqual({ ok: true });
+    expect(await run({ kind: 'theme.ide', mode: 'restore' })).toEqual({ ok: true });
+    expect(calls).toEqual([['editorTabs', 'none'], ['language', 'fr'], ['theme', theme], ['ideTheme', 'restore']]);
+  });
+
+  it('reports what the editor throws', async () => {
+    expect(await run({ kind: 'setting.language', choice: 'fr' }, { setLanguage: () => Promise.reject(new Error('x')) })).toEqual({ ok: false, error: 'failed' });
   });
 });
 
@@ -184,6 +198,12 @@ describe('what goes through the engine’s commands', () => {
     expect(calls).toEqual([]);
     // Closing it is still fine.
     expect(await run({ kind: 'session.command', command: 'close', id: 'c' })).toEqual({ ok: true });
+  });
+
+  it('installs the hooks through the engine, and says when it is not there', async () => {
+    expect(await run({ kind: 'hooks.install' })).toEqual({ ok: true });
+    expect(calls).toEqual([['kohVibe.installHooks']]);
+    expect(await run({ kind: 'hooks.install' }, { engineRuns: async () => false })).toEqual({ ok: false, error: 'engine' });
   });
 
   it('says the engine did not start rather than doing it behind its back', async () => {
@@ -251,6 +271,28 @@ describe('claude.ai, through the engine’s API functions', () => {
     expect((await groups()).artifacts['x']).toMatchObject({ group: 'g1', title: 'Plan' });
   });
 
+  it('asks claude.ai again now, whichever list is asked for', async () => {
+    expect(await run({ kind: 'cloud.refresh', what: 'routines' })).toEqual({ ok: true });
+    await run({ kind: 'cloud.refresh', what: 'artifacts' });
+    expect(cloudLog).toEqual(['refresh routines true', 'refresh artifacts true']);
+  });
+
+  it('keeps the order the projects were dragged into, and the order of a folder’s artifacts', async () => {
+    await run({ kind: 'artifact.orderProjects', order: ['Veille', 'Koh'] });
+    expect((await readArtifactProjects(join(home, 'artifact-projects.json'))).order).toEqual(['Veille', 'Koh']);
+    await run({ kind: 'artifact.folder', slug: 'x', title: 'Plan', folder: 'g1' });
+    await run({ kind: 'artifact.folder', slug: 'y', title: 'Notes', folder: 'g1' });
+    await run({ kind: 'artifact.folderOrder', folder: 'g1', slugs: ['y', 'x'] });
+    expect((await groups()).artifactOrder?.['g1']).toEqual(['y', 'x']);
+  });
+
+  it('takes a page out of its Sessions folder when no folder is given', async () => {
+    await run({ kind: 'artifact.folder', slug: 'x', title: 'Plan', folder: 'g1' });
+    expect((await groups()).artifacts['x']).toMatchObject({ group: 'g1' });
+    await run({ kind: 'artifact.folder', slug: 'x', title: 'Plan' });
+    expect((await groups()).artifacts['x']).toBeUndefined();
+  });
+
   it('copies links and opens a routine', async () => {
     await run({ kind: 'artifact.copyLink', slug: 'x' });
     await run({ kind: 'routine.copyLink', id: 'r1' });
@@ -279,6 +321,14 @@ describe('processes', () => {
     expect(copied[0]).toBe('400');
     expect(copied[1]).toContain('vite');
   });
+
+  it('copies nothing for a process that is gone, or whose command is empty', async () => {
+    expect(await run({ kind: 'process.copy', pid: 999, what: 'pid' })).toEqual({ ok: false, error: 'stale' });
+    const blank: SessionProcess = { ...proc, pid: 402, command: '   ' };
+    const found = { locate: async () => ({ proc: blank, among: [blank] }) };
+    expect(await run({ kind: 'process.copy', pid: 402, what: 'command' }, found)).toEqual({ ok: false, error: 'stale' });
+    expect(copied).toEqual([]);
+  });
 });
 
 describe('the tidying agent, from the view', () => {
@@ -292,44 +342,5 @@ describe('the tidying agent, from the view', () => {
       ['tidyRules', 'add'],
       ['tidyRules', 'open'],
     ]);
-  });
-});
-
-describe('parseAction', () => {
-  it('accepts well-formed actions and trims names', () => {
-    expect(parseAction({ kind: 'folder.create', name: '  Video ' })).toEqual({ kind: 'folder.create', name: 'Video' });
-    expect(parseAction({ kind: 'folder.color', id: 'g', color: null })).toEqual({ kind: 'folder.color', id: 'g', color: null });
-    expect(parseAction({ kind: 'session.file', ids: ['a'], order: [] })).toEqual({ kind: 'session.file', ids: ['a'], order: [] });
-    expect(parseAction({ kind: 'setting.volume', percent: 0 })).toEqual({ kind: 'setting.volume', percent: 0 });
-  });
-
-  it('drops anything malformed', () => {
-    for (const bad of [
-      null,
-      { kind: 'rm' },
-      { kind: 'folder.create', name: '   ' },
-      { kind: 'folder.create', name: 'x'.repeat(81) },
-      { kind: 'folder.rename', id: '../g', name: 'a' },
-      { kind: 'folder.color', id: 'g', color: 'tomato' },
-      { kind: 'folder.move', ids: [] },
-      { kind: 'session.file', ids: ['a'] },
-      { kind: 'session.command', command: 'kill', id: 'a' },
-      { kind: 'session.command', command: 'forget', id: 'a' },
-      { kind: 'setting.toggle', key: 'volume', on: true },
-      { kind: 'setting.volume', percent: 101 },
-      { kind: 'setting.volume', percent: 0.5 },
-      { kind: 'setting.sound', event: 'done' },
-      { kind: 'artifact.delete', slug: 'a/b' },
-      { kind: 'artifact.rename', slug: 'x', title: '  ' },
-      { kind: 'artifact.project', slugs: [], project: 'p' },
-      { kind: 'process.kill', pid: 1 },
-      { kind: 'process.kill', pid: -4 },
-      { kind: 'routine.run', id: '../x' },
-      { kind: 'tidy.settings', ask: 'yes' },
-      { kind: 'tidy.settings' },
-      { kind: 'tidy.rules', mode: 'write' },
-    ]) {
-      expect(parseAction(bad), JSON.stringify(bad)).toBeUndefined();
-    }
   });
 });

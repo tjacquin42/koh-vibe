@@ -26,14 +26,9 @@ describe('openSession', () => {
     for (const over of [{ engineRuns: async () => false }, { run: async () => Promise.reject(new Error('boom')) }] satisfies Partial<OpenSessionDeps>[]) {
       const { d, log } = deps(over);
       expect(await openSession('a', d)).toBe('fallback');
-      expect(log.at(-1)).toBe('cockpit:a');
+      // Nothing was asked of the engine that is not there: only the cockpit opened.
+      expect(log).toEqual(['cockpit:a']);
     }
-  });
-
-  it('asks nothing of an engine that did not start', async () => {
-    const { d, log } = deps({ engineRuns: async () => false });
-    await openSession('a', d);
-    expect(log).toEqual(['cockpit:a']);
   });
 });
 

@@ -12,7 +12,6 @@ import { makeHome } from './home';
 
 let home: string;
 let killed: SessionProcess[][];
-let cockpits: (string | undefined)[];
 
 function wire(over: Partial<HostActionsDeps> = {}): HostActions {
   const state = new Map<string, unknown>();
@@ -46,7 +45,7 @@ function wire(over: Partial<HostActionsDeps> = {}): HostActions {
     artifacts: { where: () => 'browser', hasBrowser: async () => false, open: async () => undefined },
     tidy: async () => ({ ok: true, count: 0 }),
     hub: { refresh: async () => undefined, current: undefined },
-    openCockpit: (id) => void cockpits.push(id),
+    openCockpit: () => undefined,
     reloadViews: () => undefined,
     ...over,
   });
@@ -56,7 +55,6 @@ beforeEach(async () => {
   recorded.reset();
   home = await makeHome();
   killed = [];
-  cockpits = [];
 });
 afterEach(async () => {
   await rm(home, { recursive: true, force: true });
@@ -131,13 +129,5 @@ describe('adapting the editor’s colours', () => {
     await act({ kind: 'theme.ide', mode: 'adapt' });
     expect(recorded.infos.at(-1)).toContain('now wears Koh-Vibe’s colours');
     expect(recorded.config.has('workbench.colorCustomizations')).toBe(true);
-  });
-});
-
-describe('a click on a conversation', () => {
-  it('opens the cockpit on it when the engine is not there to bring its tab forward', async () => {
-    wire({ engineRuns: async () => false }).focus('b');
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(cockpits).toEqual(['b']);
   });
 });

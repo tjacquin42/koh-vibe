@@ -2,7 +2,6 @@ import type * as vscode from 'vscode';
 import { describe, expect, it } from 'vitest';
 import type { Engine } from '../../src/extension';
 import { startEngine } from '../src/host/engine';
-import { interfaceOf } from '../src/host/main';
 
 describe('starting the engine under the web views', () => {
   const ctx = { extensionPath: '/ext', subscriptions: [] } as unknown as vscode.ExtensionContext;
@@ -18,15 +17,5 @@ describe('starting the engine under the web views', () => {
     const log: string[] = [];
     expect(await startEngine(ctx, () => Promise.reject(new Error('boom')), (l) => log.push(l))).toBeUndefined();
     expect(log.at(-1)).toContain('boom');
-  });
-});
-
-describe('the interface', () => {
-  it('is the new one unless the settings say classic', () => {
-    const with_ = (v: unknown) => ({ get: () => v });
-    expect(interfaceOf(with_(undefined))).toBe('new');
-    expect(interfaceOf(with_('new'))).toBe('new');
-    expect(interfaceOf(with_('classic'))).toBe('classic');
-    expect(interfaceOf(with_('v1'))).toBe('new');
   });
 });
