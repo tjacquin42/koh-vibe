@@ -4,7 +4,7 @@ import { Icon, type IconName } from './Icon';
 
 /**
  * A button that is an icon and nothing else: its name is its `aria-label`,
- * which the tip layer shows under the pointer (atoms/Tip.tsx). `tool` is the
+ * which the tip layer shows under the pointer (organisms/TipLayer.tsx). `tool` is the
  * small one of rows and headings; `head` the framed one of the header.
  */
 export function IconButton({

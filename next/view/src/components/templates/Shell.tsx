@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Surface } from '../../../../src/shared/protocol';
 import { NO_MENU } from '../../lib/menu-context';
-import { TipLayer } from '../atoms/Tip';
+import { TipLayer } from '../organisms/TipLayer';
 
 /**
  * What every view stands in, the sidebar and the cockpit alike: the page's

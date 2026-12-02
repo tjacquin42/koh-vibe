@@ -20,7 +20,7 @@ export function CockpitTop({ ctx, folder, onFolder }: { ctx: ViewCtx; folder: st
   );
   return (
     <div className="ck-top">
-      <EdgeScroll className="fchips" label={t('cockpit.folders')}>
+      <EdgeScroll className="fchips" role="radiogroup" label={t('cockpit.folders')}>
         {chip(null, <Icon name="infinity" size={16} />, t('cockpit.allFolders'))}
         {snapshot.folders.map((f) =>
           chip(

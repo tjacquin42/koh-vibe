@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type AriaRole, type ReactNode } from 'react';
 
 /**
  * A row that scrolls sideways with no scrollbar (14/11): a side that still
  * hides something fades out under a blur, and the wheel scrolls it.
  */
-export function EdgeScroll({ className, label, children }: { className: string; label: string; children: ReactNode }) {
+export function EdgeScroll({ className, role, label, children }: { className: string; /** What the row is for the assistive technologies: it holds the choices of a group, a list… */ role: AriaRole; label: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
   const measure = (): void => {
@@ -34,7 +34,7 @@ export function EdgeScroll({ className, label, children }: { className: string; 
   }, []);
   return (
     <div className={`edge-scroll${edges.left ? ' more-left' : ''}${edges.right ? ' more-right' : ''}`}>
-      <div ref={box} className={className} role="radiogroup" aria-label={label} onScroll={measure}>
+      <div ref={box} className={className} role={role} aria-label={label} onScroll={measure}>
         {children}
       </div>
     </div>
