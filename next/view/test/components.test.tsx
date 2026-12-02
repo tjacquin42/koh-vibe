@@ -173,7 +173,7 @@ describe('molecules', () => {
     // A section with no heading to fold into has nothing to animate.
     expect(html(<Section title="Recent">body</Section>)).not.toContain('data-flip-section');
     const closed = html(
-      <SubGroup foldKey="f1:ended" folded={false} onToggle={noop} label="2 closed" marker={null} count={2} headProps={{ 'data-flip-anchor': 'f1:ended' }}>
+      <SubGroup folded={false} onToggle={noop} label="2 closed" marker={null} count={2} headProps={{ 'data-flip-anchor': 'f1:ended' }}>
         rows
       </SubGroup>,
     );

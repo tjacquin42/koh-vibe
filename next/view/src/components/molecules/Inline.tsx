@@ -1,25 +1,17 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { TEXT_MENU } from '../../lib/menu-context';
 
-/**
- * A name typed in place: Enter keeps it, Escape gives up (`undefined`). An
- * emptied field gives up too — unless `allowEmpty`, where it answers `''`, a
- * choice of its own (« no project ») that Escape must never be taken for.
- */
+/** A name typed in place: Enter keeps it, Escape gives up (`undefined`), and so does an emptied field. */
 export function NameInput({
   initial,
   label,
   max,
   onDone,
-  list,
-  allowEmpty,
 }: {
   initial: string;
   label: string;
   max: number;
   onDone(name: string | undefined): void;
-  list?: string;
-  allowEmpty?: boolean;
 }) {
   const [value, setValue] = useState(initial);
   const done = useRef(false);
@@ -28,7 +20,7 @@ export function NameInput({
     done.current = true;
     onDone(name);
   };
-  const kept = (): string | undefined => (value.trim() === '' && allowEmpty !== true ? undefined : value.trim());
+  const kept = (): string | undefined => (value.trim() === '' ? undefined : value.trim());
   return (
     <input
       data-vscode-context={TEXT_MENU}
@@ -37,7 +29,6 @@ export function NameInput({
       value={value}
       maxLength={max}
       autoFocus
-      {...(list === undefined ? {} : { list })}
       onFocus={(e) => e.currentTarget.select()}
       onChange={(e) => setValue(e.target.value)}
       onKeyDown={(e) => {

@@ -37,9 +37,9 @@ describe('Toast', () => {
 });
 
 describe('NameInput', () => {
-  const field = (over: Partial<Parameters<typeof NameInput>[0]> = {}) => {
+  const field = () => {
     const done = vi.fn<(n: string | undefined) => void>();
-    const m = new Mounted(() => <NameInput initial="Old" label="Name" max={20} onDone={done} {...over} />);
+    const m = new Mounted(() => <NameInput initial="Old" label="Name" max={20} onDone={done} />);
     return { m, done };
   };
 
@@ -65,15 +65,11 @@ describe('NameInput', () => {
     expect(done).toHaveBeenCalledWith(undefined);
   });
 
-  it('gives up on an emptied field — but answers an empty name when that is a choice of its own', () => {
-    const plain = field();
-    typed(plain.m, '   ');
-    plain.m.fire(plain.m.find((n) => n.tag === 'input'), 'onBlur');
-    expect(plain.done).toHaveBeenCalledWith(undefined);
-    const choice = field({ allowEmpty: true });
-    typed(choice.m, '');
-    choice.m.fire(choice.m.find((n) => n.tag === 'input'), 'onBlur');
-    expect(choice.done).toHaveBeenCalledWith('');
+  it('gives up on an emptied field', () => {
+    const { m, done } = field();
+    typed(m, '   ');
+    m.fire(m.find((n) => n.tag === 'input'), 'onBlur');
+    expect(done).toHaveBeenCalledWith(undefined);
   });
 
   it('answers once only: Enter then the blur it causes is not a second answer', () => {
@@ -85,16 +81,14 @@ describe('NameInput', () => {
     expect(done).toHaveBeenCalledTimes(1);
   });
 
-  it('ignores the other keys, selects its text on focus, and offers a datalist only when given one', () => {
-    const { m, done } = field({ list: 'projects' });
+  it('ignores the other keys and selects its text on focus', () => {
+    const { m, done } = field();
     const input = m.find((n) => n.tag === 'input');
     m.fire(input, 'onKeyDown', { key: 'a' });
     expect(done).not.toHaveBeenCalled();
     const select = vi.fn();
     m.fire(input, 'onFocus', { currentTarget: { select } });
     expect(select).toHaveBeenCalled();
-    expect(input.props['list']).toBe('projects');
-    expect(field().m.find((n) => n.tag === 'input').props).not.toHaveProperty('list');
   });
 });
 

@@ -282,7 +282,7 @@ describe('the artifacts of a folder (16/11)', () => {
   it('sit between the folder’s conversations and its closed ones, under a heading of their own', () => {
     const out = draw();
     const live = out.indexOf('data-session="s2"');
-    const head = out.indexOf('data-fold="f2:artifacts"');
+    const head = out.indexOf('data-flip-anchor="f2:artifacts"');
     const first = out.indexOf('API error budget');
     const closed = out.indexOf('data-flip-anchor="f2:ended"');
     expect(live).toBeGreaterThan(-1);
@@ -296,7 +296,7 @@ describe('the artifacts of a folder (16/11)', () => {
 
   it('fold under their heading, as the closed conversations do', () => {
     const out = draw({ isFolded: (key: string) => key === 'f2:artifacts' });
-    expect(out).toMatch(/data-fold="f2:artifacts"[^>]*aria-expanded="false"/);
+    expect(out).toMatch(/aria-expanded="false"[^>]*data-flip-anchor="f2:artifacts"/);
     expect(out).not.toContain('API error budget');
     // The conversations of the folder still show.
     expect(out).toContain('data-session="s2"');
@@ -334,12 +334,6 @@ describe('the artifacts, by project (16/11)', () => {
     const rows = [...out.matchAll(/<div class="arow(?: [^"]*)?"[^>]*>/g)].map((m) => m[0]);
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) expect(row).toContain('draggable="true"');
-  });
-
-  it('have no field to type a project in any more: no list of the browser’s own', () => {
-    const out = tab();
-    expect(out).not.toContain('<datalist');
-    expect(out).not.toContain('list="');
   });
 
   it('offer « New folder » right under « By project », above the projects (16/11)', () => {

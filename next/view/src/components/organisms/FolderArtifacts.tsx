@@ -39,7 +39,6 @@ export function FolderArtifacts({ ctx, folder, artifacts, dnd }: { ctx: ViewCtx;
   };
   return (
     <SubGroup
-      foldKey={key}
       folded={ctx.isFolded(key)}
       onToggle={() => ctx.toggle(key)}
       label={t('folder.artifacts', { n: artifacts.length })}

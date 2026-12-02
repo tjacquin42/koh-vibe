@@ -127,7 +127,6 @@ export function FolderSection({ ctx, f, byId, dnd }: { ctx: ViewCtx; f: FolderVi
       {ended.length > 0 && (
         // The closed ones, under the others: one icon and a count, no words, set a little to the right.
         <SubGroup
-          foldKey={endedKey}
           folded={endedFolded}
           onToggle={() => ctx.toggle(endedKey)}
           label={t('folder.ended', { n: ended.length })}
