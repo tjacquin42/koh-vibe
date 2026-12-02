@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { shownSession, tabSession } from '../claude/dormant';
 import { needsConfirmation, requestCloseSession } from '../close/close';
 import type { ClosedEntry } from '../closed/model';
+import { ENGINE_COMMANDS } from '../commands';
 import type { Session } from '../events/types';
 import { clickSession, type ClickDeps } from '../focus/click';
 import { closedIdOfNode } from './closed-tree';
@@ -27,8 +28,8 @@ export interface SessionCommandDeps {
 }
 
 /**
- * The gestures on a conversation. The new views run them too, by id or with
- * a node of the tree's shape: `sessionIdOfNode` is the contract.
+ * The gestures on a conversation. The new views run some of them too
+ * (commands.ts), by id or with a row of the tree's shape.
  */
 export function registerSessionCommands(deps: SessionCommandDeps): vscode.Disposable[] {
   const focus = async (s: Session): Promise<void> => {
@@ -50,13 +51,13 @@ export function registerSessionCommands(deps: SessionCommandDeps): vscode.Dispos
   return [
     vscode.commands.registerCommand('kohVibe.focusSession', (s: Session) => focus(s)),
     // The new views' click: the id alone, resolved here.
-    vscode.commands.registerCommand('kohVibe.focusSessionById', async (id: unknown) => {
+    vscode.commands.registerCommand(ENGINE_COMMANDS.focusById, async (id: unknown) => {
       if (typeof id !== 'string') return;
       const s = await rowOf(id);
       if (s !== undefined) await focus(s);
     }),
     // « Mark as unread » (19/11). The reducer only takes it for a conversation at rest.
-    vscode.commands.registerCommand('kohVibe.markUnread', async (node: unknown) => {
+    vscode.commands.registerCommand(ENGINE_COMMANDS.markUnread, async (node: unknown) => {
       const id = sessionIdOfNode(node);
       const s = id === undefined ? undefined : await rowOf(id);
       if (s !== undefined) await deps.markUnread(s);
@@ -71,7 +72,7 @@ export function registerSessionCommands(deps: SessionCommandDeps): vscode.Dispos
      * it. Promising more would be a lie the first time someone put a working
      * conversation to sleep and found it stopped.
      */
-    vscode.commands.registerCommand('kohVibe.sleepSession', async (node: unknown) => {
+    vscode.commands.registerCommand(ENGINE_COMMANDS.sleep, async (node: unknown) => {
       const id = sessionIdOfNode(node);
       if (id === undefined) return;
       const s = tabSession(await deps.read(id), deps.restored(id));
@@ -96,7 +97,7 @@ export function registerSessionCommands(deps: SessionCommandDeps): vscode.Dispos
      * close, ask first, route — belongs to `requestCloseSession`
      * (close/close.ts) and is tested there.
      */
-    vscode.commands.registerCommand('kohVibe.closeSession', async (node: unknown) => {
+    vscode.commands.registerCommand(ENGINE_COMMANDS.close, async (node: unknown) => {
       const id = sessionIdOfNode(node);
       if (id === undefined) return;
       // A dormant tab is closable too: over an ended file, the tab is the
@@ -120,7 +121,7 @@ export function registerSessionCommands(deps: SessionCommandDeps): vscode.Dispos
         void vscode.window.showErrorMessage(vscode.l10n.t('Koh-Vibe: could not close « {0} ».', sessionLabel(s)));
       });
     }),
-    vscode.commands.registerCommand('kohVibe.reopenSession', (entry: ClosedEntry) => deps.click.bringBack(entry)),
+    vscode.commands.registerCommand(ENGINE_COMMANDS.reopen, (entry: ClosedEntry) => deps.click.bringBack(entry)),
     /**
      * Copies the id of a conversation, from either view.
      *

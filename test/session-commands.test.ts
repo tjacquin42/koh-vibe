@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 import type { ClosedEntry } from '../src/closed/model';
+import { sessionRow } from '../src/commands';
 import type { Session } from '../src/events/types';
 import { registerSessionCommands, type SessionCommandDeps } from '../src/ui/session-commands';
 import { clipboardWrites, registeredCommands } from './stubs/vscode';
@@ -16,8 +17,8 @@ const session = (over: Partial<Session> = {}): Session => ({
   ...over,
 });
 
-/** A row as either interface hands it over: the new views forge this very shape. */
-const row = (id: string): unknown => ({ kind: 'session', session: { id } });
+/** A row as the new views hand it over (src/commands.ts) — the classic tree's own rows carry the same. */
+const row = sessionRow;
 
 let log: string[];
 let disposables: vscode.Disposable[];

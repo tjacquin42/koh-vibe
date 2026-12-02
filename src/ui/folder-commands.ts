@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { ENGINE_COMMANDS } from '../commands';
 import { colorGroupCommand, createGroupCommand, deleteGroupCommand, renameGroupCommand, runGroupAction } from '../groups/commands';
 import type { Group } from '../groups/model';
 import { addRulePrompt, ensureRulesFile } from '../groups/rules';
@@ -117,11 +118,11 @@ export function registerFolderCommands(deps: FolderCommandDeps): vscode.Disposab
     }),
     // A folder's rules (groups/rules.ts): added by a conversation opened for
     // it — filed in the folder, the skill named — or written by hand.
-    vscode.commands.registerCommand('kohVibe.addFolderRule', async (node: unknown) => {
+    vscode.commands.registerCommand(ENGINE_COMMANDS.addFolderRule, async (node: unknown) => {
       const group = await folderOf(node);
       if (group !== undefined) await deps.newSession(group.id, addRulePrompt(group.name, group.id));
     }),
-    vscode.commands.registerCommand('kohVibe.openFolderRules', async (node: unknown) => {
+    vscode.commands.registerCommand(ENGINE_COMMANDS.openFolderRules, async (node: unknown) => {
       const group = await folderOf(node);
       if (group === undefined) return;
       try {

@@ -20,6 +20,7 @@ vi.mock('../src/usage/oauth', () => ({
   fetchUsage: async (): Promise<unknown> => undefined,
 }));
 
+import { ENGINE_COMMANDS } from '../src/commands';
 import { activate } from '../src/extension';
 import { readSessions } from '../src/spool/persist';
 import { spoolDirs } from '../src/paths';
@@ -226,6 +227,8 @@ describe('the engine without its views (Koh-Vibe 2, after the switch-over)', () 
       expect(statusBarItems).toHaveLength(0);
       const registered = new Set(registeredCommands.map((c) => c.command));
       for (const command of manifest.contributes.commands.map((c) => c.command).filter(isV1Command)) expect(registered.has(command)).toBe(true);
+      // What the new views run, some of it named in no menu: the manifest does not list it.
+      for (const command of Object.values(ENGINE_COMMANDS)) expect(registered.has(command), command).toBe(true);
 
       // A hook through the real bridge: the engine reduces it into the
       // session's state file, views or not.

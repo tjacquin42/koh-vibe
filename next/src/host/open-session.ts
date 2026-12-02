@@ -1,8 +1,6 @@
 import type { ClosedEntry } from '../../../src/closed/model';
+import { ENGINE_COMMANDS } from '../../../src/commands';
 import type { ReopenOutcome } from '../shared/protocol';
-
-/** The engine's row click by id (src/extension.ts): acknowledge, then bring the tab forward. */
-const FOCUS_COMMAND = 'kohVibe.focusSessionById';
 
 export interface OpenSessionDeps {
   /** Whether the engine started: its commands exist only then (engine.ts). */
@@ -27,7 +25,7 @@ export interface OpenSessionDeps {
 export async function openSession(sessionId: string, deps: OpenSessionDeps): Promise<'engine' | 'fallback'> {
   try {
     if (await deps.engineRuns()) {
-      await deps.run(FOCUS_COMMAND, sessionId);
+      await deps.run(ENGINE_COMMANDS.focusById, sessionId);
       return 'engine';
     }
   } catch {
@@ -36,9 +34,6 @@ export async function openSession(sessionId: string, deps: OpenSessionDeps): Pro
   deps.fallback(sessionId);
   return 'fallback';
 }
-
-/** The engine's click on a « Recently closed » row (src/extension.ts). */
-const REOPEN_COMMAND = 'kohVibe.reopenSession';
 
 export interface ReopenDeps {
   /** The entry as closed.json holds it — the command takes its own type. */
@@ -63,7 +58,7 @@ export async function reopenClosed(sessionId: string, deps: ReopenDeps): Promise
   if (!engine) return 'unavailable';
   if (entry === undefined) return 'gone';
   try {
-    await deps.run(REOPEN_COMMAND, entry);
+    await deps.run(ENGINE_COMMANDS.reopen, entry);
     return 'opening';
   } catch {
     return 'failed';

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { ENGINE_COMMANDS } from './commands';
 import { editorViews, type ViewHost } from './ui/view-host';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -799,7 +800,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     // command because a title button has to be one; it does nothing on
     // purpose, and package.json keeps it disabled.
     vscode.commands.registerCommand('kohVibe.rescanning', () => undefined),
-    vscode.commands.registerCommand('kohVibe.installHooks', () => {
+    vscode.commands.registerCommand(ENGINE_COMMANDS.installHooks, () => {
       const terminal = vscode.window.createTerminal('Koh-Vibe');
       terminal.sendText(`node "${installScript}"`);
       terminal.show();
@@ -809,8 +810,8 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       terminal.sendText(`node "${installScript}" --uninstall`);
       terminal.show();
     }),
-    vscode.commands.registerCommand('kohVibe.newSession', () => newSession(undefined)),
-    vscode.commands.registerCommand('kohVibe.newSessionInGroup', (node: unknown) => newSession(groupIdOfNode(node))),
+    vscode.commands.registerCommand(ENGINE_COMMANDS.newSession, () => newSession(undefined)),
+    vscode.commands.registerCommand(ENGINE_COMMANDS.newSessionInFolder, (node: unknown) => newSession(groupIdOfNode(node))),
     // A search over everything the Sessions view lists, its folders' artifacts,
     // and the recently closed conversations. A tree view has no text field of
     // its own: the quick pick is the search box VSCode offers.

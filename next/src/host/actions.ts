@@ -23,6 +23,7 @@ import {
   renameGroupCommand,
   reorderGroupsCommand,
 } from '../../../src/groups/commands';
+import { ENGINE_COMMANDS, folderRow, sessionRow } from '../../../src/commands';
 import { copyableCommand, type SessionProcess } from '../../../src/process/classify';
 import { killPlan, type KillPlan } from '../../../src/process/kill';
 import { routineUrl } from '../../../src/routines/model';
@@ -34,11 +35,11 @@ import type { Action, ActionResult, ArtifactOpen, EditorTabs, LanguageChoice, Se
 import type { CloudActions } from './cloud';
 import type { Located } from './processes';
 
-/** The engine's commands on a conversation row (src/extension.ts). */
+/** The engine's commands on a conversation row. */
 export const SESSION_COMMAND_IDS: Record<SessionCommand, string> = {
-  sleep: 'kohVibe.sleepSession',
-  close: 'kohVibe.closeSession',
-  unread: 'kohVibe.markUnread',
+  sleep: ENGINE_COMMANDS.sleep,
+  close: ENGINE_COMMANDS.close,
+  unread: ENGINE_COMMANDS.markUnread,
 };
 
 /** What was copied, for the status bar line that says so. */
@@ -72,10 +73,6 @@ export interface ActionDeps {
   setArtifactOpen(where: ArtifactOpen): Thenable<void>;
   ideTheme(mode: 'adapt' | 'restore'): Promise<void>;
 }
-
-/** The argument the classic tree passes its menu commands; the engine reads only the id (ui/tree.ts `sessionIdOfNode`). */
-const sessionNode = (id: string) => ({ kind: 'session', session: { id } });
-const groupNode = (id: string) => ({ kind: 'group', group: { id } });
 
 const OK: ActionResult = { ok: true };
 
@@ -113,7 +110,7 @@ async function apply(a: Action, deps: ActionDeps): Promise<ActionResult> {
       await deleteGroupCommand(file, a.id);
       return OK;
     case 'folder.rules':
-      return viaEngine(deps, a.mode === 'add' ? 'kohVibe.addFolderRule' : 'kohVibe.openFolderRules', groupNode(a.id));
+      return viaEngine(deps, a.mode === 'add' ? ENGINE_COMMANDS.addFolderRule : ENGINE_COMMANDS.openFolderRules, folderRow(a.id));
     case 'folder.move':
       await reorderGroupsCommand(file, a.ids, a.before);
       return OK;
@@ -125,9 +122,9 @@ async function apply(a: Action, deps: ActionDeps): Promise<ActionResult> {
       // row to keep greyed — closing it is what it offers. The view shows no
       // moon there; a click that raced a move lands here.
       if (a.command === 'sleep' && !isFiled(await readGroups(deps.groupsFile), a.id)) return { ok: false, error: 'stale' };
-      return viaEngine(deps, SESSION_COMMAND_IDS[a.command], sessionNode(a.id));
+      return viaEngine(deps, SESSION_COMMAND_IDS[a.command], sessionRow(a.id));
     case 'session.new':
-      return a.folder === undefined ? viaEngine(deps, 'kohVibe.newSession') : viaEngine(deps, 'kohVibe.newSessionInGroup', groupNode(a.folder));
+      return a.folder === undefined ? viaEngine(deps, ENGINE_COMMANDS.newSession) : viaEngine(deps, ENGINE_COMMANDS.newSessionInFolder, folderRow(a.folder));
     case 'session.copyId':
       await deps.copy(a.id, 'id');
       return OK;
@@ -194,7 +191,7 @@ async function apply(a: Action, deps: ActionDeps): Promise<ActionResult> {
       await deps.ideTheme(a.mode);
       return OK;
     case 'hooks.install':
-      return viaEngine(deps, 'kohVibe.installHooks');
+      return viaEngine(deps, ENGINE_COMMANDS.installHooks);
     case 'cloud.refresh':
       await deps.cloud.refresh(a.what, true);
       return OK;

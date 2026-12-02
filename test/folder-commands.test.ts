@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
+import { folderRow } from '../src/commands';
 import { readGroups } from '../src/groups/store';
 import { folderRulesFile, groupsFile } from '../src/paths';
 import { registerFolderCommands, type FolderCommandDeps } from '../src/ui/folder-commands';
@@ -12,7 +13,8 @@ let home: string;
 let log: string[];
 let disposables: vscode.Disposable[];
 
-const folder = (id: string) => ({ kind: 'group', group: { id } });
+/** A folder's row as the new views hand it over (src/commands.ts). */
+const folder = folderRow;
 
 /** The folders file as two folders, « g1 » blue and holding a conversation. */
 function twoFolders(): void {
