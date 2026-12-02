@@ -48,6 +48,7 @@ import { folderFiling } from './ui/folder-filing';
 import { registerProcessCommands } from './ui/process-commands';
 import { registerSettingsCommands } from './ui/settings-commands';
 import { registerSessionCommands } from './ui/session-commands';
+import { warnOnce } from './ui/warn-once';
 import { isFiled } from './groups/model';
 import { searchItems, type SearchItem } from './ui/search';
 import { artifactUrl } from './artifacts/model';
@@ -409,23 +410,17 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   // what this line is here to report.
   view.description = versionLabel(await readBuildStamp(context.extensionPath));
 
-  // One warning per cause, never one per tick (the timer runs every
-  // REFRESH_MS): the same precedent as `warnedMissingCommand` in FocusBroker.
-  let transcriptFailureWarned = false;
-  let renderFailureWarned = false;
-  let drainFailureWarned = false;
-  // Reentrancy guard factored out (ReentrantGuard): render() is triggered by
-  // three independent sources (the timer, the watcher, the refresh command),
-  // which can overlap if a render is slow — the same pattern as
-  // SpoolWatcher.tick() and FocusBroker.tick().
+  const transcriptFailed = warnOnce(vscode.l10n.t('Koh-Vibe: a transcript could not be read — this session is shown without its counters.'));
+  const renderFailed = warnOnce(vscode.l10n.t('Koh-Vibe: rendering the dashboard failed — it will be retried.'));
+  const drainFailed = warnOnce(vscode.l10n.t('Koh-Vibe: reading the events failed — it will be retried.'));
   const renderGuard = new ReentrantGuard(GUARD_TIMEOUT_MS);
 
   // Every conversation as the last render read it, the hidden ones included:
   // what each remembers of the commands its subagents run (`agentCalls`) is
   // what marks them among its processes.
   let lastRead: ReadonlyMap<string, Session> = new Map();
-  // The conversations the last render displayed. Read by `orphanRoots` and by
-  // the Processes view, which names the conversation each server belongs to.
+  // The conversations the last render displayed: what a gesture on a row acts
+  // on, and where a process is looked for.
   let lastShown: ReadonlyMap<string, Session> = new Map();
   // What the conversations run, as last scanned — kept for the commands of a
   // row, which act on what the row showed (process/watch.ts).
@@ -447,43 +442,38 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
     return pid === undefined ? undefined : processWatch.ofOrphan(pid);
   };
 
+  /**
+   * One round: what there is, what the engine does about it, then what the
+   * classic views show of it. Run when the state moves, every REFRESH_MS, and
+   * after each gesture that changes something — never two at once: the
+   * sources overlap whenever a round is slow (ReentrantGuard).
+   */
   async function render(): Promise<void> {
     return renderGuard.run(
       async () => {
-        // Read again on every render, like the state of the sessions: one
-        // small file, and the bridge rewrites it on every Claude Code message.
-        // Caching it would show a stale percentage — the mistake this project
-        // has already paid for three times.
-        // Queries the API at most every REFRESH_AFTER_MS, whatever the number
-        // of windows: the reading is cached in a shared file, and this render
-        // only reads the freshest of the two.
+        // Asks the API at most every REFRESH_AFTER_MS, whatever the number of
+        // windows: the reading lands in a shared file, read just below.
         void usageRefresh.ifDue();
-        usageView.setUsage(await readUsage(home));
-        // The cloud views read their shared caches — and ask claude.ai, at
-        // their own pace, only while they are open.
-        await cloud.render();
-        settings = await readSettings(settingsPath);
-        footer.setVolume(settings.volume);
-        footer.setToggles({
-          persistent: settings.persistent,
-          expireTemporary: settings.expireTemporary,
-          animate: settings.animate,
-        });
-        tree.setAnimate(settings.animate);
-        const map = await withTokens(await readSessions(dirs), transcripts, () => {
-          if (transcriptFailureWarned) return;
-          transcriptFailureWarned = true;
-          void vscode.window.showWarningMessage(
-            vscode.l10n.t(
-              'Koh-Vibe: a transcript could not be read — this session is shown without its counters.',
-            ),
-          );
-        });
+        // Every file is read again at every round, never cached: each is
+        // small, shared, and may have been written since the last round by
+        // another window or another editor — a cached usage showed a stale
+        // percentage three times over. The cloud views read their own shared
+        // caches, and ask claude.ai, at their own pace, only while they are
+        // open.
+        const [usage, read, closed, groups, nextSettings] = await Promise.all([
+          readUsage(home),
+          readSessions(dirs),
+          readClosed(closedPath),
+          readGroups(groupsPath),
+          readSettings(settingsPath),
+          cloud.render(),
+        ]);
+        settings = nextSettings;
+        const map = await withTokens(read, transcripts, transcriptFailed);
         // The cache follows the list: a conversation that ended, or was removed,
         // must not keep its counters in memory for the life of the window.
         // Pruned AFTER withTokens — `archive` (below) has already read the
-        // title it needed before the state file disappeared. The one and only
-        // cleanup path: the watcher's callback, below, does not repeat it.
+        // title it needed before the state file disappeared.
         for (const id of transcripts.keys()) if (!map.has(id)) transcripts.delete(id);
         markNamed();
         void statsKeeper.keep(transcripts);
@@ -500,22 +490,6 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         // Hidden ones stay out of everything the user sees — and in everything
         // that reasons about what is alive (the closed view, the rescan).
         const shown = visibleSessions(map);
-        // Re-read on every render, never cached: shared file, another window
-        // may have closed a conversation between two rounds. `readClosed` never
-        // fails (absent or unreadable means "empty list"). Both, and in this
-        // order: the closed view hides an entry whose conversation is back in
-        // the list, so it needs the shown ids as much as the list itself.
-        const closed = await readClosed(closedPath);
-        closedTree.setClosed(closed.closed);
-        closedTree.setLive(shown.keys());
-        // An open row — ended no more — is what a reopen was waiting for.
-        reopening.settle([...shown.values()].filter((s) => s.endedAt === undefined).map((s) => s.id));
-        // Read again on every render, never cached: a shared file (§3),
-        // another window or another editor may have changed it between two
-        // rounds. `readGroups` never fails (an absent or unreadable file
-        // means « empty filing », see groups/store.ts): no `*FailureWarned`
-        // guard is needed here.
-        const groups = await readGroups(groupsPath);
         // Temporary conversations — filed nowhere — leave after a day without
         // activity (store/temporary.ts), when the setting says so. An ended one
         // is removed for good; an open one leaves with its tab, or stays.
@@ -538,26 +512,41 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
           });
           for (const id of gone) shown.delete(id);
         }
-        // The chime before the display: `shouldChime` compares the previous
-        // round's state to the new one, and `lastStatuses` has to move
-        // forward on EVERY render, even a silent one — otherwise the
-        // comparison would run against an increasingly stale state, and a
-        // switch would eventually chime twice.
+        // `lastStatuses` moves forward on EVERY round, even a silent one:
+        // compared against an increasingly stale state, a switch would
+        // eventually chime twice.
         const statuses = statusesOf(shown);
         const changed = chimeFor(lastStatuses, statuses);
         if (changed !== undefined) playChime(context.extensionPath, changed.event, settings.volume);
         lastStatuses = statuses;
-        // Only while there is nothing to show — the sole case where the hooks
-        // row is displayed (I5): the row must notice an installation made
-        // while the window is open, and nothing but this loop can observe it
-        // (see SessionsTree.setHooksInstalled). The cost is one small file
-        // read per tick, paid only on an empty dashboard.
-        if (shown.size === 0) tree.setHooksInstalled(await checkHooksInstalled());
-        // Set before the scan: `orphanRoots` reads it to know which projects
-        // are ours, and a scan running on the previous tick's list would miss
-        // a conversation opened since.
+        // Set before the scan, which looks for processes where the listed
+        // conversations work: on the previous round's list it would miss a
+        // conversation opened since.
         lastShown = shown;
         const processes = await scanProcesses();
+
+        // From here on, the classic views — and only them.
+        usageView.setUsage(usage);
+        footer.setVolume(settings.volume);
+        footer.setToggles({
+          persistent: settings.persistent,
+          expireTemporary: settings.expireTemporary,
+          animate: settings.animate,
+        });
+        tree.setAnimate(settings.animate);
+        // Both, and in this order: the closed view hides an entry whose
+        // conversation is back in the list, so it needs the shown ids as much
+        // as the list itself.
+        closedTree.setClosed(closed.closed);
+        closedTree.setLive(shown.keys());
+        // An open row — ended no more — is what a reopen was waiting for.
+        reopening.settle([...shown.values()].filter((s) => s.endedAt === undefined).map((s) => s.id));
+        // Only while there is nothing to show — the sole case where the hooks
+        // row is displayed: it must notice an installation made while the
+        // window is open, and nothing but this loop can observe it
+        // (SessionsTree.setHooksInstalled). One small file read per round,
+        // paid only on an empty dashboard.
+        if (shown.size === 0) tree.setHooksInstalled(await checkHooksInstalled());
         tree.setProcesses(processes);
         processesTree.setProcesses(processes, shown);
         processesTree.setOrphans(processWatch.orphans);
@@ -577,17 +566,9 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         // conversation to come back to, not a session at work.
         status.update(openSessions(shown));
       },
-      () => {
-        // Generic safety net: whatever the cause left outside the per-session
-        // isolation above, this render fails alone — never the following ones.
-        // The timer, the watcher and the refresh command all retrigger
-        // render() independently of this failure.
-        if (renderFailureWarned) return;
-        renderFailureWarned = true;
-        void vscode.window.showWarningMessage(
-          vscode.l10n.t('Koh-Vibe: rendering the dashboard failed — it will be retried.'),
-        );
-      },
+      // Whatever the cause, this round fails alone — never the following
+      // ones, which every source triggers again on its own.
+      renderFailed,
     );
   }
 
@@ -704,13 +685,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       if (result.published.length > 0) void cloud.filePublished(result.published).then(() => render());
       void render();
     },
-    () => {
-      if (drainFailureWarned) return;
-      drainFailureWarned = true;
-      void vscode.window.showWarningMessage(
-        vscode.l10n.t('Koh-Vibe: reading the events failed — it will be retried.'),
-      );
-    },
+    drainFailed,
     Date.now,
     // The closed-conversation history. Errors are NOT swallowed here: `drain`
     // relies on the rejection to leave the event in place and retry it.
