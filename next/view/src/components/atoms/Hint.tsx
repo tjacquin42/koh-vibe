@@ -19,20 +19,20 @@ export function Hint({ text }: { text: string }) {
   // pointer rests on it, or while it has the keyboard's focus (15/11): read
   // when wanted, not in the way of the list of settings.
   return (
-    <div className="hint-i" tabIndex={0} aria-label={text.replace(/\n- /g, ' ').replace(/\n/g, ' ')}>
+    <div className="hint-i" role="img" tabIndex={0} aria-label={text.replace(/\n- /g, ' ').replace(/\n/g, ' ')}>
       <Icon name="info" size={13} />
       <div className="sub hint-text hint-pop" role="tooltip" aria-hidden="true">
-      {blocks.map((b, i) =>
-        b.list ? (
-          <ul key={i}>
-            {b.lines.map((item) => (
-              <li key={item}>{named(item)}</li>
-            ))}
-          </ul>
-        ) : (
-          <p key={i}>{b.lines.join(' ')}</p>
-        ),
-      )}
+        {blocks.map((b, i) =>
+          b.list ? (
+            <ul key={i}>
+              {b.lines.map((item) => (
+                <li key={item}>{named(item)}</li>
+              ))}
+            </ul>
+          ) : (
+            <p key={i}>{b.lines.join(' ')}</p>
+          ),
+        )}
       </div>
     </div>
   );

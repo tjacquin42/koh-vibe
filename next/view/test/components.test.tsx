@@ -134,8 +134,8 @@ describe('atoms', () => {
     expect(out).toContain('<li><b>Browser</b> opens outside.</li>');
     expect(out).toContain('<li><b>Editor</b> opens inside.</li>');
     expect(out).toContain('<li>no name here</li>');
-    // Read whole by a screen reader, without the list's dashes.
-    expect(out).toContain('aria-label="What it does. On two lines. Browser: opens outside. Editor : opens inside. no name here"');
+    // Read whole by a screen reader, without the list's dashes — and a label needs a role to be heard on a div.
+    expect(out).toContain('role="img" tabindex="0" aria-label="What it does. On two lines. Browser: opens outside. Editor : opens inside. no name here"');
   });
 });
 
