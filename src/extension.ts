@@ -12,8 +12,8 @@ import { snapshot, tableOf, type ProcTable } from './process/scan';
 import { processesBySession } from './process/sessions';
 import { findOrphans, reattachDetached, subtreeOf, type Orphan } from './process/orphans';
 import { withAgents } from './process/agents';
-import { killAll, killPlan } from './process/kill';
-import { copyableCommand, type SessionProcess } from './process/classify';
+import { killAll } from './process/kill';
+import { type SessionProcess } from './process/classify';
 import { ProcessesTree, orphanOfNode } from './ui/process-tree';
 import { dormantSessions, mergeDormant, parseEditorMemento, readEditorMemento, readStateItem, shownSession, type ClaudeTab } from './claude/dormant';
 import { CLAUDE_STATE_KEY, findTranscript, listingFolder, parseHiddenSessionIds, sessionListedIn } from './claude/listed';
@@ -34,8 +34,8 @@ import { migrateLegacyHome } from './store/migrate';
 import { readUsage, UsageRefresh } from './usage/reader';
 import { chimeFor, statusesOf } from './sound/model';
 import { playChime } from './sound/player';
-import { FooterTree, SETTING_TOGGLES, tabsModeLabel, type SettingToggle } from './ui/footer-tree';
-import { parseTabsMode, TABS_MODES, tabsTarget, type TabsMode } from './settings/tabs';
+import { FooterTree, type SettingToggle } from './ui/footer-tree';
+import { parseTabsMode, type TabsMode } from './settings/tabs';
 import { UsageView } from './ui/usage-view';
 import { OpenedHere } from './claude/opened-here';
 import { ClosedTree, closedIdOfNode } from './ui/closed-tree';
@@ -47,6 +47,8 @@ import { appendLocalEvent, SpoolWatcher } from './spool/watcher';
 import { applyDrop, createGroupCommand, fileArtifactsCommand, fileSessionCommand, reorderGroupsCommand, runGroupAction } from './groups/commands';
 import { readGroups } from './groups/store';
 import { registerFolderCommands } from './ui/folder-commands';
+import { registerProcessCommands } from './ui/process-commands';
+import { registerSettingsCommands } from './ui/settings-commands';
 import { isFiled } from './groups/model';
 import { searchItems, type SearchItem } from './ui/search';
 import { artifactUrl } from './artifacts/model';
@@ -1356,124 +1358,17 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       }
     }),
     vscode.commands.registerCommand('kohVibe.reopenSession', (entry: ClosedEntry) => bringBack(entry)),
-    vscode.commands.registerCommand('kohVibe.toggleSetting', (key: unknown) => {
-      const toggle = SETTING_TOGGLES.find((k) => k === key);
-      return toggle === undefined ? undefined : toggleSetting(toggle, !settings[toggle]);
+    ...registerSettingsCommands({
+      settingsPath,
+      settings: () => settings,
+      toggle: toggleSetting,
+      play: (volume) => playChime(context.extensionPath, 'waiting', volume),
+      render,
     }),
-    vscode.commands.registerCommand('kohVibe.chooseTabs', async () => {
-      const current = showTabs();
-      const describe: Record<TabsMode, string> = {
-        multiple: vscode.l10n.t('Every open file and conversation has its tab'),
-        single: vscode.l10n.t('Only the current one, as a title — switch from the session list'),
-        none: vscode.l10n.t('No tab bar at all'),
-      };
-      const chosen = await vscode.window.showQuickPick(
-        TABS_MODES.map((mode) => ({ label: tabsModeLabel(mode), description: describe[mode], picked: mode === current, mode })),
-        { title: vscode.l10n.t('Editor tabs') },
-      );
-      if (chosen === undefined || chosen.mode === current) return;
-      const target = tabsTarget(editorConfig().inspect('showTabs') ?? {});
-      await editorConfig().update(
-        'showTabs',
-        chosen.mode,
-        target === 'workspaceFolder'
-          ? vscode.ConfigurationTarget.WorkspaceFolder
-          : target === 'workspace'
-            ? vscode.ConfigurationTarget.Workspace
-            : vscode.ConfigurationTarget.Global,
-      );
-    }),
-    vscode.commands.registerCommand('kohVibe.chooseVolume', async () => {
-      const steps = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
-      // `createQuickPick` and not `showQuickPick`: only the built form exposes
-      // `onDidChangeActive`, hence a level that is heard as the arrow keys
-      // move — setting a volume without hearing it means waiting for a real
-      // chime to know what was chosen.
-      const picker = vscode.window.createQuickPick();
-      picker.title = vscode.l10n.t('Chime volume');
-      picker.placeholder = vscode.l10n.t('The arrow keys play each level');
-      picker.items = steps.map((p) => ({ label: `${p} %` }));
-      picker.onDidChangeActive((active) => {
-        const item = active[0];
-        if (item !== undefined) playChime(context.extensionPath, 'waiting', Number.parseInt(item.label, 10) / 100);
-      });
-      const chosen = await new Promise<string | undefined>((resolve) => {
-        picker.onDidAccept(() => resolve(picker.selectedItems[0]?.label));
-        picker.onDidHide(() => resolve(undefined));
-        picker.show();
-      });
-      picker.dispose();
-      if (chosen === undefined) return;
-      await writeSettings(settingsPath, { volume: Number.parseInt(chosen, 10) / 100 });
-      await render();
-    }),
-    /**
-     * Terminates a process a session started — and, with it, everything that
-     * process started (see process/kill.ts).
-     *
-     * Always behind a modal confirmation naming the command: this is the only
-     * gesture in the whole view that destroys something outside the extension,
-     * and a row in a dashboard is an easy thing to click by accident.
-     *
-     * The list acted upon is the one the row was rendered from, not a fresh
-     * scan: what the user agreed to kill is what they were looking at. A
-     * process that exited in between simply is not there any more, which
-     * `killAll` treats as the ordinary race it is.
-     */
-    vscode.commands.registerCommand('kohVibe.killProcess', async (node: unknown) => {
-      // An orphan is resolved differently, and has to be: it belongs to no
-      // session, so it appears in no per-session list. Its descendants are
-      // walked from the raw table instead — the same table the row came from.
-      const found = processAt(node) ?? orphanAt(node);
-      if (found === undefined) return;
-      const plan = killPlan(found.among, found.proc);
-      const confirm = vscode.l10n.t('Terminate');
-      const answer = await vscode.window.showWarningMessage(
-        plan.message,
-        { modal: true, ...(plan.detail === undefined ? {} : { detail: plan.detail }) },
-        confirm,
-      );
-      if (answer !== confirm) return;
-      const killed = killAll(plan.targets);
-      vscode.window.setStatusBarMessage(
-        killed > 1
-          ? vscode.l10n.t('Koh-Vibe: {0} processes terminated', killed)
-          : vscode.l10n.t('Koh-Vibe: process terminated'),
-        3000,
-      );
-      // The row must go now rather than at the next tick: a signal takes a
-      // moment to be acted on, and a row that lingers reads as a kill that
-      // did not work — and invites a second click.
-      await render();
-    }),
-    /**
-     * The pid and the command line of a process row, for use outside the
-     * editor — a `kill -9` the view deliberately does not offer, an `lsof`, a
-     * command to rerun in a terminal.
-     *
-     * Both read from the rendered list rather than a fresh scan, like the
-     * kill: what is copied is what the row showed.
-     */
-    vscode.commands.registerCommand('kohVibe.copyProcessPid', async (node: unknown) => {
-      const found = processAt(node) ?? orphanAt(node);
-      if (found === undefined) return;
-      await vscode.env.clipboard.writeText(String(found.proc.pid));
-      vscode.window.setStatusBarMessage(vscode.l10n.t('Koh-Vibe: pid {0} copied', found.proc.pid), 3000);
-    }),
-    vscode.commands.registerCommand('kohVibe.copyProcessCommand', async (node: unknown) => {
-      const found = processAt(node) ?? orphanAt(node);
-      if (found === undefined) return;
-      const command = copyableCommand(found.proc.command);
-      // Nothing to copy is not a failure worth a dialog, but silently leaving
-      // the previous clipboard content in place would look like the copy
-      // worked and pasted the wrong thing.
-      if (command.length === 0) {
-        vscode.window.setStatusBarMessage(vscode.l10n.t('Koh-Vibe: this process has no command line'), 3000);
-        return;
-      }
-      await vscode.env.clipboard.writeText(command);
-      vscode.window.setStatusBarMessage(vscode.l10n.t('Koh-Vibe: command copied'), 3000);
-    }),
+    // An orphan is resolved differently, and has to be: it belongs to no
+    // session, so it appears in no per-session list. Its descendants are
+    // walked from the raw table instead — the same table the row came from.
+    ...registerProcessCommands({ at: (node) => processAt(node) ?? orphanAt(node), kill: (targets) => killAll(targets), render }),
     /**
      * Copies the id of a conversation, from either view.
      *

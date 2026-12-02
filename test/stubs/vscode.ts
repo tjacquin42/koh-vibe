@@ -117,7 +117,17 @@ export class TreeItem {
  * English here, like `l10n` above: the tests assert the English rendering
  * through the same call the extension makes.
  */
-export const env = { language: 'en' };
+/** Everything written to the clipboard so far, newest last. */
+export const clipboardWrites: string[] = [];
+
+export const env = {
+  language: 'en',
+  clipboard: {
+    writeText: async (text: string): Promise<void> => {
+      clipboardWrites.push(text);
+    },
+  },
+};
 
 export const l10n = {
   t(message: string, ...args: Array<string | number>): string {
