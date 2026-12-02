@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -258,6 +258,74 @@ describe('what the engine hands to the interface that runs it', () => {
         encoding: 'utf8',
       });
       await vi.waitFor(() => expect(engine.agents.markOf('pnpm dev')).toEqual({ id: 'a75a44d961c4d575b', type: 'general-purpose' }), { timeout: 8_000, interval: 100 });
+    },
+    15_000,
+  );
+});
+
+describe('the transcripts, read once for every window and both interfaces', () => {
+  const title = (text: string): string => `${JSON.stringify({ type: 'ai-title', aiTitle: text })}\n`;
+
+  /** One open conversation in the sandbox, pointing at a transcript that says `said`. */
+  function conversation(said: string): { home: string; transcript: string } {
+    const home = process.env['KOH_VIBE_HOME'] ?? '';
+    mkdirSync(join(home, 'sessions'), { recursive: true });
+    const transcript = join(root, 'transcript.jsonl');
+    writeFileSync(transcript, title(said));
+    writeFileSync(
+      join(home, 'sessions', 's1.json'),
+      JSON.stringify({ id: 's1', cwd: root, project: 'koh', origin: 'terminal', status: 'idle', toolCount: 2, lastEventAt: Date.now(), transcriptPath: transcript }),
+    );
+    return { home, transcript };
+  }
+
+  it(
+    'hands over what it read, once its first pass is done',
+    async () => {
+      conversation('Read from the transcript');
+
+      const engine = await activate(fakeContext(), noViews);
+      await engine.named;
+
+      expect(engine.transcripts.get('s1')?.title).toBe('Read from the transcript');
+    },
+    15_000,
+  );
+
+  it(
+    'starts from what the last window kept: a transcript already read is not read again',
+    async () => {
+      const { home, transcript } = conversation('Read from the transcript');
+      // Kept as read to its last byte, under another name than the file holds:
+      // the name shown says which of the two was believed.
+      writeFileSync(
+        join(home, 'transcripts.json'),
+        JSON.stringify({ version: 1, stats: { s1: { offset: statSync(transcript).size, input: 0, output: 0, aiTitle: 'Kept by the last window' } } }),
+      );
+
+      const engine = await activate(fakeContext(), noViews);
+      await engine.named;
+
+      expect(engine.transcripts.get('s1')?.title).toBe('Kept by the last window');
+    },
+    15_000,
+  );
+
+  it(
+    'keeps what it read for the next window',
+    async () => {
+      const { home, transcript } = conversation('Read from the transcript');
+
+      const engine = await activate(fakeContext(), noViews);
+      await engine.named;
+
+      await vi.waitFor(
+        () => {
+          const kept = JSON.parse(readFileSync(join(home, 'transcripts.json'), 'utf8')) as { stats: Record<string, { offset: number; aiTitle: string }> };
+          expect(kept.stats['s1']).toMatchObject({ offset: statSync(transcript).size, aiTitle: 'Read from the transcript' });
+        },
+        { timeout: 8_000, interval: 100 },
+      );
     },
     15_000,
   );

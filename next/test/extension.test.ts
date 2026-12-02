@@ -11,6 +11,8 @@ import { activate, claudeSettings, cloudDeps, COCKPIT_PANEL, engineDeps, process
 import { realEngine } from '../src/host/engine';
 
 const engineRuns: string[] = [];
+import type { Engine } from '../../src/extension';
+import type { TranscriptStats } from '../../src/transcript/reader';
 import type { ProcessDeps } from '../src/host/processes';
 import { readGroups } from '../../src/groups/store';
 import { installHooks } from '../../src/hooks/installer';
@@ -55,6 +57,24 @@ function sidebar(): FakeWebviewView {
   return view;
 }
 
+/** The engine as the views see it: nothing drained, the transcripts gone over. */
+function fakeEngine(over: Partial<Engine> = {}): Engine {
+  return { agents: { markOf: () => undefined }, transcripts: new Map<string, TranscriptStats>(), named: Promise.resolve(), ...over };
+}
+
+/** Conversation « c » of the fake home, given a transcript that names it « Carnet ». Returns the transcript's size. */
+async function nameC(): Promise<number> {
+  const transcript = join(home, 'no-transcripts', 'c.jsonl');
+  const line = `${JSON.stringify({ type: 'custom-title', customTitle: 'Carnet' })}\n`;
+  await mkdir(join(home, 'no-transcripts'), { recursive: true });
+  await writeFile(transcript, line);
+  const file = join(home, 'sessions', 'c.json');
+  await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, 'utf8')), transcriptPath: transcript }));
+  return Buffer.byteLength(line);
+}
+
+const titleOfC = (m: HostMessage | undefined): string | undefined => (m?.type === 'init' ? m.snapshot.sessions.find((x) => x.id === 'c')?.title : undefined);
+
 /** Never the machine's own `ps`: a fixed table, and a count of the times it is read. */
 const fakeProcs = { scans: 0 };
 const deps: ProcessDeps = {
@@ -81,7 +101,7 @@ beforeEach(async () => {
   engineRuns.length = 0;
   engineDeps.current = async () => {
     engineRuns.push('run');
-    return { agents: { markOf: () => undefined } };
+    return fakeEngine();
   };
   process.env['KOH_VIBE_HOME'] = home;
 });
@@ -444,16 +464,53 @@ describe('activate', () => {
   });
 
   it('names the conversations in the very first list, never their folder for a moment (15/11)', async () => {
-    const transcript = join(home, 'no-transcripts', 'c.jsonl');
-    await mkdir(join(home, 'no-transcripts'), { recursive: true });
-    await writeFile(transcript, `${JSON.stringify({ type: 'custom-title', customTitle: 'Carnet' })}\n`);
-    const file = join(home, 'sessions', 'c.json');
-    await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, 'utf8')), transcriptPath: transcript }));
+    await nameC();
     start(ExtensionMode.Production);
     const view = sidebar();
     await view.webview.receive({ type: 'ready' });
-    const init = messages(view)[0];
-    expect(init?.type === 'init' && init.snapshot.sessions.find((x) => x.id === 'c')?.title).toBe('Carnet');
+    expect(titleOfC(messages(view)[0])).toBe('Carnet');
+  });
+
+  it('holds the first list until the engine has gone over the transcripts', async () => {
+    await nameC();
+    let goneOver: () => void = () => undefined;
+    const named = new Promise<void>((resolve) => {
+      goneOver = resolve;
+    });
+    engineDeps.current = async () => fakeEngine({ named });
+    start(ExtensionMode.Production);
+    const view = sidebar();
+
+    const ready = view.webview.receive({ type: 'ready' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(messages(view)).toEqual([]);
+
+    goneOver();
+    await ready;
+    expect(titleOfC(messages(view)[0])).toBe('Carnet');
+  });
+
+  it('takes the names from what the engine read: no transcript is read a second time', async () => {
+    const size = await nameC();
+    // Read to its last byte by the engine, under another name than the file
+    // holds: the name in the list says whose reading it is.
+    const transcripts = new Map<string, TranscriptStats>([['c', { offset: size, input: 0, output: 0, aiTitle: 'Read by the engine', title: 'Read by the engine' }]]);
+    engineDeps.current = async () => fakeEngine({ transcripts });
+    start(ExtensionMode.Production);
+    const view = sidebar();
+    await view.webview.receive({ type: 'ready' });
+    expect(titleOfC(messages(view)[0])).toBe('Read by the engine');
+  });
+
+  it('still names the conversations when the engine could not start', async () => {
+    await nameC();
+    engineDeps.current = async () => {
+      throw new Error('no engine');
+    };
+    start(ExtensionMode.Production);
+    const view = sidebar();
+    await view.webview.receive({ type: 'ready' });
+    expect(titleOfC(messages(view)[0])).toBe('Carnet');
   });
 
   it('builds the sheet of the conversation the cockpit shows, from its transcript', async () => {

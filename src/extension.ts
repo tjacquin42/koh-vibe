@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import * as vscode from 'vscode';
 import { declineSkill, refreshSkill, replaceSkill, skillPaths } from './skill/install';
-import { claudeHome, claudeSessionsDir, claudeSettingsFile, closedFile, groupsFile, kohVibeHome, legacyHome, settingsFile, spoolDirs } from './paths';
+import { claudeHome, claudeSessionsDir, claudeSettingsFile, closedFile, groupsFile, kohVibeHome, legacyHome, settingsFile, spoolDirs, transcriptStatsFile } from './paths';
 import { readLiveSessions } from './claude/registry';
 import { lostSessions } from './claude/lost';
 import { rescanLiveSessions } from './claude/rescan';
@@ -55,6 +55,7 @@ import { isFiled } from './groups/model';
 import { searchItems, type SearchItem } from './ui/search';
 import { artifactUrl } from './artifacts/model';
 import { readTranscript, type TranscriptStats } from './transcript/reader';
+import { loadStats, StatsKeeper } from './transcript/cache';
 import { withTokens } from './transcript/tokens';
 import { SessionsTree, folderArtifactOfNode, groupIdOfNode, processOfNode, sessionIdOfNode } from './ui/tree';
 import { decorationColorOf } from './ui/decorations';
@@ -134,6 +135,15 @@ async function offerSkillUpdate(paths: ReturnType<typeof skillPaths>): Promise<v
 export interface Engine {
   /** Which commands a subagent is running right now (process/agents.ts). */
   readonly agents: AgentMarks;
+  /**
+   * What the transcripts were read as, by session — names, branch, counters.
+   * The engine's own map, not a copy: a pass over the transcripts made through
+   * it (`withTokens`) moves it on for the engine too, so that no transcript is
+   * read twice in one extension host.
+   */
+  readonly transcripts: Map<string, TranscriptStats>;
+  /** Settled once the transcripts have been gone over a first time: before it, the conversations have no name yet. */
+  readonly named: Promise<void>;
 }
 
 /**
@@ -158,6 +168,16 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   removeRetiredFiles(home);
   // What could not be read is kept for a while, not for ever (spool/persist.ts).
   void pruneRejected(dirs, Date.now());
+  // The transcripts as the last window left them: this one reads what was
+  // added since, instead of every one of them from its first byte.
+  const statsFile = transcriptStatsFile(home);
+  const transcripts = await loadStats(statsFile);
+  const statsKeeper = new StatsKeeper(statsFile);
+  context.subscriptions.push({ dispose: () => void statsKeeper.flush(transcripts) });
+  let markNamed: () => void = () => undefined;
+  const named = new Promise<void>((resolve) => {
+    markNamed = resolve;
+  });
   const groupsPath = groupsFile(home);
   const settingsPath = settingsFile(home);
   const closedPath = closedFile(home);
@@ -484,7 +504,6 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   const footer = new FooterTree();
   const usageView = new UsageView(() => void vscode.commands.executeCommand('kohVibe.refreshUsage'));
   const status = new StatusSummary(views);
-  const transcripts = new Map<string, TranscriptStats>();
 
   // The only way VSCode offers to colour the TEXT of a tree row. With no
   // state of its own: the colour is carried by the URI the tree puts on each
@@ -719,6 +738,8 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         // title it needed before the state file disappeared. The one and only
         // cleanup path: the watcher's callback, below, does not repeat it.
         for (const id of transcripts.keys()) if (!map.has(id)) transcripts.delete(id);
+        markNamed();
+        void statsKeeper.keep(transcripts);
         // As read from the spool, before this window's restored tabs are laid
         // over it: a dormant row has no process to look for.
         void tellLost([...map.values()]);
@@ -1604,7 +1625,7 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
   // away — ended by a window reload before its tab was resumed, or removed by
   // hand — is back on screen at once.
   await refreshAll();
-  return { agents };
+  return { agents, transcripts, named };
 }
 
 export function deactivate(): void {

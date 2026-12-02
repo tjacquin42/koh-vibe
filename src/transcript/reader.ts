@@ -73,6 +73,11 @@ export function isInterruption(entry: Record<string, unknown>): boolean {
 
 const EMPTY: TranscriptStats = { offset: 0, input: 0, output: 0 };
 
+/** The name a conversation goes by — `TranscriptStats.title`, and its rule. */
+export function titleOf(stats: TranscriptStats): string | undefined {
+  return stats.customTitle ?? stats.aiTitle ?? stats.lastPrompt ?? stats.summary ?? stats.firstPrompt;
+}
+
 function num(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : 0;
 }
@@ -201,9 +206,7 @@ export async function readTranscript(path: string, from?: TranscriptStats, block
       if (bytesRead < wanted) break;
     }
 
-    if (stats.offset !== start.offset) {
-      stats.title = stats.customTitle ?? stats.aiTitle ?? stats.lastPrompt ?? stats.summary ?? stats.firstPrompt;
-    }
+    if (stats.offset !== start.offset) stats.title = titleOf(stats);
     return stats;
   } finally {
     await handle.close();

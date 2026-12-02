@@ -6,7 +6,7 @@ import { interfaceOf } from '../src/host/main';
 
 describe('starting the engine under the web views', () => {
   const ctx = { extensionPath: '/ext', subscriptions: [] } as unknown as vscode.ExtensionContext;
-  const engine: Engine = { agents: { markOf: () => undefined } };
+  const engine: Engine = { agents: { markOf: () => undefined }, transcripts: new Map(), named: Promise.resolve() };
 
   it('hands back the engine it started, and says so', async () => {
     const log: string[] = [];

@@ -304,7 +304,8 @@ export function activate(context: vscode.ExtensionContext): void {
   const output = vscode.window.createOutputChannel('Koh-Vibe Next');
   // The engine runs here, without its views (engine.ts); kept for what only it knows.
   let engine: Engine | undefined;
-  void startEngine(context, engineDeps.current, (line) => output.appendLine(`${new Date().toISOString()} ${line}`)).then((started) => {
+  const engineStarted = startEngine(context, engineDeps.current, (line) => output.appendLine(`${new Date().toISOString()} ${line}`));
+  void engineStarted.then((started) => {
     engine = started;
   });
   const procs = processDeps.current ?? systemProcessDeps(claudeSessionsDir(claudeHome()), () => engine?.agents);
@@ -352,21 +353,25 @@ export function activate(context: vscode.ExtensionContext): void {
     return now === undefined ? {} : { spend: now };
   };
   // V1's incremental transcript readings: how a conversation gets its name.
-  // The first pass reads every transcript whole (2.4 s on a busy machine).
-  // The first build waits for it (15/11): a list shown before carried the
+  // The conversations' names come from the transcripts, and the engine goes
+  // over those for both interfaces: its readings are taken as they are
+  // (Engine.transcripts), so that no transcript is read twice. The first
+  // build waits for its first pass (15/11): a list shown before carried the
   // folder's name on every conversation — « DEV » everywhere — until the
   // names came. The view shows its loading screen meanwhile. Capped, so a
   // slow disk never keeps the list away for good.
-  const namesFromTranscripts = new Map<string, TranscriptStats>();
-  let names: 'cold' | 'warming' | 'ready' = 'cold';
+  let names: Map<string, TranscriptStats> | undefined;
   let warming: Promise<void> | undefined;
   const warmNames = (): Promise<void> => {
-    names = 'warming';
     warming ??= (async () => {
+      const started = await engineStarted;
+      const read = started?.transcripts ?? new Map<string, TranscriptStats>();
       try {
-        await namesFrom(await readSessions(spoolDirs(home)), namesFromTranscripts);
+        // Without an engine, the same pass is made here.
+        if (started === undefined) await namesFrom(await readSessions(spoolDirs(home)), read);
+        else await started.named;
       } finally {
-        names = 'ready';
+        names = read;
         void hub.refresh();
       }
     })();
@@ -387,7 +392,7 @@ export function activate(context: vscode.ExtensionContext): void {
       for (const what of ['artifacts', 'routines'] as const) {
         if (showing(what)) void cloud.refresh(what, false);
       }
-      if (names !== 'ready') await Promise.race([warmNames(), new Promise((done) => setTimeout(done, NAMES_WAIT_MS))]);
+      if (names === undefined) await Promise.race([warmNames(), new Promise((done) => setTimeout(done, NAMES_WAIT_MS))]);
       const editorTabs = parseTabsMode(editorConfig().get('showTabs'));
       return buildSnapshot(home, Date.now(), {
         editorTabs,
@@ -400,7 +405,7 @@ export function activate(context: vscode.ExtensionContext): void {
         ...focusedExtra(),
         ...spendExtra(),
         hooksInstalled: await hooksInstalled(claudeSettings.current ?? claudeSettingsFile()),
-        ...(names === 'ready' ? { transcripts: namesFromTranscripts } : {}),
+        ...(names === undefined ? {} : { transcripts: names }),
         // Shown by the Processes tab and by a conversation's sheet, and read for them only (16/11).
         processes: async () => (showing('processes') || sheetFor !== undefined ? scanProcesses(procs, Date.now()) : undefined),
         activity: async (known) => {

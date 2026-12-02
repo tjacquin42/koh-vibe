@@ -88,6 +88,14 @@ export function closedFile(home: string): string {
 }
 
 /**
+ * What the transcripts were read as, kept from one window to the next
+ * (transcript/cache.ts). A cache: deleting it costs one full read.
+ */
+export function transcriptStatsFile(home: string): string {
+  return join(home, 'transcripts.json');
+}
+
+/**
  * Claude Code's own configuration root — where it keeps `settings.json`, the
  * transcripts (`projects/`) and the registry of running sessions
  * (`sessions/`). Follows the variable Claude Code itself honours, so that a
