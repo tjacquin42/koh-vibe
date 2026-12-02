@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CloudBar } from '../src/components/organisms/CloudBar';
 import { useReorder } from '../src/hooks/useReorder';
+import type { ViewCtx } from '../src/context';
 import { translator } from '../src/i18n';
 import { Mounted, textOf } from './mini';
 import { NOW, testCtx } from './ctx';
@@ -179,17 +180,17 @@ describe('the bar showing how old claude.ai’s list is', () => {
     expect(ctx.acted).toEqual([{ kind: 'cloud.refresh', what: 'routines' }]);
   });
 
-  it('is busy while the list is being read again, and free after', async () => {
-    let release: () => void = noop;
-    const gate = new Promise<{ ok: true }>((r) => (release = () => r({ ok: true })));
-    const { m } = bar2('routines', NOW, { act: () => gate });
+  it('is busy from the click, through the host’s own busy mark, while the list is being read again', () => {
+    const marked = new Set<string>();
+    const track: ViewCtx['track'] = (key, p) => {
+      marked.add(key);
+      return p;
+    };
+    const { m } = bar2('routines', NOW, { track, isBusy: (k: string) => marked.has(k) });
+    expect(m.button(t('cloud.refresh')).props['disabled']).toBe(false);
     m.click(m.button(t('cloud.refresh')));
+    expect([...marked]).toEqual(['cloud:routines']);
     expect(m.button(t('cloud.refreshing')).props['disabled']).toBe(true);
-    release();
-    await vi.waitFor(() => {
-      m.render();
-      expect(m.button(t('cloud.refresh')).props['disabled']).toBe(false);
-    });
   });
 
   it('offers no tidying on the routines', () => {

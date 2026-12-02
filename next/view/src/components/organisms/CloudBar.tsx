@@ -12,27 +12,20 @@ import { TidyRules } from '../molecules/TidyRules';
  */
 export function CloudBar({ ctx, what, at }: { ctx: ViewCtx; what: 'artifacts' | 'routines'; at: number | undefined }) {
   const { t, now, snapshot } = ctx;
-  const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [rules, setRules] = useState(false);
   const tidy = what === 'artifacts' ? snapshot.tidy : undefined;
-  const refresh = (): void => {
-    setBusy(true);
-    void ctx.act({ kind: 'cloud.refresh', what }).finally(() => setBusy(false));
-  };
+  const refresh = (): void => void ctx.track(`cloud:${what}`, ctx.act({ kind: 'cloud.refresh', what }));
   // The tidying agent (host tidy.ts): it reads the list again itself, then files.
   const runTidy = (): void => {
-    setBusy(true);
-    void ctx
-      .track('tidy', ctx.act({ kind: 'artifact.tidy' }), 1_000)
-      .then((r) => {
-        if (r.ok) ctx.notify(r.count === undefined || r.count === 0 ? t('tidy.none') : t('tidy.done', { n: r.count }));
-      })
-      .finally(() => setBusy(false));
+    void ctx.track('tidy', ctx.act({ kind: 'artifact.tidy' }), 1_000).then((r) => {
+      if (r.ok) ctx.notify(r.count === undefined || r.count === 0 ? t('tidy.none') : t('tidy.done', { n: r.count }));
+    });
   };
   const tidying = ctx.isBusy('tidy');
-  const working = busy || tidying;
-  const label = tidying ? t('tidy.running') : busy ? t('cloud.refreshing') : tidy !== undefined ? t('tidy.button') : t('cloud.refresh');
+  const reading = ctx.isBusy(`cloud:${what}`);
+  const working = reading || tidying;
+  const label = tidying ? t('tidy.running') : reading ? t('cloud.refreshing') : tidy !== undefined ? t('tidy.button') : t('cloud.refresh');
   return (
     <div className="cloudbar">
       <span>{at === undefined ? t('cloud.never') : t('cloud.age', { age: formatAge(now - at, t) })}</span>
