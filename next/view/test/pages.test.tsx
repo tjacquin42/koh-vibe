@@ -2,7 +2,6 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { SIDEBAR_TABS, type ActivityItemView, type SessionSheetView, type Snapshot } from '../../src/shared/protocol';
-import { ArtifactRow } from '../src/components/organisms/ArtifactRow';
 import { Header } from '../src/components/organisms/Header';
 import type { ViewCtx } from '../src/context';
 import { StatusPeek } from '../src/components/organisms/StatusPeek';
@@ -344,14 +343,14 @@ describe('the artifacts, by project (16/11)', () => {
     expect(button).toBeLessThan(first);
   });
 
-  it('show a folder made by hand though it is empty, and offer to delete it only then', () => {
+  it('show a folder made by hand though it is empty, each with its ⋯ menu', () => {
     const snap = sample();
     const artifacts = snap.artifacts === undefined ? undefined : { ...snap.artifacts, folders: ['Veille', 'api'] };
     const open = testCtx({ snapshot: { ...snap, artifacts }, isFolded: (key: string) => key.startsWith('proj:') });
     const out = html(<ArtifactsTab ctx={open} />);
     const veille = out.slice(out.indexOf('>Veille<'));
     expect(veille).toContain(t('artifacts.emptyProject'));
-    // Asked in a menu the test cannot open: the row only says the menu is there, for both.
+    // The menu itself opens on a click: ProjectSection's own tests do that.
     expect(out).toContain(`aria-label="${t('folder.menu', { name: 'Veille' })}"`);
   });
 
@@ -360,14 +359,6 @@ describe('the artifacts, by project (16/11)', () => {
     const out = html(<ArtifactsTab ctx={none} />);
     expect(out).toContain('>Veille<');
     expect(out).toContain(t('artifacts.newProject'));
-  });
-
-  it('are not picked up from the search’s results, which have nowhere to drop them', () => {
-    const out = html(<SidebarPage ctx={testCtx()} version="1" ui={DEFAULT_UI} updateUi={noop} />);
-    // The sessions tab: its own rows drag, an artifact's row from the Artifacts tab is not there.
-    expect(out).not.toContain('class="arow" draggable');
-    const found = html(<ArtifactRow ctx={testCtx()} a={{ slug: 'a1', title: 'Release plan', pinned: true }} />);
-    expect(found).not.toContain('draggable="true"');
   });
 });
 

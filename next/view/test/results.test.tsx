@@ -41,4 +41,15 @@ describe('what the search found, in place of the tabs', () => {
     expect(out).toContain(`data-session="${first.id}"`);
     expect(out).toContain(t('search.closed'));
   });
+
+  it('shows an artifact as a row that is not picked up: from here there is nowhere to drop it', () => {
+    const base = testCtx();
+    const snap = { ...base.snapshot, artifacts: { at: 0, items: [{ slug: 'a9', title: 'Zebra plan', pinned: false }] } };
+    const ctx = testCtx({ snapshot: snap });
+    const results = search(snap, 'zebra');
+    if (results === undefined) throw new Error('a query was typed');
+    const out = renderToStaticMarkup(<Results ctx={ctx} results={results} query="zebra" />);
+    expect(out).toContain('class="arow"');
+    expect(out).not.toContain('draggable');
+  });
 });
