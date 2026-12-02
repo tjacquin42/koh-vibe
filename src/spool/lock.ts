@@ -1,6 +1,7 @@
-import { link, readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { link, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { processAlive } from '../claude/registry';
+import { isErrnoException } from '../lib/errno';
 import { isRecord } from '../lib/json';
 import { GUARD_TIMEOUT_MS, type AbandonSignal } from '../lib/reentrant-guard';
 import type { SpoolDirs } from '../paths';
@@ -76,15 +77,23 @@ function held(raw: string, now: number, alive: (pid: number) => boolean): boolea
  * Puts our lock in place if there is none. Written whole beside its place,
  * then linked there: a link refuses to replace, and what another window
  * reads is never half a lock.
+ *
+ * Its folder is put back when it is gone — deleted by hand while the
+ * extension runs: with no lock to take nothing would drain, and the list
+ * would stand still until the window reloads.
  */
 async function place(lock: string, mine: string): Promise<boolean> {
   const staged = `${lock}.${process.pid}.${(seq += 1)}`;
   try {
-    await writeFile(staged, mine, 'utf8');
+    await writeFile(staged, mine, 'utf8').catch(async (err: unknown) => {
+      if (!isErrnoException(err) || err.code !== 'ENOENT') throw err;
+      await mkdir(dirname(lock), { recursive: true });
+      await writeFile(staged, mine, 'utf8');
+    });
     await link(staged, lock);
     return true;
   } catch {
-    // Somebody holds it — or there is no spool to lock.
+    // Somebody holds it — or there is nowhere to put one.
     return false;
   } finally {
     await unlink(staged).catch(() => undefined);

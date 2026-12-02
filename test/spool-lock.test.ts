@@ -112,8 +112,17 @@ describe('the drain lock — one window drains the spool at a time', () => {
     expect(await takeDrainLock(dirs, NOW, everyoneRuns)).toBeDefined();
   });
 
-  it('is not taken where there is nowhere to put it', async () => {
+  it('puts its folder back when it is gone: without a lock nothing drains, and the list would freeze until the window reloads', async () => {
     rmSync(dirs.locks, { recursive: true, force: true });
+    const lock = await takeDrainLock(dirs, NOW, everyoneRuns);
+    expect(lock).toBeDefined();
+    expect(readdirSync(dirs.locks)).toEqual(['drain']);
+  });
+
+  it('is not taken where its folder cannot be made', async () => {
+    rmSync(dirs.locks, { recursive: true, force: true });
+    // A file where the folder should be.
+    writeFileSync(dirs.locks, '');
     expect(await takeDrainLock(dirs, NOW, everyoneRuns)).toBeUndefined();
   });
 });
