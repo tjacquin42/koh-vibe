@@ -36,6 +36,20 @@ export function placeAt(at: Point, width: number, height: number, win: { width: 
     : { bottom: win.height - at.y, left, maxHeight: above, transformOrigin: 'bottom left' };
 }
 
+/**
+ * Where a box `width` × `height` goes by the button that opened it: under it,
+ * or above when there is more room there, right-aligned on the button but never
+ * past the window's left edge either (15/11) — scrolling inside if it must.
+ */
+export function placeBeside(anchor: { top: number; bottom: number; right: number }, width: number, height: number, win: { width: number; height: number }): CSSProperties {
+  const below = win.height - anchor.bottom - GAP - MARGIN;
+  const above = anchor.top - GAP - MARGIN;
+  const right = Math.min(Math.max(MARGIN, win.width - anchor.right), Math.max(MARGIN, win.width - MARGIN - width));
+  return opensDown(height, below, above)
+    ? { top: anchor.bottom + GAP, right, maxHeight: below }
+    : { bottom: win.height - anchor.top + GAP, right, maxHeight: above, transformOrigin: 'bottom right' };
+}
+
 export function Popover({
   label,
   onClose,
@@ -62,20 +76,9 @@ export function Popover({
     }
     const anchor = el?.parentElement?.getBoundingClientRect();
     if (el === null || anchor === undefined) return;
-    const h = window.innerHeight;
-    const below = h - anchor.bottom - GAP - MARGIN;
-    const above = anchor.top - GAP - MARGIN;
-    const height = el.scrollHeight;
-    // Right-aligned on its button, but never past the window's left edge either (15/11).
     // Its layout width: the opening animation scales it down a little, and a width read
     // through it left the box a few pixels past the window's left edge (21/11).
-    const width = el.offsetWidth;
-    const right = Math.min(Math.max(MARGIN, window.innerWidth - anchor.right), Math.max(MARGIN, window.innerWidth - MARGIN - width));
-    setPlace(
-      opensDown(height, below, above)
-        ? { top: anchor.bottom + GAP, right, maxHeight: below }
-        : { bottom: h - anchor.top + GAP, right, maxHeight: above, transformOrigin: 'bottom right' },
-    );
+    setPlace(placeBeside(anchor, el.offsetWidth, el.scrollHeight, { width: window.innerWidth, height: window.innerHeight }));
   }, [at]);
   // The latest `onClose`, read when an event comes: callers pass a new function at each
   // render, and listening again at each snapshot would add and remove five listeners for nothing.

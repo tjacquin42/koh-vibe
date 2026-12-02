@@ -25,7 +25,7 @@ import { translator } from '../src/i18n';
 import { cx } from '../src/lib/cx';
 import { menuBusyKey, menuContext, readMenuContext } from '../src/lib/menu-context';
 import { menuPoint } from '../src/components/organisms/ContextMenu';
-import { placeAt } from '../src/components/molecules/Popover';
+import { placeAt, placeBeside } from '../src/components/molecules/Popover';
 import { NOW, testCtx } from './ctx';
 
 const html = (el: ReactElement): string => renderToStaticMarkup(el);
@@ -291,6 +291,24 @@ describe('the right-click menu’s place (21/11)', () => {
   it('from the keyboard, opens under the row rather than at the window’s corner', () => {
     expect(menuPoint({ clientX: 0, clientY: 0 }, { left: 10, bottom: 50 })).toEqual({ x: 22, y: 50 });
     expect(menuPoint({ clientX: 70, clientY: 90 }, { left: 10, bottom: 50 })).toEqual({ x: 70, y: 90 });
+  });
+});
+
+describe('a popover by its button', () => {
+  const win = { width: 300, height: 600 };
+  const button = { top: 100, bottom: 124, right: 280 };
+  it('opens under the button, right-aligned on it, with the room below as its height', () => {
+    expect(placeBeside(button, 200, 150, win)).toEqual({ top: 128, right: 20, maxHeight: 600 - 124 - 4 - 8 });
+  });
+  it('opens above when it does not fit below and there is more room above', () => {
+    const low = { top: 500, bottom: 524, right: 280 };
+    expect(placeBeside(low, 200, 300, win)).toEqual({ bottom: 104, right: 20, maxHeight: 500 - 4 - 8, transformOrigin: 'bottom right' });
+  });
+  it('is held inside the window by the left edge, when right-aligned it would stick out', () => {
+    expect(placeBeside({ top: 100, bottom: 124, right: 120 }, 250, 150, win).right).toBe(300 - 8 - 250);
+  });
+  it('keeps its margin from the right edge when the button is against it', () => {
+    expect(placeBeside({ top: 100, bottom: 124, right: 300 }, 100, 150, win).right).toBe(8);
   });
 });
 
