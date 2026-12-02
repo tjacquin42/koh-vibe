@@ -12,9 +12,8 @@ interface GaugeProps {
   span: number;
 }
 
-/** A limit's bar, with its pace mark where there is a reset to go by. */
-function LimitMeter({ ctx, label, w, span }: GaugeProps) {
-  const g = gaugeOf(w, ctx.now);
+/** A limit's bar, as `gaugeOf` reads it, with its pace mark where there is a reset to go by. */
+function LimitMeter({ ctx, label, w, span, g }: GaugeProps & { g: ReturnType<typeof gaugeOf> }) {
   const pace = pacePercent(w.resetsAt, span, ctx.now);
   return <Meter label={label} percent={g.percent} tone={g.tone} pace={pace} paceLabel={pace === undefined ? undefined : ctx.t('usage.pace', { p: Math.round(pace) })} />;
 }
@@ -30,7 +29,7 @@ export function Gauge(props: GaugeProps) {
         <span>{label}</span>
         <span className="mono">{g.percent} %</span>
       </div>
-      <LimitMeter {...props} />
+      <LimitMeter {...props} g={g} />
       {g.resetsAt !== undefined && <span className="g-l2">{t('usage.resetAt', { when: formatWhen(g.resetsAt, now, language), d: formatAge(g.resetsAt - now, t) })}</span>}
     </div>
   );
@@ -43,7 +42,7 @@ export function LineGauge(props: GaugeProps) {
   return (
     <div className="lgauge">
       <span className="lg-l">{label}</span>
-      <LimitMeter {...props} />
+      <LimitMeter {...props} g={g} />
       <span className="mono lg-p">{g.percent} %</span>
       <span className="lg-r">{g.resetsAt !== undefined ? formatAge(g.resetsAt - ctx.now, ctx.t) : ''}</span>
     </div>

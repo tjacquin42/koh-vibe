@@ -3,6 +3,7 @@ import type { ViewCtx } from '../../context';
 import { formatAge } from '../../format';
 import { Icon } from '../atoms/Icon';
 import { IconButton } from '../atoms/IconButton';
+import { ListBar } from '../molecules/ListBar';
 import { Popover } from '../molecules/Popover';
 import { TidyRules } from '../molecules/TidyRules';
 
@@ -27,72 +28,69 @@ export function CloudBar({ ctx, what, at }: { ctx: ViewCtx; what: 'artifacts' | 
   const working = reading || tidying;
   const label = tidying ? t('tidy.running') : reading ? t('cloud.refreshing') : tidy !== undefined ? t('tidy.button') : t('cloud.refresh');
   return (
-    <div className="cloudbar">
-      <span>{at === undefined ? t('cloud.never') : t('cloud.age', { age: formatAge(now - at, t) })}</span>
-      <span className="cloudbar-act">
-        <button
-          type="button"
-          className={`btn-ghost${working ? ' busy' : ''}`}
-          disabled={working}
-          aria-busy={working}
-          aria-expanded={asking}
-          onClick={() => {
-            if (tidy === undefined) refresh();
-            else if (tidy.ask) setAsking(true);
-            else runTidy();
-          }}
-        >
-          <Icon name={tidy !== undefined ? 'tidy' : 'resume'} /> {label}
-        </button>
-        {/* The tidying rules, at hand where they serve (15/11) — no longer in the settings. */}
-        {tidy !== undefined && <IconButton icon="doc" label={t('tidy.rulesTitle')} expanded={rules} onClick={() => setRules((r) => !r)} />}
-        {rules && tidy !== undefined && (
-          <Popover label={t('tidy.rulesTitle')} onClose={() => setRules(false)}>
-            <div className="pop-body">
-              <b className="pop-title">{t('tidy.rulesTitle')}</b>
-              <TidyRules
-                t={t}
-                rules={tidy.rules}
-                onAdd={() => {
-                  setRules(false);
-                  void ctx.act({ kind: 'tidy.rules', mode: 'add' });
-                }}
-                onOpen={() => {
-                  setRules(false);
-                  void ctx.act({ kind: 'tidy.rules', mode: 'open' });
-                }}
-              />
-            </div>
-          </Popover>
-        )}
-        {asking && tidy !== undefined && (
-          <Popover label={t('tidy.title')} onClose={() => setAsking(false)}>
-            <TidyAsk
-              ctx={ctx}
+    <ListBar lead={at === undefined ? t('cloud.never') : t('cloud.age', { age: formatAge(now - at, t) })}>
+      <button
+        type="button"
+        className={`btn-ghost${working ? ' busy' : ''}`}
+        disabled={working}
+        aria-busy={working}
+        aria-expanded={asking}
+        onClick={() => {
+          if (tidy === undefined) refresh();
+          else if (tidy.ask) setAsking(true);
+          else runTidy();
+        }}
+      >
+        <Icon name={tidy !== undefined ? 'tidy' : 'resume'} /> {label}
+      </button>
+      {/* The tidying rules, at hand where they serve (15/11) — no longer in the settings. */}
+      {tidy !== undefined && <IconButton icon="doc" label={t('tidy.rulesTitle')} expanded={rules} onClick={() => setRules((r) => !r)} />}
+      {rules && tidy !== undefined && (
+        <Popover label={t('tidy.rulesTitle')} onClose={() => setRules(false)}>
+          <div className="pop-body">
+            <b className="pop-title">{t('tidy.rulesTitle')}</b>
+            <TidyRules
+              t={t}
               rules={tidy.rules}
-              onRun={(dontAsk) => {
-                setAsking(false);
-                if (dontAsk) void ctx.act({ kind: 'tidy.settings', ask: false });
-                runTidy();
-              }}
-              onAddRule={() => {
-                setAsking(false);
+              onAdd={() => {
+                setRules(false);
                 void ctx.act({ kind: 'tidy.rules', mode: 'add' });
               }}
-              onOpenRules={() => {
-                setAsking(false);
+              onOpen={() => {
+                setRules(false);
                 void ctx.act({ kind: 'tidy.rules', mode: 'open' });
               }}
-              onListOnly={() => {
-                setAsking(false);
-                refresh();
-              }}
-              onCancel={() => setAsking(false)}
             />
-          </Popover>
-        )}
-      </span>
-    </div>
+          </div>
+        </Popover>
+      )}
+      {asking && tidy !== undefined && (
+        <Popover label={t('tidy.title')} onClose={() => setAsking(false)}>
+          <TidyAsk
+            ctx={ctx}
+            rules={tidy.rules}
+            onRun={(dontAsk) => {
+              setAsking(false);
+              if (dontAsk) void ctx.act({ kind: 'tidy.settings', ask: false });
+              runTidy();
+            }}
+            onAddRule={() => {
+              setAsking(false);
+              void ctx.act({ kind: 'tidy.rules', mode: 'add' });
+            }}
+            onOpenRules={() => {
+              setAsking(false);
+              void ctx.act({ kind: 'tidy.rules', mode: 'open' });
+            }}
+            onListOnly={() => {
+              setAsking(false);
+              refresh();
+            }}
+            onCancel={() => setAsking(false)}
+          />
+        </Popover>
+      )}
+    </ListBar>
   );
 }
 

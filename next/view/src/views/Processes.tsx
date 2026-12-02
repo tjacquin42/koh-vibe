@@ -3,6 +3,7 @@ import { toneOf } from '../format';
 import { Dot } from '../components/atoms/Icon';
 import { IconButton } from '../components/atoms/IconButton';
 import { SessionName } from '../components/atoms/SessionName';
+import { ListBar } from '../components/molecules/ListBar';
 import { Section } from '../components/molecules/Section';
 import { ProcessRow } from '../components/organisms/ProcessRow';
 
@@ -18,13 +19,10 @@ export function ProcessesTab({ ctx }: { ctx: ViewCtx }) {
       {sessions.length === 0 ? (
         <p className="hint pad">{t('processes.none')}</p>
       ) : (
-        <div className="cloudbar proc-bar">
-          <span />
-          <span className="cloudbar-act">
-            <IconButton icon="unfoldAll" label={t('processes.unfoldAll')} onClick={() => ctx.setFolded(keys, false)} />
-            <IconButton icon="foldAll" label={t('processes.foldAll')} onClick={() => ctx.setFolded(keys, true)} />
-          </span>
-        </div>
+        <ListBar className="proc-bar">
+          <IconButton icon="unfoldAll" label={t('processes.unfoldAll')} onClick={() => ctx.setFolded(keys, false)} />
+          <IconButton icon="foldAll" label={t('processes.foldAll')} onClick={() => ctx.setFolded(keys, true)} />
+        </ListBar>
       )}
       {sessions.map((s) => {
         const list = procs.bySession[s.id] ?? [];
