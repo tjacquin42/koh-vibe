@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { opensDown } from '../../lib/place';
 
 /**
  * What an icon is, said shortly after the pointer rests on it (14/11): any
@@ -16,6 +17,8 @@ const textOf = (el: Element): string | null => el.getAttribute('data-tip') ?? el
 const GAP = 6;
 /** Room kept between a tip and the window's edge. */
 const MARGIN = 6;
+/** A line of the tip's text with its padding and border: the room it needs, known before it is drawn. */
+const TIP_HEIGHT = 28;
 
 export function TipLayer() {
   const [tip, setTip] = useState<{ text: string; style: CSSProperties; centre: number } | undefined>();
@@ -46,8 +49,8 @@ export function TipLayer() {
         const text = textOf(el);
         if (text === null || text === '' || !el.isConnected) return;
         const r = el.getBoundingClientRect();
-        const below = r.bottom + GAP + 28 < window.innerHeight;
-        setTip({ text, centre: r.left + r.width / 2, style: below ? { top: r.bottom + GAP } : { bottom: window.innerHeight - r.top + GAP } });
+        const down = opensDown(TIP_HEIGHT, window.innerHeight - r.bottom - GAP, r.top - GAP);
+        setTip({ text, centre: r.left + r.width / 2, style: down ? { top: r.bottom + GAP } : { bottom: window.innerHeight - r.top + GAP } });
       }, DELAY_MS);
     };
     document.addEventListener('pointerover', over);

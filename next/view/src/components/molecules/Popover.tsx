@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { cx } from '../../lib/cx';
+import { opensDown } from '../../lib/place';
 
 /**
  * A small window floating by the button that opened it, over whatever is
@@ -28,7 +29,7 @@ export interface Point {
 export function placeAt(at: Point, width: number, height: number, win: { width: number; height: number }): CSSProperties {
   const below = win.height - at.y - MARGIN;
   const above = at.y - MARGIN;
-  const down = height <= below || below >= above;
+  const down = opensDown(height, below, above);
   const left = at.x + width <= win.width - MARGIN ? at.x : Math.max(MARGIN, at.x - width);
   return down
     ? { top: at.y, left, maxHeight: below, transformOrigin: 'top left' }
@@ -71,7 +72,7 @@ export function Popover({
     const width = el.offsetWidth;
     const right = Math.min(Math.max(MARGIN, window.innerWidth - anchor.right), Math.max(MARGIN, window.innerWidth - MARGIN - width));
     setPlace(
-      height <= below || below >= above
+      opensDown(height, below, above)
         ? { top: anchor.bottom + GAP, right, maxHeight: below }
         : { bottom: h - anchor.top + GAP, right, maxHeight: above, transformOrigin: 'bottom right' },
     );
