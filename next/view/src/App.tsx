@@ -6,6 +6,7 @@ import { answered, expire, onSnapshot, startBusy, type Busy } from './busy';
 import type { ViewCtx } from './context';
 import { sampleSheet, sampleSnapshot } from './fixture';
 import { folderIndex } from './format';
+import { useNotices } from './hooks/useNotices';
 import { useNow } from './hooks/useNow';
 import { translator } from './i18n';
 import { showStoredTheme } from './lib/theme';
@@ -24,19 +25,9 @@ interface State {
   snapshot: Snapshot;
 }
 
-/** Why a click on a closed conversation brought nothing back, by conversation. */
-type Notices = ReadonlyMap<string, Exclude<ReopenOutcome, 'v1'>>;
-
 /** How long such a notice stays under its row, and a toast at the bottom. */
 const NOTICE_MS = 8_000;
 const TOAST_MS = 6_000;
-
-function without<K, V>(map: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V> {
-  if (!map.has(key)) return map;
-  const next = new Map(map);
-  next.delete(key);
-  return next;
-}
 
 /** Outside the editor there is no host: the page shows a sample, and `?surface=cockpit` the cockpit. */
 function previewState(): State {
@@ -62,7 +53,8 @@ export function App({ bridge }: { bridge: Bridge }) {
   });
   // Conversations being opened: their row spins until they are (reopen.ts).
   const [reopening, setReopening] = useState<Reopening>(() => new Map());
-  const [notices, setNotices] = useState<Notices>(() => new Map());
+  // Why a click on a closed conversation brought nothing back, by conversation.
+  const { notices, show: showNotice, clear: clearNotice } = useNotices<Exclude<ReopenOutcome, 'v1'>>(NOTICE_MS);
   // The cockpit's sheet: which conversation it shows (organisms/SessionSheet.tsx).
   const [sheet, setSheet] = useState<string | undefined>();
   // Actions waiting for the host's answer, by request number.
@@ -119,15 +111,14 @@ export function App({ bridge }: { bridge: Bridge }) {
           // Nothing is on its way: stop the spinner now and say why, for a while.
           const { sessionId, outcome } = m;
           setReopening((r) => stopReopening(r, sessionId));
-          setNotices((n) => new Map(n).set(sessionId, outcome));
-          window.setTimeout(() => setNotices((n) => without(n, sessionId)), NOTICE_MS);
+          showNotice(sessionId, outcome);
           return;
         }
       }
     });
     bridge.post({ type: 'ready' });
     return off;
-  }, [bridge, settle]);
+  }, [bridge, settle, showNotice]);
 
   const surface = state?.context.surface;
 
@@ -200,10 +191,10 @@ export function App({ bridge }: { bridge: Bridge }) {
   const reopen = useCallback(
     (sessionId: string) => {
       awaitOpen(sessionId);
-      setNotices((n) => without(n, sessionId));
+      clearNotice(sessionId);
       bridge.post({ type: 'reopenClosed', sessionId });
     },
-    [bridge, awaitOpen],
+    [bridge, awaitOpen, clearNotice],
   );
 
   // The caps of busy.ts need a clock only while something is busy.

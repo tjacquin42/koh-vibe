@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { MAX_TITLE, type Action } from '../../../../src/shared/actions';
 import type { ArtifactView } from '../../../../src/shared/protocol';
 import type { ViewCtx } from '../../context';
 import { formatAge } from '../../format';
+import { useFlash } from '../../hooks/useFlash';
 import { cx } from '../../lib/cx';
 import { startDrag } from '../../lib/dnd';
 import { menuContext } from '../../lib/menu-context';
@@ -37,15 +38,10 @@ export function ArtifactRow({ ctx, a, dnd, landed = false }: { ctx: ViewCtx; a: 
     return ctx.track(a.slug, ctx.act(action));
   };
   // The folder of conversations it was just filed in, said on the row for a moment (16/11).
-  const [filedIn, setFiledIn] = useState<string | undefined>();
-  const filedTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(filedTimer.current), []);
+  const [filedIn, flashFiledIn] = useFlash<string>(FILED_MS);
   const fileIn = (folder: { id: string; name: string }): void => {
     void run({ kind: 'artifact.folder', slug: a.slug, title: a.title, folder: folder.id }).then((r) => {
-      if (!r.ok) return;
-      setFiledIn(folder.name);
-      window.clearTimeout(filedTimer.current);
-      filedTimer.current = window.setTimeout(() => setFiledIn(undefined), FILED_MS);
+      if (r.ok) flashFiledIn(folder.name);
     });
   };
   return (

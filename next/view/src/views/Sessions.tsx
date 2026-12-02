@@ -3,6 +3,7 @@ import type { FolderView } from '../../../src/shared/protocol';
 import type { ViewCtx } from '../context';
 import { UNFILED } from '../format';
 import { useDragScroll } from '../hooks/useDragScroll';
+import { LANDED_MS, useFlash } from '../hooks/useFlash';
 import { useFlip } from '../hooks/useFlip';
 import { revealRow } from '../lib/reveal';
 import { revealStep } from '../sections';
@@ -23,14 +24,9 @@ export function SessionsTab({ ctx }: { ctx: ViewCtx }) {
   const closed = snapshot.closed.filter((c) => !byId.has(c.sessionId));
   const [drag, setDrag] = useState<Drag | undefined>();
   // An artifact dropped on another folder shows where it landed, a moment (16/11).
-  const [landed, setLanded] = useState<string | undefined>();
-  const landedTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(landedTimer.current), []);
+  const [landed, flashLanded] = useFlash<string>(LANDED_MS);
   const land = (slug: string): void => {
-    if (!ctx.animate) return;
-    setLanded(slug);
-    window.clearTimeout(landedTimer.current);
-    landedTimer.current = window.setTimeout(() => setLanded(undefined), 1_500);
+    if (ctx.animate) flashLanded(slug);
   };
   // Rows slide to where they now belong (hooks/useFlip.ts) — under the Animations setting.
   const root = useRef<HTMLDivElement>(null);

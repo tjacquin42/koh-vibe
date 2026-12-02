@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { ViewCtx } from '../context';
 import { useDragScroll } from '../hooks/useDragScroll';
+import { LANDED_MS, useFlash } from '../hooks/useFlash';
 import { artifactSections, placeIn } from '../sections';
 import { Icon } from '../components/atoms/Icon';
 import { Section } from '../components/molecules/Section';
@@ -10,16 +11,13 @@ import { CloudBar } from '../components/organisms/CloudBar';
 import { NewProject } from '../components/organisms/NewProject';
 import { ProjectSection } from '../components/organisms/ProjectSection';
 
-/** How long what just landed is marked: the time for the list to come back with it, and for its motion to play. */
-const LANDED_MS = 1_500;
-
 export function ArtifactsTab({ ctx }: { ctx: ViewCtx }) {
   const { t, snapshot } = ctx;
   const items = snapshot.artifacts?.items ?? [];
   // Artifacts move between projects by being dragged there (16/11) — onto a
   // project, onto « Other » to leave theirs, or onto « New project ».
   const [drag, setDrag] = useState<ArtifactDrag | undefined>();
-  const [landed, setLanded] = useState<ArtifactDrag | undefined>();
+  const [landed, flashLanded] = useFlash<ArtifactDrag>(LANDED_MS);
   // The projects as they are dragged (21/11), by their heading: shown at once, before the host writes it back.
   const [moving, setMoving] = useState<string | undefined>();
   const saved = snapshot.artifacts?.order;
@@ -27,8 +25,6 @@ export function ArtifactsTab({ ctx }: { ctx: ViewCtx }) {
   const savedKey = (saved ?? []).join('\n');
   const [placed, setPlaced] = useState<{ order: string[]; over: string } | undefined>();
   const order = placed !== undefined && placed.over === savedKey ? placed.order : (saved ?? []);
-  const landedTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(landedTimer.current), []);
   // Dragging near the list's top or bottom edge scrolls it: the projects are many (hooks/useDragScroll.ts).
   const root = useRef<HTMLDivElement>(null);
   useDragScroll(root, drag !== undefined || moving !== undefined);
@@ -44,11 +40,7 @@ export function ArtifactsTab({ ctx }: { ctx: ViewCtx }) {
       file: (d, project) => {
         setDrag(undefined);
         // Little motion in this tab, on purpose: only where it landed shows, a moment — and nothing with animations off.
-        if (ctx.animate) {
-          setLanded({ slug: d.slug, project: project ?? undefined });
-          window.clearTimeout(landedTimer.current);
-          landedTimer.current = window.setTimeout(() => setLanded(undefined), LANDED_MS);
-        }
+        if (ctx.animate) flashLanded({ slug: d.slug, project: project ?? undefined });
         void ctx.track(d.slug, ctx.act({ kind: 'artifact.project', slugs: [d.slug], project }));
       },
       moving,
@@ -61,7 +53,7 @@ export function ArtifactsTab({ ctx }: { ctx: ViewCtx }) {
         void ctx.act({ kind: 'artifact.orderProjects', order: next });
       },
     }),
-    [drag, landed, moving, named.join('\n'), savedKey, ctx],
+    [drag, landed, flashLanded, moving, named.join('\n'), savedKey, ctx],
   );
   const bar = <CloudBar ctx={ctx} what="artifacts" at={snapshot.artifacts?.at} />;
   if (items.length === 0) {

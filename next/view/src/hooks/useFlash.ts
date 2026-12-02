@@ -1,0 +1,24 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+/** How long what just landed is marked: the time for the list to come back with it, and for its motion to play. */
+export const LANDED_MS = 1_500;
+
+/**
+ * A value that shows for a moment and goes by itself — where something just
+ * landed, where it was just filed. `flash` again before it has gone starts
+ * the moment over, so an earlier one never cuts the later one short.
+ */
+export function useFlash<T>(ms: number): [T | undefined, (value: T) => void] {
+  const [value, setValue] = useState<T | undefined>();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const flash = useCallback(
+    (next: T): void => {
+      setValue(next);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setValue(undefined), ms);
+    },
+    [ms],
+  );
+  return [value, flash];
+}
