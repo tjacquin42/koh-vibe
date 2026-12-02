@@ -44,13 +44,9 @@ import { Reopening } from './ui/reopening';
 import { showBusy } from './ui/busy';
 import { dropEndedWithoutTranscript, ensureDirs, hideSession, pruneRejected, readSession, readSessions, removeSession, writeSession } from './spool/persist';
 import { appendLocalEvent, SpoolWatcher } from './spool/watcher';
-import {
-  applyDrop, colorGroupCommand, createGroupCommand, deleteGroupCommand, fileArtifactsCommand, fileSessionCommand,
-  renameGroupCommand, reorderGroupsCommand, runGroupAction,
-} from './groups/commands';
-import { colorChoice, GROUP_COLORS, NO_COLOR_LABEL } from './ui/colors';
+import { applyDrop, createGroupCommand, fileArtifactsCommand, fileSessionCommand, reorderGroupsCommand, runGroupAction } from './groups/commands';
 import { readGroups } from './groups/store';
-import { addRulePrompt, ensureRulesFile } from './groups/rules';
+import { registerFolderCommands } from './ui/folder-commands';
 import { isFiled } from './groups/model';
 import { searchItems, type SearchItem } from './ui/search';
 import { artifactUrl } from './artifacts/model';
@@ -1313,30 +1309,8 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       terminal.sendText(`node "${installScript}" --uninstall`);
       terminal.show();
     }),
-    // The three folder commands share the same net: runGroupAction
-    // (groups/commands.ts) turns everything the decision throws — in
-    // particular the empty name, which createGroup/renameGroup deliberately
-    // reject — into a displayed message, never into an unhandled stack trace.
     vscode.commands.registerCommand('kohVibe.newSession', () => newSession(undefined)),
     vscode.commands.registerCommand('kohVibe.newSessionInGroup', (node: unknown) => newSession(groupIdOfNode(node))),
-    // A folder's rules (groups/rules.ts): added by a conversation opened for
-    // it — filed in the folder, the skill named — or written by hand.
-    vscode.commands.registerCommand('kohVibe.addFolderRule', async (node: unknown) => {
-      const id = groupIdOfNode(node);
-      const group = id === undefined ? undefined : (await readGroups(groupsPath)).groups.find((g) => g.id === id);
-      if (group !== undefined) await newSession(group.id, addRulePrompt(group.name, group.id));
-    }),
-    vscode.commands.registerCommand('kohVibe.openFolderRules', async (node: unknown) => {
-      const id = groupIdOfNode(node);
-      const group = id === undefined ? undefined : (await readGroups(groupsPath)).groups.find((g) => g.id === id);
-      if (group === undefined) return;
-      try {
-        const path = await ensureRulesFile(home, group.id, group.name);
-        await vscode.window.showTextDocument(vscode.Uri.file(path));
-      } catch {
-        void vscode.window.showErrorMessage(vscode.l10n.t('Koh-Vibe: could not open the rules of « {0} ».', group.name));
-      }
-    }),
     // A search over everything the Sessions view lists, its folders' artifacts,
     // and the recently closed conversations. A tree view has no text field of
     // its own: the quick pick is the search box VSCode offers.
@@ -1369,27 +1343,6 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
       const filed = folderArtifactOfNode(node);
       if (filed === undefined) return;
       await fileArtifacts([{ slug: filed.slug, title: '' }], undefined);
-    }),
-    vscode.commands.registerCommand('kohVibe.newGroup', async () => {
-      const label = await vscode.window.showInputBox({
-        prompt: vscode.l10n.t('Folder name'),
-        placeHolder: vscode.l10n.t('Personal'),
-      });
-      await runGroupAction(
-        () => createGroupCommand(groupsPath, label, () => randomUUID()),
-        (message) => void vscode.window.showErrorMessage(message),
-      );
-      await render();
-    }),
-    vscode.commands.registerCommand('kohVibe.renameGroup', async (node: unknown) => {
-      const id = groupIdOfNode(node);
-      if (id === undefined) return;
-      const label = await vscode.window.showInputBox({ prompt: vscode.l10n.t('New folder name') });
-      await runGroupAction(
-        () => renameGroupCommand(groupsPath, id, label),
-        (message) => void vscode.window.showErrorMessage(message),
-      );
-      await render();
     }),
     vscode.commands.registerCommand('kohVibe.refreshUsage', async () => {
       const reading = await usageRefresh.now();
@@ -1557,77 +1510,13 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
         void vscode.window.showErrorMessage(vscode.l10n.t('Koh-Vibe: this conversation could not be removed.'));
       }
     }),
-    /**
-     * The folder colour picker, which shows each colour ON THE FOLDER as the
-     * highlighted entry moves.
-     *
-     * A built `QuickPick` rather than `showQuickPick`, for that one reason:
-     * only the built form reports the entry under the cursor before anything
-     * is confirmed. And it is needed, because a list of colour NAMES is the
-     * only list VSCode can render — quick pick labels take codicons but never
-     * a colour, so nothing in the list itself can show what "Indigo" looks
-     * like under the current theme. The folder shows it instead.
-     *
-     * The preview writes nothing: it is an overlay held by the view
-     * (ui/colors.ts), so closing the list without choosing restores what the
-     * folder held, and no other window ever sees it.
-     */
-    vscode.commands.registerCommand('kohVibe.colorGroup', async (node: unknown) => {
-      const id = groupIdOfNode(node);
-      if (id === undefined) return;
-      const items: vscode.QuickPickItem[] = [
-        { label: NO_COLOR_LABEL },
-        ...GROUP_COLORS.map((c) => ({ label: c.label })),
-      ];
-      const picker = vscode.window.createQuickPick();
-      picker.items = items;
-      picker.placeholder = vscode.l10n.t('Folder colour');
-      // Opens on the colour the folder already has, so the list says what it
-      // is today before saying what it could be.
-      const current = (await readGroups(groupsPath)).groups.find((g) => g.id === id)?.color;
-      const currentLabel = GROUP_COLORS.find((c) => c.id === current)?.label ?? NO_COLOR_LABEL;
-      picker.activeItems = items.filter((i) => i.label === currentLabel);
-      // The accepted label, and nothing else: every way out of the list that is
-      // not a choice — Escape, a click elsewhere — leaves this `undefined`,
-      // which `colorChoice` already reads as "closed without choosing".
-      let accepted: string | undefined;
-      picker.onDidChangeActive((active) => {
-        const seen = colorChoice(active[0]?.label);
-        // A label the palette does not know previews nothing rather than
-        // clearing the folder, the same rule `colorChoice` applies to a choice.
-        if (seen.kind === 'set') tree.setPreview(id, seen.color);
-      });
-      picker.onDidAccept(() => {
-        accepted = picker.selectedItems[0]?.label;
-        picker.hide();
-      });
-      await new Promise<void>((resolve) => {
-        picker.onDidHide(() => {
-          picker.dispose();
-          resolve();
-        });
-        picker.show();
-      });
-      // Before the write, and on every road out: the folder goes back to what
-      // it holds, and the write below — if there is one — is what changes it.
-      tree.clearPreview();
-      // Closing the list erases nothing: the distinction lives in colorChoice.
-      const choice = colorChoice(accepted);
-      if (choice.kind === 'cancel') return;
-      await runGroupAction(
-        () => colorGroupCommand(groupsPath, id, choice.color),
-        (message) => void vscode.window.showErrorMessage(message),
-      );
-      await render();
-    }),
-    vscode.commands.registerCommand('kohVibe.deleteGroup', async (node: unknown) => {
-      const id = groupIdOfNode(node);
-      if (id === undefined) return;
-      await runGroupAction(
-        () => deleteGroupCommand(groupsPath, id),
-        (message) => void vscode.window.showErrorMessage(message),
-      );
-      await render();
+    ...registerFolderCommands({
+      groupsPath,
+      home,
+      render,
+      newSession,
+      preview: { set: (id, color) => tree.setPreview(id, color), clear: () => tree.clearPreview() },
+      newId: () => randomUUID(),
     }),
   );
 

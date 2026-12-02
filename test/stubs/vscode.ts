@@ -261,6 +261,58 @@ export const ProgressLocation = { SourceControl: 1, Window: 10, Notification: 15
  */
 export const quickPick: { choose: (items: readonly unknown[]) => unknown } = { choose: () => undefined };
 
+/**
+ * A quick pick built by hand (`createQuickPick`), driven by the test as the
+ * user would drive it: the entry under the cursor moves, then one is taken —
+ * or the list is closed without choosing.
+ */
+export class StubQuickPick {
+  items: Array<{ label: string }> = [];
+  activeItems: Array<{ label: string }> = [];
+  selectedItems: Array<{ label: string }> = [];
+  placeholder: string | undefined;
+  shown = false;
+  private readonly active = new EventEmitter<Array<{ label: string }>>();
+  private readonly accepted = new EventEmitter<void>();
+  private readonly hidden = new EventEmitter<void>();
+  readonly onDidChangeActive = this.active.event;
+  readonly onDidAccept = this.accepted.event;
+  readonly onDidHide = this.hidden.event;
+
+  show(): void {
+    this.shown = true;
+  }
+
+  hide(): void {
+    this.shown = false;
+    this.hidden.fire();
+  }
+
+  dispose(): void {
+    this.shown = false;
+  }
+
+  /** The cursor rests on an entry. */
+  highlight(label: string): void {
+    this.activeItems = this.items.filter((i) => i.label === label);
+    this.active.fire(this.activeItems);
+  }
+
+  /** Enter on an entry. */
+  accept(label: string): void {
+    this.selectedItems = this.items.filter((i) => i.label === label);
+    this.accepted.fire();
+  }
+
+  /** Escape, or a click elsewhere. */
+  escape(): void {
+    this.hide();
+  }
+}
+
+/** Every quick pick built so far, newest last. */
+export const quickPicks: StubQuickPick[] = [];
+
 /** What an output channel was told, line by line, by channel name. */
 export const outputLines = new Map<string, string[]>();
 
@@ -284,6 +336,12 @@ export const window = {
   showErrorMessage: async (..._args: unknown[]): Promise<string | undefined> => undefined,
   setStatusBarMessage: (..._args: unknown[]): { dispose: () => void } => ({ dispose: () => undefined }),
   showInputBox: async (..._args: unknown[]): Promise<string | undefined> => undefined,
+  createQuickPick: (): StubQuickPick => {
+    const pick = new StubQuickPick();
+    quickPicks.push(pick);
+    return pick;
+  },
+  showTextDocument: async (..._args: unknown[]): Promise<undefined> => undefined,
   showQuickPick: async (items: readonly unknown[] | Promise<readonly unknown[]>, _options?: unknown): Promise<unknown> =>
     quickPick.choose(await items),
   createOutputChannel: (name: string) => ({
