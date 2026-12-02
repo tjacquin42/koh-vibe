@@ -15,7 +15,8 @@ import { ProcessesTree, orphanOfNode } from './ui/process-tree';
 import { mergeDormant, readEditorMemento, readStateItem, shownSession } from './claude/dormant';
 import { WindowTabs } from './claude/window-tabs';
 import { CLAUDE_STATE_KEY, findTranscript, listingFolder, parseHiddenSessionIds, sessionListedIn } from './claude/listed';
-import { isClaudeTabAt, revealTabAt, sessionOfClaudeTab } from './claude/reveal';
+import { revealTabAt } from './claude/reveal';
+import { ActiveRow } from './claude/active-row';
 import { expire, temporaryToExpire } from './store/temporary';
 import { visibleSessions } from './store/visible';
 import { openSessions } from './store/open';
@@ -790,61 +791,33 @@ export async function activate(context: vscode.ExtensionContext, views: ViewHost
    * simply stops matching.
    */
   const openedHere = new OpenedHere();
-  let lastRevealed: string | undefined;
-  /**
-   * The reverse gesture of clicking a row: the tab the user just chose points
-   * to its conversation on the dashboard.
-   *
-   * `select` without `focus`: the cursor must stay where one is typing.
-   * Showing where one is is the whole point; stealing the keyboard on every
-   * tab change is not.
-   *
-   * Nothing happens when the active tab is not a conversation, nor when the
-   * memento — the only table that links a tab to its session — does not yet
-   * know how to name it: better to select nothing than the wrong row.
-   */
-  const revealActiveSession = (): void => {
-    // A hidden view has nothing to show, and `reveal` would unfold it.
-    if (!view.visible) return;
-    const groups = vscode.window.tabGroups.all;
-    const group = groups.indexOf(vscode.window.tabGroups.activeTabGroup);
-    const current = vscode.window.tabGroups.activeTabGroup.activeTab;
-    const index = current === undefined ? -1 : vscode.window.tabGroups.activeTabGroup.tabs.indexOf(current);
-    // What was opened by this window itself first, the memento next —
-    // deduplicated by session, so that a fresh entry replaces its own rather
-    // than competing with it and creating a false ambiguity.
-    const learned = openedHere.entries();
-    const learnedIds = new Set(learned.map((e) => e.sessionId));
-    const tabs = [...learned, ...windowTabs.memento.filter((m) => !learnedIds.has(m.sessionId))];
-    const at = group < 0 || index < 0 ? undefined : { group, index };
-    const resolved = at === undefined ? undefined : sessionOfClaudeTab(tabs, groups, at);
-    // `undefined` as soon as the active tab is not a conversation: this is
-    // what leaves the wait open for as long as the requested panel takes to
-    // appear.
-    const active =
-      at !== undefined && current !== undefined && isClaudeTabAt(groups, at)
-        ? { title: current.label, group, index }
-        : undefined;
-    const id = openedHere.observe(resolved, active, Date.now());
-    if (id === undefined) {
-      // Start over: coming back to the tab after a detour through a file must
-      // re-select its row, even if nothing moved in between.
-      lastRevealed = undefined;
-      return;
-    }
-    if (id === lastRevealed) return;
-    const node = tree.nodeFor(id);
-    if (node === undefined) return;
-    lastRevealed = id;
-    void view.reveal(node, { select: true, focus: false }).then(undefined, () => undefined);
-  };
-  const onActiveTab = vscode.window.tabGroups.onDidChangeTabs(revealActiveSession);
+  // The tab the user chose points to its conversation in the list (claude/active-row.ts).
+  const activeRow = new ActiveRow(openedHere, {
+    visible: () => view.visible,
+    groups: () => vscode.window.tabGroups.all,
+    active: () => {
+      const active = vscode.window.tabGroups.activeTabGroup;
+      const group = vscode.window.tabGroups.all.indexOf(active);
+      const index = active.activeTab === undefined ? -1 : active.tabs.indexOf(active.activeTab);
+      return group < 0 || index < 0 ? undefined : { group, index };
+    },
+    memento: () => windowTabs.memento,
+    select: (id) => {
+      const node = tree.nodeFor(id);
+      if (node === undefined) return false;
+      void view.reveal(node, { select: true, focus: false }).then(undefined, () => undefined);
+      return true;
+    },
+    now: Date.now,
+  });
+  const followTab = (): void => activeRow.follow();
+  const onActiveTab = vscode.window.tabGroups.onDidChangeTabs(followTab);
   // Changing editor group changes the active tab without any tab itself
   // changing: both events are necessary.
-  const onActiveGroup = vscode.window.tabGroups.onDidChangeTabGroups(revealActiveSession);
+  const onActiveGroup = vscode.window.tabGroups.onDidChangeTabGroups(followTab);
   // And the view that opens: whatever was active before it became visible
   // triggered no event.
-  const onViewVisible = view.onDidChangeVisibility(() => revealActiveSession());
+  const onViewVisible = view.onDidChangeVisibility(followTab);
 
   // Absolute path: the terminal launched by the two commands below can have
   // any current directory, the script does not depend on it.
