@@ -58,12 +58,22 @@ export class Uri {
     return new Uri('file', '', path, '');
   }
 
+  /** A link to open outside: kept as it was written, which is what a test compares. */
+  static parse(value: string): Uri {
+    const url = new URL(value);
+    const uri = new Uri(url.protocol.replace(/:$/, ''), url.host, url.pathname, url.search.replace(/^\?/, ''));
+    uri.written = value;
+    return uri;
+  }
+
+  private written: string | undefined;
+
   get fsPath(): string {
     return this.path;
   }
 
   toString(): string {
-    return `${this.scheme}://${this.authority}${this.path}?${this.query}`;
+    return this.written ?? `${this.scheme}://${this.authority}${this.path}?${this.query}`;
   }
 }
 
@@ -120,12 +130,19 @@ export class TreeItem {
 /** Everything written to the clipboard so far, newest last. */
 export const clipboardWrites: string[] = [];
 
+/** Every link handed to the system to open, newest last. */
+export const openedUrls: string[] = [];
+
 export const env = {
   language: 'en',
   clipboard: {
     writeText: async (text: string): Promise<void> => {
       clipboardWrites.push(text);
     },
+  },
+  openExternal: async (uri: Uri): Promise<boolean> => {
+    openedUrls.push(uri.toString());
+    return true;
   },
 };
 
