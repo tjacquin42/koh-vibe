@@ -106,7 +106,7 @@ export function SidebarPage({ ctx, version, ui, updateUi }: { ctx: ViewCtx; vers
               <div className="panes">
                 {panes.panes.map((p) => (
                   <div key={p.id} {...panes.props(p)}>
-                    <TabBody ctx={ctx} tab={p.key} />
+                    {!panes.hidden(p) && <TabBody ctx={ctx} tab={p.key} />}
                   </div>
                 ))}
               </div>

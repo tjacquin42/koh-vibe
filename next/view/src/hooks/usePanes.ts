@@ -6,10 +6,11 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
  * the two side by side with a gap between them, eased to a stop. At either
  * end the section gives a little and springs back.
  *
- * The sections just left stay mounted, hidden, for a few changes more: a
+ * The sections just left keep their box, hidden, for a few changes more: a
  * trackpad gesture keeps sending its wheel events to the element it began on,
  * and one taken out of the page sent them nowhere — the next swipe did
- * nothing until a click (21/11).
+ * nothing until a click (21/11). What is in a box that is out of sight is not
+ * drawn: it would be drawn again at each snapshot for nobody.
  *
  * A change made while the last push still runs goes on from where the
  * sections are (21/11): the one coming in turns around and leaves from there,
@@ -56,6 +57,11 @@ interface Panes<T extends string> {
   /** What to draw: the ones left (each hidden once it is out), then the current one. */
   panes: readonly Pane<T>[];
   props(pane: Pane<T>): { ref(el: HTMLElement | null): void; className: string; 'aria-hidden'?: true; tabIndex: -1 };
+  /**
+   * A section that has left and is out of sight: its box stays, so a gesture that began on it still
+   * has an element to send its wheel events to, but nothing needs drawing in it.
+   */
+  hidden(pane: Pane<T>): boolean;
   /** The fingers' offset during a gesture; `ends` when there is nothing that way — it then stays put. */
   drag(dx: number, ends: boolean): void;
   /** The fingers left before a change: the section springs back. */
@@ -176,6 +182,7 @@ export function usePanes<T extends string>(selected: T, animate: boolean): Panes
         ...(leaving ? { 'aria-hidden': true as const } : {}),
       };
     },
+    hidden: (pane) => pane.id !== cur.id && gone.has(pane.id),
     drag,
     release,
     go,

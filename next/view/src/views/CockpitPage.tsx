@@ -85,7 +85,7 @@ export function CockpitPage({
             <div className="panes">
               {panes.panes.map((p) => (
                 <div key={p.id} {...panes.props(p)}>
-                  <ViewBody ctx={ctx} ui={{ ...ui.cockpit, view: p.key }} onSpan={(spanH) => set({ spanH })} />
+                  {!panes.hidden(p) && <ViewBody ctx={ctx} ui={{ ...ui.cockpit, view: p.key }} onSpan={(spanH) => set({ spanH })} />}
                 </div>
               ))}
             </div>

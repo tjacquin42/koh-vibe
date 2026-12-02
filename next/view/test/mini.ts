@@ -6,8 +6,10 @@
  * their `useState` / `useRef` / `useMemo` / `useCallback` kept between
  * renders — down to plain host nodes (a tag, its props, its children), which a
  * test then finds, reads and « clicks » by calling the prop. Effects are not
- * run (as under `renderToStaticMarkup`): what a test asks of an effect, it
- * calls itself.
+ * run by default (as under `renderToStaticMarkup`): what a test asks of an
+ * effect, it calls itself. `new Mounted(root, { effects: true })` runs them
+ * after each draw, for a hook whose behaviour lives in them (there is no DOM:
+ * refs stay empty, so only an effect that does without one can be asked).
  *
  * Meant for a test file that mocks `react` with `hooks` (see its use):
  *   vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), ...(await import('./mini')).hooks }));
@@ -34,8 +36,32 @@ interface Instance {
   next: number;
 }
 
+interface EffectCell {
+  deps: readonly unknown[] | undefined;
+  cleanup?: void | (() => void);
+}
+
 let current: Instance | undefined;
 let dirty = false;
+/** Effects met during the draw in progress, run once it is done — only for a `Mounted` that asked. */
+let queue: (() => void)[] | undefined;
+
+function sameDeps(a: readonly unknown[] | undefined, b: readonly unknown[] | undefined): boolean {
+  return a !== undefined && b !== undefined && a.length === b.length && a.every((d, k) => Object.is(d, b[k]));
+}
+
+function effect(run: () => void | (() => void), deps?: readonly unknown[]): void {
+  const i = inst();
+  const at = i.next++;
+  if (queue === undefined) return;
+  const cell = (i.cells[at] ??= { deps: undefined }) as EffectCell;
+  if (sameDeps(cell.deps, deps)) return;
+  queue.push(() => {
+    if (typeof cell.cleanup === 'function') cell.cleanup();
+    cell.deps = deps;
+    cell.cleanup = run();
+  });
+}
 
 function inst(): Instance {
   if (current === undefined) throw new Error('a hook was called outside a mini render');
@@ -74,12 +100,8 @@ export const hooks = {
   useCallback<T>(fn: T, deps: readonly unknown[]): T {
     return hooks.useMemo(() => fn, deps);
   },
-  useEffect(): void {
-    inst().next++;
-  },
-  useLayoutEffect(): void {
-    inst().next++;
-  },
+  useEffect: effect,
+  useLayoutEffect: effect,
 };
 
 const FRAGMENT = Symbol.for('react.fragment');
@@ -89,7 +111,10 @@ export class Mounted {
   private readonly instances = new Map<string, Instance>();
   tree: Child[] = [];
 
-  constructor(private readonly root: () => unknown) {
+  constructor(
+    private readonly root: () => unknown,
+    private readonly options: { effects?: boolean } = {},
+  ) {
     this.render();
   }
 
@@ -97,7 +122,13 @@ export class Mounted {
   render(): void {
     for (let pass = 0; pass < 10; pass += 1) {
       dirty = false;
-      this.tree = this.expand(this.root(), 'root');
+      queue = this.options.effects === true ? [] : undefined;
+      try {
+        this.tree = this.expand(this.root(), 'root');
+        for (const run of queue ?? []) run();
+      } finally {
+        queue = undefined;
+      }
       if (!dirty) return;
     }
     throw new Error('the tree never settled');
