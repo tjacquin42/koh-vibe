@@ -76,24 +76,30 @@ export function Popover({
         : { bottom: h - anchor.top + GAP, right, maxHeight: above, transformOrigin: 'bottom right' },
     );
   }, [at]);
+  // The latest `onClose`, read when an event comes: callers pass a new function at each
+  // render, and listening again at each snapshot would add and remove five listeners for nothing.
+  const closing = useRef(onClose);
+  useEffect(() => {
+    closing.current = onClose;
+  });
   useEffect(() => {
     const away = (e: PointerEvent): void => {
       const el = box.current;
       // The button that opened it toggles it itself: a press on it is not « elsewhere ».
       const opener = at === undefined ? el?.parentElement?.querySelector('[aria-expanded="true"]') : undefined;
-      if (el !== null && !el.contains(e.target as Node) && !(opener?.contains(e.target as Node) ?? false)) onClose();
+      if (el !== null && !el.contains(e.target as Node) && !(opener?.contains(e.target as Node) ?? false)) closing.current();
     };
     const key = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') closing.current();
     };
     // Fixed to the window, it would stay put while its row scrolls away.
     const scrolled = (e: Event): void => {
-      if (!(box.current?.contains(e.target as Node) ?? false)) onClose();
+      if (!(box.current?.contains(e.target as Node) ?? false)) closing.current();
     };
     // A right-click menu: the editor took the focus, or the window changed size —
     // it closes, as a native one does. A box one types in stays open.
     const gone = (): void => {
-      if (at !== undefined) onClose();
+      if (at !== undefined) closing.current();
     };
     document.addEventListener('pointerdown', away);
     document.addEventListener('keydown', key);
@@ -107,7 +113,7 @@ export function Popover({
       window.removeEventListener('blur', gone);
       window.removeEventListener('resize', gone);
     };
-  }, [onClose, at]);
+  }, [at]);
   return (
     <div ref={box} className={cx('popover', at !== undefined && 'at-point', leaving && 'leaving')} role={role} aria-label={label} aria-hidden={leaving || undefined} style={place}>
       {children}

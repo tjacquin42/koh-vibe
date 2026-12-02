@@ -21,6 +21,23 @@ export function menuPoint(e: { clientX: number; clientY: number }, row: { left: 
   return e.clientX === 0 && e.clientY === 0 ? { x: row.left + 12, y: row.bottom } : { x: e.clientX, y: e.clientY };
 }
 
+/** The item an arrow key (or Home, End) goes to, among `count`, from the one at `at` (-1: none has the focus) — round the ends. */
+export function itemToFocus(key: string, at: number, count: number): number | undefined {
+  if (count === 0) return undefined;
+  switch (key) {
+    case 'ArrowDown':
+      return (at + 1) % count;
+    case 'ArrowUp':
+      return at < 0 ? count - 1 : (at - 1 + count) % count;
+    case 'Home':
+      return 0;
+    case 'End':
+      return count - 1;
+    default:
+      return undefined;
+  }
+}
+
 /**
  * The right-click menu (21/11): Koh-Vibe's own, in its style and its
  * language, in place of the editor's native one. A right-click on a row
@@ -31,6 +48,8 @@ export function menuPoint(e: { clientX: number; clientY: number }, row: { left: 
 export function ContextMenu({ ctx }: { ctx: ViewCtx }) {
   const [open, setOpen] = useState<Open | undefined>();
   const list = useRef<HTMLDivElement>(null);
+  // The row the open menu belongs to, for `close` — which must stay one function from a render to the next.
+  const owner = useRef<HTMLElement | undefined>(undefined);
 
   useEffect(() => {
     const onMenu = (e: MouseEvent): void => {
@@ -53,23 +72,24 @@ export function ContextMenu({ ctx }: { ctx: ViewCtx }) {
   // The row it was opened on stays marked while it is open; the first item takes the focus.
   useEffect(() => {
     if (open === undefined) return;
+    owner.current = open.row;
     open.row.classList.add('menu-on');
     // Once placed: hidden while it is measured, it cannot take the focus before.
     const frame = window.setTimeout(() => list.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true }), 0);
     return () => {
       window.clearTimeout(frame);
+      owner.current = undefined;
       open.row.classList.remove('menu-on');
     };
   }, [open]);
 
   const close = useCallback(() => {
-    setOpen((o) => {
-      // Closed from the keyboard: the focus goes back where it was.
-      if (o !== undefined && list.current?.contains(document.activeElement) === true) {
-        (o.row.matches(FOCUSABLE) ? o.row : o.row.querySelector<HTMLElement>(FOCUSABLE))?.focus({ preventScroll: true });
-      }
-      return undefined;
-    });
+    const row = owner.current;
+    // Closed from the keyboard: the focus goes back where it was.
+    if (row !== undefined && list.current?.contains(document.activeElement) === true) {
+      (row.matches(FOCUSABLE) ? row : row.querySelector<HTMLElement>(FOCUSABLE))?.focus({ preventScroll: true });
+    }
+    setOpen(undefined);
   }, []);
 
   if (open === undefined) return null;
@@ -84,10 +104,10 @@ export function ContextMenu({ ctx }: { ctx: ViewCtx }) {
     const items = [...(list.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
     const at = items.findIndex((x) => x === document.activeElement);
     if (e.key === 'Tab') close();
-    const to = e.key === 'ArrowDown' ? at + 1 : e.key === 'ArrowUp' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : undefined;
-    if (to === undefined || items.length === 0) return;
+    const to = itemToFocus(e.key, at, items.length);
+    if (to === undefined) return;
     e.preventDefault();
-    items[(to + items.length) % items.length]?.focus();
+    items[to]?.focus();
   };
   return (
     <Popover label={ctx.t('menu.label')} at={open.at} role="menu" onClose={close}>
