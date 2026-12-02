@@ -27,6 +27,10 @@ describe('failureLine', () => {
     );
   });
 
+  it('writes a URL it cannot parse as it is, rather than throwing while logging a failure', () => {
+    expect(failureLine({ ...req('GET'), url: 'not a url' }, undefined, AT)).toBe('2026-09-28T06:00:00.000Z GET not a url → no answer');
+  });
+
   it('never writes the token, the body or the query', () => {
     const line = failureLine(req('POST'), { status: 500, body: undefined }, AT) ?? '';
     expect(line).not.toContain('secret');

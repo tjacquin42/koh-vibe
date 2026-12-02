@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { killAll, killPlan, killTargets } from '../src/process/kill';
 import { classify } from '../src/process/classify';
 import { descendantsOf, parsePs, tableOf } from '../src/process/scan';
@@ -81,5 +81,18 @@ describe('killAll', () => {
     });
     expect(sent).toEqual([500, 300]);
     expect(killed).toBe(2);
+  });
+});
+
+describe('killAll — by default', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('sends SIGTERM, never SIGKILL, to each process', () => {
+    // Replaced: the pids of the fixture must never be signalled for real.
+    const kill = vi.spyOn(process, 'kill').mockImplementation(() => true);
+    expect(killAll(killTargets(TREE, 300))).toBe(3);
+    expect(kill.mock.calls).toEqual([[500, 'SIGTERM'], [400, 'SIGTERM'], [300, 'SIGTERM']]);
   });
 });
