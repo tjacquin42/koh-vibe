@@ -332,7 +332,11 @@ export function groupByProject(list: readonly Artifact[], s: ArtifactProjects): 
   for (const a of list) {
     const project = projectOfArtifact(a, s, names);
     if (project === undefined) other.push(a);
-    else named.set(project, [...(named.get(project) ?? []), a]);
+    else {
+      const held = named.get(project);
+      if (held === undefined) named.set(project, [a]);
+      else held.push(a);
+    }
   }
   const groups: ProjectGroup[] = [...named.entries()]
     .sort(([a], [b]) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }) || a.localeCompare(b))

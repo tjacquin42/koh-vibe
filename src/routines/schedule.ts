@@ -41,7 +41,9 @@ export function sectionsOf(routines: readonly Routine[], now: number): RoutineSe
   const byGroup = new Map<RoutineGroup, Routine[]>();
   for (const r of routines) {
     const group = groupOf(r, now);
-    byGroup.set(group, [...(byGroup.get(group) ?? []), r]);
+    const held = byGroup.get(group);
+    if (held === undefined) byGroup.set(group, [r]);
+    else held.push(r);
   }
   const sections: RoutineSection[] = [];
   for (const group of ROUTINE_GROUPS) {
