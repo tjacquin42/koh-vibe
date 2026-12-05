@@ -6,7 +6,7 @@ import { formatAge } from '../../format';
 import { useFlash } from '../../hooks/useFlash';
 import { cx } from '../../lib/cx';
 import { startDrag } from '../../lib/dnd';
-import { menuContext } from '../../lib/menu-context';
+import { folderContext, menuContext } from '../../lib/menu-context';
 import { Icon } from '../atoms/Icon';
 import { IconButton } from '../atoms/IconButton';
 import { ArtifactFrame } from '../molecules/ArtifactFrame';
@@ -47,7 +47,7 @@ export function ArtifactRow({ ctx, a, dnd, landed = false }: { ctx: ViewCtx; a: 
   return (
     <ArtifactFrame
       busy={busy}
-      menu={menuContext('kvnArtifact', { kvnSlug: a.slug, kvnTitle: a.title, kvnPinned: a.pinned, kvnBrowserHere: snapshot.editor?.integratedBrowser })}
+      menu={menuContext('kvnArtifact', { kvnSlug: a.slug, kvnTitle: a.title, kvnPinned: a.pinned, kvnBrowserHere: snapshot.editor?.integratedBrowser, ...folderContext(snapshot.folders, a.slug) })}
       className={cx(panel !== undefined && 'open', dnd?.drag?.slug === a.slug && 'dragging', landed && 'landed')}
       // Not while its name is being typed: the field's own selection must not start a drag.
       draggable={dnd !== undefined && panel !== 'rename' ? true : undefined}

@@ -27,6 +27,12 @@ describe('the right-click menus are Koh-Vibe’s own (21/11)', () => {
     // Where the editor has a browser of its own, the right-click picks where an artifact opens (02/12).
     expect(ids({ webviewSection: 'kvnArtifact' })[0]).toEqual(['artifact.open']);
     expect(ids({ webviewSection: 'kvnArtifact', kvnBrowserHere: true })[0]).toEqual(['artifact.openEditor', 'artifact.openBrowser']);
+    // Filing in a folder of conversations, where there is one to file in; taking out, where it is in one (05/12).
+    const flat = (c: Record<string, unknown>): string[] => ids(c).flat();
+    expect(flat({ webviewSection: 'kvnArtifact' })).not.toContain('artifact.toFolder');
+    expect(flat({ webviewSection: 'kvnArtifact', kvnFolders: true })).toContain('artifact.toFolder');
+    expect(flat({ webviewSection: 'kvnArtifact', kvnFolders: true })).not.toContain('artifact.outOfFolder');
+    expect(ids({ webviewSection: 'kvnArtifact', kvnFolders: true, kvnInFolder: true })[2]).toEqual(['artifact.toFolder', 'artifact.outOfFolder']);
     expect(ids({ webviewSection: 'kvnUnfiled' })).toEqual([['unfiled.newSession']]);
     // A flag must be true itself: a string « true » from a page is not.
     expect(ids({ webviewSection: 'kvnClosed', kvnResumable: 'true' })).toEqual([['closed.copyId']]);
@@ -50,6 +56,11 @@ function deps(over: Partial<MenuDeps> = {}) {
     openArtifact: (slug, where) => calls.push(where === undefined ? `artifact ${slug}` : `artifact ${slug} in ${where}`),
     ask: async () => 'Renamed',
     pickColor: async () => 'pink',
+    pickFolder: async (current) => {
+      calls.push(`pick folder, now in ${current ?? 'none'}`);
+      return { id: 'f2', name: 'Backend' };
+    },
+    say: (message) => calls.push(`say ${message}`),
     confirm: async () => true,
     t: (m) => m,
     report: () => undefined,
@@ -79,6 +90,42 @@ describe('right-click commands', () => {
     await runMenu('artifact.openBrowser', row, d);
     await runMenu('artifact.openEditor', { webviewSection: 'kvnArtifact' }, d);
     expect(calls).toEqual(['artifact abc-123', 'artifact abc-123 in editor', 'artifact abc-123 in browser']);
+  });
+
+  it('files an artifact in the folder of conversations picked, moves it from another, and takes it out (05/12)', async () => {
+    const { d, acts, calls } = deps();
+    await runMenu('artifact.toFolder', { webviewSection: 'kvnArtifact', kvnSlug: 'abc-123', kvnTitle: 'Plan' }, d);
+    await runMenu('artifact.toFolder', { webviewSection: 'kvnArtifact', kvnSlug: 'abc-123', kvnTitle: 'Plan', kvnFolderId: 'f1' }, d);
+    await runMenu('artifact.outOfFolder', { webviewSection: 'kvnArtifact', kvnSlug: 'abc-123', kvnTitle: 'Plan', kvnFolderId: 'f2' }, d);
+    // Said once done: in the Artifacts tab nothing else shows that it went.
+    expect(calls).toEqual([
+      'pick folder, now in none',
+      'say Koh-Vibe: « {0} » filed in « {1} »',
+      'pick folder, now in f1',
+      'say Koh-Vibe: « {0} » filed in « {1} »',
+      'say Koh-Vibe: « {0} » taken out of its folder',
+    ]);
+    expect(acts).toEqual([
+      { kind: 'artifact.folder', slug: 'abc-123', title: 'Plan', folder: 'f2' },
+      { kind: 'artifact.folder', slug: 'abc-123', title: 'Plan', folder: 'f2' },
+      { kind: 'artifact.folder', slug: 'abc-123', title: 'Plan' },
+    ]);
+  });
+
+  it('files nothing when the pick is closed, or names the folder it is already in', async () => {
+    const closed = deps({ pickFolder: async () => undefined });
+    await runMenu('artifact.toFolder', { webviewSection: 'kvnArtifact', kvnSlug: 'abc-123' }, closed.d);
+    const same = deps({ pickFolder: async () => ({ id: 'f1', name: 'Shop' }) });
+    await runMenu('artifact.toFolder', { webviewSection: 'kvnArtifact', kvnSlug: 'abc-123', kvnFolderId: 'f1' }, same.d);
+    expect([...closed.acts, ...same.acts]).toEqual([]);
+    expect([...closed.calls, ...same.calls].filter((c) => c.startsWith('say'))).toEqual([]);
+  });
+
+  it('says nothing was filed when the change did not go through', async () => {
+    const { d, calls } = deps({ act: async () => ({ ok: false, error: 'failed' }) });
+    await runMenu('artifact.toFolder', { webviewSection: 'kvnArtifact', kvnSlug: 'abc-123' }, d);
+    await runMenu('artifact.outOfFolder', { webviewSection: 'kvnArtifact', kvnSlug: 'abc-123' }, d);
+    expect(calls.filter((c) => c.startsWith('say'))).toEqual([]);
   });
 
   it('reads only well-formed rows', () => {

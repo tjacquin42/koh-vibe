@@ -19,6 +19,17 @@ export function menuContext(section: string, fields: Record<string, string | num
   return JSON.stringify(out);
 }
 
+/**
+ * What an artifact's row says of the folders of conversations (shared/menus.ts):
+ * whether there is one to file it in, and the one it is in — its right-click
+ * offers to file it, to move it, and to take it out.
+ */
+export function folderContext(folders: readonly { id: string; artifacts?: readonly { slug: string }[] }[], slug: string): { kvnFolders?: true; kvnInFolder?: true; kvnFolderId?: string } {
+  if (folders.length === 0) return {};
+  const holder = folders.find((f) => f.artifacts?.some((a) => a.slug === slug) === true);
+  return holder === undefined ? { kvnFolders: true } : { kvnFolders: true, kvnInFolder: true, kvnFolderId: holder.id };
+}
+
 /** A row's `data-kv-menu` read back; `undefined` when it is not one. */
 export function readMenuContext(raw: string | undefined): Record<string, unknown> | undefined {
   if (raw === undefined) return undefined;

@@ -236,5 +236,7 @@
   "Koh-Vibe: the folder of « {0} » no longer exists, so it cannot come back in a tab — resumed in a terminal.": "Koh-Vibe : le dossier de « {0} » n’existe plus, elle ne peut pas revenir dans un onglet — reprise dans un terminal.",
   "Koh-Vibe: no window could open on the folder of « {0} » — resumed in a terminal.": "Koh-Vibe : aucune fenêtre n’a pu s’ouvrir sur le dossier de « {0} » — reprise dans un terminal.",
   "Koh-Vibe: {0} has no integrated browser — the artifact opens in your browser.": "Koh-Vibe : {0} n’a pas de navigateur intégré — l’artifact s’ouvre dans ton navigateur.",
-  "Koh-Vibe: the code editor now wears Koh-Vibe’s colours. « The editor’s » puts yours back.": "Koh-Vibe : l’éditeur de code a pris les couleurs de Koh-Vibe. « Celui de l’éditeur » remet les tiennes."
+  "Koh-Vibe: the code editor now wears Koh-Vibe’s colours. « The editor’s » puts yours back.": "Koh-Vibe : l’éditeur de code a pris les couleurs de Koh-Vibe. « Celui de l’éditeur » remet les tiennes.",
+  "Koh-Vibe: « {0} » filed in « {1} »": "Koh-Vibe : « {0} » rangé dans « {1} »",
+  "Koh-Vibe: « {0} » taken out of its folder": "Koh-Vibe : « {0} » sorti de son dossier"
 }

@@ -358,6 +358,19 @@ describe('ArtifactRow', () => {
     expect(menu(false)).toBe(false);
   });
 
+  it('tells its right-click whether there is a folder of conversations to file it in, and the one it is in (05/12)', () => {
+    const menu = (a: ArtifactView, snapshot = sampleSnapshot(NOW)): Record<string, unknown> => {
+      const { m } = row(a, { snapshot });
+      return JSON.parse(String(m.find((n) => typeof n.props['data-kv-menu'] === 'string').props['data-kv-menu'])) as Record<string, unknown>;
+    };
+    // In the sample, « API error budget » (a2) sits in the Backend folder (f2); a1 is in none.
+    expect(menu(art({ slug: 'a2' }))).toMatchObject({ kvnFolders: true, kvnInFolder: true, kvnFolderId: 'f2' });
+    const loose = menu(art());
+    expect(loose).toMatchObject({ kvnFolders: true });
+    expect(loose).not.toHaveProperty('kvnInFolder');
+    expect(menu(art(), { ...sampleSnapshot(NOW), folders: [] })).not.toHaveProperty('kvnFolders');
+  });
+
   it('names an untitled page', () => {
     const { m } = row(art({ title: '' }));
     expect(m.text()).toContain(t('artifacts.untitled'));
@@ -702,6 +715,12 @@ describe('FolderArtifacts', () => {
   };
   const row = (m: Mounted, slug: string) => m.find((n) => n.tag === 'div' && String(n.props['className']).split(' ').includes('arow') && textOf(n).includes(list.find((a) => a.slug === slug)?.title ?? '?'));
   const at = (y: number) => ({ preventDefault: vi.fn(), stopPropagation: vi.fn(), dataTransfer: { dropEffect: '' }, clientY: y, currentTarget: { getBoundingClientRect: () => ({ top: 100, height: 20 }) } });
+
+  it('tells the right-click of each row the folder it is in, so it can be moved or taken out from there (05/12)', () => {
+    const { m } = mount(undefined);
+    const context = JSON.parse(String(row(m, 'a1').props['data-kv-menu'])) as Record<string, unknown>;
+    expect(context).toMatchObject({ webviewSection: 'kvnArtifact', kvnSlug: 'a1', kvnFolders: true, kvnInFolder: true, kvnFolderId: 'f1' });
+  });
 
   it('puts an artifact dragged among its folder\'s own above or below the row it is dropped on (21/11)', () => {
     const { ctx, m } = mount({ kind: 'artifact', slug: 'a3', title: 'HealthFit', from: 'f1' });

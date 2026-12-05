@@ -74,6 +74,10 @@ export interface MenuDeps {
   openArtifact(slug: string, where?: ArtifactOpen): void;
   ask(prompt: string, value: string): Thenable<string | undefined>;
   pickColor(current: string | undefined): Thenable<FolderColor | null | undefined>;
+  /** A folder of conversations, among those the views show; `current`: the one the artifact is in. */
+  pickFolder(current: string | undefined): Thenable<{ id: string; name: string } | undefined>;
+  /** A line saying something was done, where a change shows nowhere on the row it was asked from. */
+  say(message: string): void;
   confirm(message: string, yes: string): Thenable<boolean>;
   t(message: string, ...args: (string | number)[]): string;
   /** A refusal from an action, said the way the view would say it. */
@@ -86,7 +90,11 @@ export interface MenuDeps {
 export async function runMenu(command: string, arg: unknown, deps: MenuDeps): Promise<void> {
   const target = parseTarget(arg);
   if (target === undefined) return;
-  const act = async (a: Action): Promise<void> => deps.report(await deps.act(a));
+  const act = async (a: Action): Promise<boolean> => {
+    const result = await deps.act(a);
+    deps.report(result);
+    return result.ok;
+  };
   const name = (fallback: string): string => target.name ?? target.title ?? fallback;
   const { sessionId: sid, folderId: fid, slug, routineId: rid, pid } = target;
   try {
@@ -157,6 +165,18 @@ export async function runMenu(command: string, arg: unknown, deps: MenuDeps): Pr
         if (next !== undefined && next.length > 0 && next.length <= MAX_TITLE && next !== target.title) await act({ kind: 'artifact.rename', slug, title: next });
         return;
       }
+      case 'artifact.toFolder': {
+        if (slug === undefined) return;
+        const folder = await deps.pickFolder(fid);
+        if (folder === undefined || folder.id === fid) return;
+        // An empty title keeps the one the folder already records (groups/model.ts). Said once done: asked
+        // from the Artifacts tab, nothing on the row shows that it went.
+        if (await act({ kind: 'artifact.folder', slug, title: target.title ?? '', folder: folder.id })) deps.say(deps.t('Koh-Vibe: « {0} » filed in « {1} »', name(slug), folder.name));
+        return;
+      }
+      case 'artifact.outOfFolder':
+        if (slug !== undefined && (await act({ kind: 'artifact.folder', slug, title: target.title ?? '' }))) deps.say(deps.t('Koh-Vibe: « {0} » taken out of its folder', name(slug)));
+        return;
       case 'artProject.rename': {
         const from = target.name;
         if (from === undefined) return;

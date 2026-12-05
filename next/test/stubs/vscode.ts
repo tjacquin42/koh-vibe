@@ -199,6 +199,9 @@ export const window = {
     recorded.infos.push(message);
     return Promise.resolve(recorded.answers.shift());
   },
+  showQuickPick<T>(_items: readonly T[], _options?: { placeHolder?: string }): Promise<T | undefined> {
+    return Promise.resolve(undefined);
+  },
   showTextDocument(uri: Uri): Promise<void> {
     recorded.documents.push(uri.fsPath);
     return Promise.resolve();

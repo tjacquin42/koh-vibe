@@ -1,6 +1,7 @@
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as vscode from 'vscode';
 import { tableOf } from '../../src/process/scan';
 import type { SessionProcess } from '../../src/process/classify';
 import { hostActions, type HostActions, type HostActionsDeps } from '../src/host/host-actions';
@@ -8,6 +9,7 @@ import { runMenu } from '../src/host/menus';
 import { Preferences } from '../src/host/preferences';
 import { hostSay } from '../src/host/say';
 import type { ActionResult } from '../src/shared/actions';
+import type { Snapshot } from '../src/shared/protocol';
 import { recorded } from './stubs/vscode';
 import { makeHome } from './home';
 
@@ -130,6 +132,23 @@ describe('adapting the editor’s colours', () => {
     await act({ kind: 'theme.ide', mode: 'adapt' });
     expect(recorded.infos.at(-1)).toContain('now wears Koh-Vibe’s colours');
     expect(recorded.config.has('workbench.colorCustomizations')).toBe(true);
+  });
+});
+
+describe('an artifact filed from its right-click', () => {
+  it('is offered the folders of conversations the views show now', async () => {
+    const offered: string[] = [];
+    vi.spyOn(vscode.window, 'showQuickPick').mockImplementation((async (items: readonly { label: string }[]) => {
+      offered.push(...items.map((i) => i.label));
+      return items[1];
+    }) as never);
+    const folders = [
+      { id: 'f1', name: 'Shop', sessionIds: [] },
+      { id: 'f2', name: 'Backend', sessionIds: [] },
+    ];
+    const host = wire({ hub: { refresh: async () => undefined, current: { folders } as unknown as Snapshot } });
+    expect(await host.menuDeps.pickFolder(undefined)).toEqual({ id: 'f2', name: 'Backend' });
+    expect(offered).toEqual(['Shop', 'Backend']);
   });
 });
 

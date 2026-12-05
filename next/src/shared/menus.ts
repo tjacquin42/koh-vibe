@@ -13,7 +13,7 @@ export const SECTIONS = ['kvnSession', 'kvnClosed', 'kvnFolder', 'kvnUnfiled', '
 export type Section = (typeof SECTIONS)[number];
 
 /** The icons a menu line may carry: all in the view's set (atoms/Icon.tsx) — the compiler checks it there. */
-type MenuIcon = 'chat' | 'sheet' | 'moon' | 'close' | 'unread' | 'copy' | 'resume' | 'plus' | 'doc' | 'edit' | 'palette' | 'trash' | 'external' | 'panel' | 'pin' | 'play' | 'pause' | 'term';
+type MenuIcon = 'chat' | 'sheet' | 'moon' | 'close' | 'unread' | 'copy' | 'resume' | 'plus' | 'doc' | 'edit' | 'palette' | 'trash' | 'external' | 'panel' | 'pin' | 'play' | 'pause' | 'term' | 'list';
 
 export interface MenuItem {
   /** What the host runs (host/menus.ts `runMenu`). */
@@ -53,6 +53,9 @@ export const MENU_ITEMS: readonly MenuItem[] = [
   { id: 'artifact.pin', section: 'kvnArtifact', when: ['!kvnPinned'], group: 2, icon: 'pin', en: 'Pin', fr: 'Épingler' },
   { id: 'artifact.unpin', section: 'kvnArtifact', when: ['kvnPinned'], group: 2, icon: 'pin', en: 'Unpin', fr: 'Désépingler' },
   { id: 'artifact.rename', section: 'kvnArtifact', group: 2, icon: 'edit', en: 'Rename…', fr: 'Renommer…' },
+  // A folder of conversations (05/12): the same gesture as the row's « ⋯ », which a right-click did not offer — and the way out of the folder, on a row that is in one.
+  { id: 'artifact.toFolder', section: 'kvnArtifact', when: ['kvnFolders'], group: 3, icon: 'list', en: 'File in a Sessions folder…', fr: 'Ranger dans un dossier de conversations…' },
+  { id: 'artifact.outOfFolder', section: 'kvnArtifact', when: ['kvnInFolder'], group: 3, icon: 'close', en: 'Take out of its folder', fr: 'Sortir de son dossier' },
   { id: 'artifact.copyLink', section: 'kvnArtifact', group: 8, icon: 'copy', en: 'Copy the link', fr: 'Copier le lien' },
   { id: 'artifact.delete', section: 'kvnArtifact', group: 9, icon: 'trash', danger: true, en: 'Delete…', fr: 'Supprimer…' },
   { id: 'artProject.rename', section: 'kvnArtProject', group: 1, icon: 'edit', en: 'Rename…', fr: 'Renommer…' },
