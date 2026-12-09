@@ -772,7 +772,9 @@ button.count { font: inherit; color: var(--text); cursor: default; }
 .popover.at-point { width: max-content; min-width: 170px; max-width: calc(100vw - 16px); }
 .fm-group { display: grid; gap: 2px; }
 .fm-sep { height: 1px; margin: 3px 6px 5px; background: var(--line); }
-.fm-btn:focus-visible { outline: none; background: var(--surface); }
+/* A line of a list or of a menu shows it has the focus as it shows the pointer is over it (09/12): the ring drawn around a
+   line as wide as its list ran past the list's edges, and was cut there. */
+.fm-btn:focus-visible, .srow-main:focus-visible, .row-btn:focus-visible { outline: none; background: var(--surface); }
 /* A floating menu is drawn in --raised, the colour .fm-btn:hover gives: there the line under the pointer lights up instead (02/12). */
 .popover .fm-btn:hover { background: color-mix(in srgb, var(--text) 10%, var(--raised)); }
 .menu-on { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 7px; }
