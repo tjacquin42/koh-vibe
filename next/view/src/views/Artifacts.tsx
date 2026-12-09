@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { ViewCtx } from '../context';
+import type { Carry } from '../hooks/useCarry';
 import { useDragScroll } from '../hooks/useDragScroll';
 import { LANDED_MS, useFlash } from '../hooks/useFlash';
 import { artifactSections, placeIn } from '../sections';
@@ -11,7 +12,11 @@ import { CloudBar } from '../components/organisms/CloudBar';
 import { NewProject } from '../components/organisms/NewProject';
 import { ProjectSection } from '../components/organisms/ProjectSection';
 
-export function ArtifactsTab({ ctx }: { ctx: ViewCtx }) {
+/**
+ * The artifacts of claude.ai. `carry`: what takes one picked up here to a
+ * folder of conversations, on the Sessions tab (09/12, hooks/useCarry.ts).
+ */
+export function ArtifactsTab({ ctx, carry }: { ctx: ViewCtx; carry?: Carry }) {
   const { t, snapshot } = ctx;
   const items = snapshot.artifacts?.items ?? [];
   // Artifacts move between projects by being dragged there (16/11) — onto a
@@ -35,8 +40,14 @@ export function ArtifactsTab({ ctx }: { ctx: ViewCtx }) {
   const dnd = useMemo<ArtifactDnd>(
     () => ({
       drag,
-      setDrag,
+      // In hand here, it is in hand for the folders of conversations too; let go of, for neither.
+      setDrag: (d) => {
+        setDrag(d);
+        if (d === undefined) carry?.drop();
+        else carry?.take({ slug: d.slug, title: items.find((a) => a.slug === d.slug)?.title ?? '' });
+      },
       landed,
+      filedIn: carry?.filed,
       file: (d, project) => {
         setDrag(undefined);
         // Little motion in this tab, on purpose: only where it landed shows, a moment — and nothing with animations off.
@@ -53,7 +64,7 @@ export function ArtifactsTab({ ctx }: { ctx: ViewCtx }) {
         void ctx.act({ kind: 'artifact.orderProjects', order: next });
       },
     }),
-    [drag, landed, flashLanded, moving, named.join('\n'), savedKey, ctx],
+    [drag, landed, flashLanded, moving, named.join('\n'), savedKey, ctx, carry, items],
   );
   const bar = <CloudBar ctx={ctx} what="artifacts" at={snapshot.artifacts?.at} />;
   // « New folder » first, then the projects (16/11): at the top, it is seen without scrolling past every project.

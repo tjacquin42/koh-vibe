@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** How long what just landed is marked: the time for the list to come back with it, and for its motion to play. */
 export const LANDED_MS = 1_500;
+/** How long an artifact's row says which folder of conversations it was just filed in. */
+export const FILED_MS = 2_200;
 
 /**
  * A value that shows for a moment and goes by itself — where something just

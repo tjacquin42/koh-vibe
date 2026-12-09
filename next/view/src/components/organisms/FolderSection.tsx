@@ -25,8 +25,9 @@ import { SessionRow } from './SessionRow';
  * A conversation dropped on a row lands in front of it, dropped anywhere
  * else in the section it lands at the end; dropped on the unfiled list it
  * leaves its folder. A folder dragged by its heading lands in front of the
- * folder it is dropped on; an artifact dragged out of a folder moves to the
- * one it is dropped on. Each drop is one write (actions.ts).
+ * folder it is dropped on; an artifact dragged out of a folder — or carried
+ * here from the Artifacts tab (09/12) — moves to the one it is dropped on.
+ * Each drop is one write (actions.ts).
  *
  * Inside: its conversations, its artifacts (16/11), then its closed
  * conversations — the last two each under a small heading that folds them.
@@ -69,9 +70,10 @@ export function FolderSection({ ctx, f, byId, dnd }: { ctx: ViewCtx; f: FolderVi
       if (drag.kind === 'session') fileHere(drag.id);
       else if (drag.kind === 'artifact') {
         dnd.land(drag.slug);
-        void ctx.track(drag.slug, ctx.act({ kind: 'artifact.folder', slug: drag.slug, title: drag.title, folder: f.id }));
-      }
-      else void ctx.act({ kind: 'folder.move', ids: [drag.id], before: f.id });
+        void ctx.track(drag.slug, ctx.act({ kind: 'artifact.folder', slug: drag.slug, title: drag.title, folder: f.id })).then((r) => {
+          if (r.ok) dnd.filed?.(drag.slug, f.name);
+        });
+      } else void ctx.act({ kind: 'folder.move', ids: [drag.id], before: f.id });
       end();
     },
   };

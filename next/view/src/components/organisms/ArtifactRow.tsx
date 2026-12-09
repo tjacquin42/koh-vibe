@@ -3,7 +3,7 @@ import { MAX_TITLE, type Action } from '../../../../src/shared/actions';
 import type { ArtifactView } from '../../../../src/shared/protocol';
 import type { ViewCtx } from '../../context';
 import { formatAge } from '../../format';
-import { useFlash } from '../../hooks/useFlash';
+import { FILED_MS, useFlash } from '../../hooks/useFlash';
 import { cx } from '../../lib/cx';
 import { startDrag } from '../../lib/dnd';
 import { folderContext, menuContext } from '../../lib/menu-context';
@@ -18,13 +18,11 @@ import type { ArtifactDnd } from './artifact-dnd';
 
 type Panel = 'menu' | 'rename' | 'folder' | 'delete';
 
-/** How long a row says where it was just filed. */
-const FILED_MS = 2_200;
-
 /**
  * An artifact: a click opens it; its pin, and a « ⋯ » for the rest. With
  * `dnd` — in the Artifacts tab — it is carried to another project by
- * dragging it (16/11); `landed` marks the row that just arrived there.
+ * dragging it (16/11) — or to a folder of conversations, by way of the
+ * Sessions tab (09/12); `landed` marks the row that just arrived there.
  */
 export function ArtifactRow({ ctx, a, dnd, landed = false }: { ctx: ViewCtx; a: ArtifactView; dnd?: ArtifactDnd; landed?: boolean }) {
   const { t, now, snapshot } = ctx;
@@ -44,6 +42,8 @@ export function ArtifactRow({ ctx, a, dnd, landed = false }: { ctx: ViewCtx; a: 
       if (r.ok) flashFiledIn(folder.name);
     });
   };
+  // Filed from this row's menu, or carried to the folder by hand: either way the row says where.
+  const said = filedIn ?? (dnd?.filedIn?.slug === a.slug ? dnd.filedIn.folder : undefined);
   return (
     <ArtifactFrame
       busy={busy}
@@ -81,7 +81,7 @@ export function ArtifactRow({ ctx, a, dnd, landed = false }: { ctx: ViewCtx; a: 
           slug={a.slug}
           name={name}
           age={a.updatedAt === undefined ? undefined : formatAge(now - a.updatedAt, t)}
-          filedIn={filedIn === undefined ? undefined : t('artifacts.filedIn', { name: filedIn })}
+          filedIn={said === undefined ? undefined : t('artifacts.filedIn', { name: said })}
         />
       )}
       {/* While renaming, the field takes the whole row: no tools over its end. */}

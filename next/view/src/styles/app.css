@@ -205,6 +205,31 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 @keyframes tip-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .tip { animation: none; } }
 .tabs button:hover { color: var(--soft); }
+/* A tab that takes what is carried (09/12, molecules/TabBar.tsx): an artifact in hand lights the Sessions tab up,
+   and a bubble under the bar says what for, its arrow under that tab. Held over it, the tab fills, then opens. */
+.tabbar { position: relative; }
+.tabbar button.tab-target { color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent); }
+.tabbar button.tab-target.moving { animation: tab-target 0.9s ease-in-out infinite alternate; }
+.tabbar button.tab-target.armed { animation: none; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); }
+@keyframes tab-target { from { box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 1px color-mix(in srgb, var(--accent) 8%, transparent); } }
+.tab-hint {
+  position: absolute; z-index: 6; top: calc(100% + 9px); left: calc(var(--at) * 100%); transform: translateX(calc(var(--at) * -100%));
+  width: max-content; max-width: 100%; box-sizing: border-box; padding: 5px 9px; border-radius: 8px; pointer-events: none;
+  background: var(--raised); border: 1px solid var(--accent); color: var(--text); font-size: 11.5px; font-weight: 500;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); animation: tip-in 0.14s ease-out;
+}
+.tab-hint::before {
+  content: ''; position: absolute; bottom: 100%; left: calc(var(--at) * 100%); width: 8px; height: 8px; margin: 0 0 -4px -4px;
+  transform: rotate(45deg); background: var(--raised); border-left: 1px solid var(--accent); border-top: 1px solid var(--accent);
+}
+@media (prefers-reduced-motion: reduce) { .tabbar button.tab-target.moving, .tab-hint { animation: none; } }
+/* Arrived on the Sessions tab with the artifact still in hand: the top of the list says what to do with it, and stays in sight while the list scrolls. */
+.carry-hint {
+  position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 6px; margin: 2px 6px 6px; padding: 6px 9px; border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg)); border: 1px dashed var(--accent); color: var(--text); font-size: 11.5px;
+}
+.carry-hint .icon { flex: none; color: var(--accent); }
+.carry-hint span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .row { display: flex; gap: 9px; align-items: center; width: 100%; padding: 6px 8px; border-radius: 9px; border: 0; background: transparent; text-align: left; color: inherit; font: inherit; }
 .row .ttl { flex: 1; }
@@ -455,6 +480,8 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
    on another tab, so the row says it worked — a tick in the colour of what
    is done, and where it went in place of its age, for a moment. */
 .row.filed .icon, .row .filed-in { color: var(--done); }
+/* While the row says where it went, its tools stay away: under the pointer they would cover the words. */
+.arow:has(.row.filed):not(.open) .tools { opacity: 0; pointer-events: none; }
 .row .filed-in { font-weight: 600; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row.filed.moving { animation: filed-row 1.1s ease-out; }
 .row.filed.moving .icon { animation: filed-tick 0.32s cubic-bezier(.2,1.5,.4,1); }

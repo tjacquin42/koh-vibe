@@ -15,6 +15,8 @@ export interface ArtifactDnd {
   file(d: ArtifactDrag, project: string | null): void;
   /** The artifact that just landed, for the little motion that shows where; `undefined` once shown, or with animations off. */
   landed: ArtifactDrag | undefined;
+  /** The folder of conversations one was just carried to, by name: its rows say so a moment (09/12). */
+  filedIn?: { slug: string; folder: string } | undefined;
   /** A project dragged by its heading to another place (21/11), by name. */
   moving: string | undefined;
   setMoving(name: string | undefined): void;

@@ -7,4 +7,6 @@ export interface Dnd {
   /** The artifact just dropped on another folder, by slug, for the little motion that shows where it landed; `undefined` once shown, or with animations off. */
   landed: string | undefined;
   land(slug: string): void;
+  /** Told once the host has filed an artifact in the folder named `folder` — for one carried here from the Artifacts tab, whose row says so there (09/12). */
+  filed?(slug: string, folder: string): void;
 }

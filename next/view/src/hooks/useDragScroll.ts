@@ -5,6 +5,11 @@ import { useEffect, type RefObject } from 'react';
  * or bottom edge — faster the closer it gets — so a conversation at the very
  * bottom can be carried to the very top (14/11). The browser's own
  * autoscroll is too slow and too narrow to count on inside a web view.
+ *
+ * The sidebar's tabs share one scroller, and a list can still be carrying
+ * when its section has left the screen — an artifact taken to the folders of
+ * conversations (09/12): only the list in front scrolls it, or the two would
+ * scroll it twice as fast.
  */
 const EDGE = 56;
 const MAX_STEP = 18;
@@ -20,7 +25,7 @@ export function useDragScroll(root: RefObject<HTMLElement | null>, dragging: boo
       y = e.clientY;
     };
     const tick = (): void => {
-      if (y !== undefined) {
+      if (y !== undefined && el.closest('.pane-left') === null) {
         const r = scroller.getBoundingClientRect();
         const fromTop = y - r.top;
         const fromBottom = r.bottom - y;

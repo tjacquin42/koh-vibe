@@ -1,8 +1,10 @@
 import { memo, useMemo, useRef, useState } from 'react';
 import type { SidebarTab } from '../../../src/shared/protocol';
 import type { ViewCtx } from '../context';
+import { useCarry, type Carry } from '../hooks/useCarry';
 import { usePanes } from '../hooks/usePanes';
 import { usePeekGroup } from '../hooks/usePeekGroup';
+import { useScrollKeep } from '../hooks/useScrollKeep';
 import { stepIn, useSwipe } from '../hooks/useSwipe';
 import { search } from '../search';
 import type { UiState } from '../ui-state';
@@ -45,6 +47,20 @@ export function SidebarPage({ ctx, version, ui, updateUi }: { ctx: ViewCtx; vers
     panes.go(tab, ui.tabOrder.indexOf(tab) >= ui.tabOrder.indexOf(ui.tab) ? 1 : -1, focus);
     updateUi((prev) => ({ ...prev, tab }));
   };
+  // An artifact picked up in the Artifacts tab goes to a folder of conversations by way of the Sessions tab (09/12).
+  // The folders show from their top, and the artifacts are found again where they were left (hooks/useScrollKeep.ts).
+  const place = useScrollKeep(panel, ui.tab);
+  const carry = useCarry({
+    open: () => {
+      place.leave();
+      select('sessions');
+    },
+    back: () => {
+      place.back();
+      select('artifacts');
+    },
+  });
+  const carrying = carry.artifact !== undefined;
   useSwipe(panel, !settingsOpen && results === undefined, {
     can: (step) => stepIn(ui.tabOrder, ui.tab, step) !== undefined,
     drag: panes.drag,
@@ -97,6 +113,8 @@ export function SidebarPage({ ctx, version, ui, updateUi }: { ctx: ViewCtx; vers
               animate={ctx.animate}
               onSelect={(tab) => select(tab)}
               onOrder={(tabOrder) => updateUi((prev) => ({ ...prev, tabOrder }))}
+              // Lit only when there is a folder to carry it to.
+              dropTarget={carrying && snapshot.folders.length > 0 ? { id: 'sessions', hint: t('artifacts.dragToFolder'), onOpen: carry.open } : undefined}
             />
           )}
           <main ref={panel} className="body" id="panel" role={results === undefined ? 'tabpanel' : undefined}>
@@ -106,7 +124,8 @@ export function SidebarPage({ ctx, version, ui, updateUi }: { ctx: ViewCtx; vers
               <div className="panes">
                 {panes.panes.map((p) => (
                   <div key={p.id} {...panes.props(p)}>
-                    {!panes.hidden(p) && <TabBody ctx={ctx} tab={p.key} />}
+                    {/* The row in hand stays in the page though its tab is out of sight: the browser ends the drag on it, and tells nobody if it is gone. */}
+                    {(!panes.hidden(p) || (carrying && p.key === 'artifacts')) && <TabBody ctx={ctx} tab={p.key} carry={carry} />}
                   </div>
                 ))}
               </div>
@@ -120,12 +139,12 @@ export function SidebarPage({ ctx, version, ui, updateUi }: { ctx: ViewCtx; vers
 }
 
 /** Drawn again only when what it shows changed — not at each key typed in the search, nor when a toast comes and goes. */
-const TabBody = memo(function TabBody({ ctx, tab }: { ctx: ViewCtx; tab: SidebarTab }) {
+const TabBody = memo(function TabBody({ ctx, tab, carry }: { ctx: ViewCtx; tab: SidebarTab; carry: Carry }) {
   switch (tab) {
     case 'sessions':
-      return <SessionsTab ctx={ctx} />;
+      return <SessionsTab ctx={ctx} carry={carry} />;
     case 'artifacts':
-      return <ArtifactsTab ctx={ctx} />;
+      return <ArtifactsTab ctx={ctx} carry={carry} />;
     case 'routines':
       return <RoutinesTab ctx={ctx} />;
     case 'processes':

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FolderView } from '../../../src/shared/protocol';
 import type { ViewCtx } from '../context';
+import type { Carry } from '../hooks/useCarry';
 import { UNFILED } from '../format';
 import { useDragScroll } from '../hooks/useDragScroll';
 import { LANDED_MS, useFlash } from '../hooks/useFlash';
@@ -18,11 +19,24 @@ import { NewFolder } from '../components/organisms/NewFolder';
 /** The fold key of the Archives — its own (16/11), so no fold kept from before they could fold again applies. */
 const ARCHIVES = 'archives';
 
-export function SessionsTab({ ctx }: { ctx: ViewCtx }) {
+/**
+ * The folders and their conversations. `carry`: an artifact picked up in the
+ * Artifacts tab and brought here (09/12) — the folders take it as one dragged
+ * from another folder, and the list says so at its top.
+ */
+export function SessionsTab({ ctx, carry }: { ctx: ViewCtx; carry?: Carry }) {
   const { t, snapshot } = ctx;
   const byId = useMemo(() => new Map(snapshot.sessions.map((s) => [s.id, s])), [snapshot.sessions]);
   const closed = snapshot.closed.filter((c) => !byId.has(c.sessionId));
   const [drag, setDrag] = useState<Drag | undefined>();
+  // What is in hand: what was picked up in this list, or the artifact brought from the Artifacts tab —
+  // out of the folder that holds it, which so does not offer itself.
+  const carried = carry?.artifact;
+  const held = useMemo<Drag | undefined>(() => {
+    if (drag !== undefined || carried === undefined) return drag;
+    const from = snapshot.folders.find((f) => f.artifacts?.some((a) => a.slug === carried.slug))?.id ?? '';
+    return { kind: 'artifact', slug: carried.slug, title: carried.title, from };
+  }, [drag, carried, snapshot.folders]);
   // An artifact dropped on another folder shows where it landed, a moment (16/11).
   const [landed, flashLanded] = useFlash<string>(LANDED_MS);
   const land = (slug: string): void => {
@@ -32,7 +46,7 @@ export function SessionsTab({ ctx }: { ctx: ViewCtx }) {
   const root = useRef<HTMLDivElement>(null);
   useFlip(root, ctx.animate);
   // Dragging near the list's top or bottom edge scrolls it (hooks/useDragScroll.ts).
-  useDragScroll(root, drag !== undefined);
+  useDragScroll(root, held !== undefined);
   // Another conversation in front — one just opened above all: its folder
   // opens and the list brings its row into sight, as the classic list reveals it.
   const active = ctx.activeId;
@@ -43,7 +57,8 @@ export function SessionsTab({ ctx }: { ctx: ViewCtx }) {
     const step = revealStep(shown.current, active, folder, snapshot.folders.some((f) => ctx.isBusy(`new:${f.id}`)));
     if (step === undefined) return;
     shown.current = step.key;
-    if (!step.reveal) return;
+    // An artifact is being brought to a folder: the list stays still under it.
+    if (!step.reveal || carried !== undefined) return;
     if (folder !== undefined && folder !== UNFILED && ctx.isFolded(folder)) ctx.toggle(folder);
     window.requestAnimationFrame(() => {
       const list = root.current;
@@ -64,10 +79,26 @@ export function SessionsTab({ ctx }: { ctx: ViewCtx }) {
     );
   }
   const unfiled: FolderView = { id: UNFILED, name: t('folder.temporary'), sessionIds: snapshot.unfiled };
-  const dnd: Dnd = { drag, setDrag, landed, land };
+  const dnd: Dnd = {
+    drag: held,
+    setDrag: (d) => {
+      setDrag(d);
+      // Let go of, on a folder or not: the artifact brought here is no longer in hand.
+      if (d === undefined) carry?.drop();
+    },
+    landed,
+    land,
+    ...(carry === undefined ? {} : { filed: carry.file }),
+  };
   const archivesFolded = ctx.isFolded(ARCHIVES);
   return (
     <div ref={root}>
+      {carried !== undefined && (
+        <p className="carry-hint" role="status">
+          <Icon name="doc" size={13} />
+          <span>{t('sessions.dropArtifact', { name: carried.title || t('artifacts.untitled') })}</span>
+        </p>
+      )}
       {snapshot.hooksInstalled === false && <HooksMissing ctx={ctx} />}
       {snapshot.folders.map((f) => (
         <FolderSection key={f.id} ctx={ctx} f={f} byId={byId} dnd={dnd} />
