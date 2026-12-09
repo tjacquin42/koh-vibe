@@ -102,6 +102,8 @@ export class FakeWebview {
 
 export class FakeWebviewView {
   readonly webview = new FakeWebview();
+  /** Whether it shows: a sidebar folded away keeps its page, unseen. */
+  visible = true;
   private disposeListeners: (() => void)[] = [];
   onDidDispose(listener: () => void): { dispose(): void } {
     this.disposeListeners.push(listener);
@@ -115,7 +117,6 @@ export class FakeWebviewView {
 export class FakePanel extends FakeWebviewView {
   iconPath: unknown;
   revealed = 0;
-  visible = true;
   private readonly viewState = new FakeEmitter<{ webviewPanel: FakePanel }>();
   readonly onDidChangeViewState = this.viewState.event;
   /** The tab goes behind another, or comes back in front. */

@@ -15,7 +15,7 @@ import type { ProcessDeps } from '../src/host/processes';
 import { readGroups } from '../../src/groups/store';
 import { installHooks } from '../../src/hooks/installer';
 import { tableOf } from '../../src/process/scan';
-import type { HostMessage } from '../src/shared/protocol';
+import type { HostMessage, MachineView } from '../src/shared/protocol';
 import { ExtensionMode, FakePanel, FakeWebviewView, recorded, Uri, window } from './stubs/vscode';
 import { fingerprint, makeHome, session } from './home';
 import { DEFAULT_TUNE, KV_PALETTE, tuneHex } from '../src/shared/theme';
@@ -76,6 +76,10 @@ async function nameC(): Promise<number> {
 
 const titleOfC = (m: HostMessage | undefined): string | undefined => (m?.type === 'init' ? m.snapshot.sessions.find((x) => x.id === 'c')?.title : undefined);
 
+/** Never the machine's own counters: one reading, and a count of the times it is asked for. */
+const READING: MachineView = { cores: [0.25, 0.75], cpu: 0.5, history: [0.5], memory: { used: 8, total: 16 } };
+let machineReads = 0;
+
 /** Never the machine's own `ps`: a fixed table, and a count of the times it is read. */
 const fakeProcs = { scans: 0 };
 const deps: ProcessDeps = {
@@ -91,8 +95,15 @@ beforeEach(async () => {
   globalState.clear();
   fakeProcs.scans = 0;
   home = await makeHome();
+  machineReads = 0;
   machine = {
     processes: deps,
+    machine: {
+      read: async () => {
+        machineReads += 1;
+        return READING;
+      },
+    },
     // Never the machine's own transcripts: an empty projects directory inside the fake home.
     transcripts: join(home, 'no-transcripts'),
     // Signed out, and a network that throws: no test reads the keychain or reaches claude.ai.
@@ -255,6 +266,26 @@ describe('activate', () => {
     expect(fakeProcs.scans).toBe(scans);
     const after = messages(view).filter((m) => m.type === 'snapshot').at(-1);
     expect(after?.type === 'snapshot' && after.snapshot.processes).toBeUndefined();
+  });
+
+  it('answers a view that asks how the machine is doing — the meters above the processes', async () => {
+    start(ExtensionMode.Production);
+    const view = sidebar();
+    await view.webview.receive({ type: 'ready' });
+    // Nobody asked: nothing is measured.
+    expect(machineReads).toBe(0);
+    await view.webview.receive({ type: 'machine' });
+    expect(messages(view).filter((m) => m.type === 'machine')).toEqual([{ type: 'machine', machine: READING }]);
+  });
+
+  it('measures nothing for a view folded away: its page still asks, unseen', async () => {
+    start(ExtensionMode.Production);
+    const view = sidebar();
+    await view.webview.receive({ type: 'ready' });
+    view.visible = false;
+    await view.webview.receive({ type: 'machine' });
+    expect(machineReads).toBe(0);
+    expect(messages(view).filter((m) => m.type === 'machine')).toEqual([]);
   });
 
   it('opens an artifact on claude.ai, and nothing for a slug that is not one', async () => {

@@ -157,6 +157,24 @@ export interface ProcessesView {
   bySession: Record<string, ProcessView[]>;
 }
 
+/**
+ * How the machine is doing, for the meters above the processes (09/12, host
+ * machine.ts). Shares are fractions, 0 to 1; memory is in bytes.
+ */
+export interface MachineView {
+  /** How busy each core was since the reading before. */
+  cores: number[];
+  /** The whole machine: the cores' mean. */
+  cpu: number;
+  /** `cpu` at the last readings, oldest first, this one last — two minutes of them at most. */
+  history: number[];
+  memory: { used: number; total: number };
+  /** The load average over a minute; absent where the system keeps none. */
+  load?: number;
+  /** What Claude Code's conversations take, with all they started: the processor as a share of the machine, the memory, and how many processes that is. Absent when the processes could not be listed. */
+  claude?: { cpu: number; memory: number; processes: number };
+}
+
 /** Tokens as the API counts them. `cacheRead` is most of the volume; the engine's own counters leave it out. */
 export interface TokenCount {
   input: number;
@@ -385,7 +403,9 @@ export type HostMessage =
   /** The answer to the view's `act` of the same `req`. */
   | { type: 'acted'; req: number; result: ActionResult }
   /** Opens a conversation's sheet in the cockpit (the sidebar's « sheet » button, or a click the engine could not take). */
-  | { type: 'showSheet'; sessionId: string };
+  | { type: 'showSheet'; sessionId: string }
+  /** The answer to the view's `machine`: how the machine is doing now. */
+  | { type: 'machine'; machine: MachineView };
 
 /** View → host. */
 export type ViewMessage =
@@ -393,6 +413,8 @@ export type ViewMessage =
   | { type: 'openCockpit'; sessionId?: string }
   /** The tab the view now shows: the host reads only behind it what only it shows — the processes, the spending, the cloud lists. */
   | { type: 'tab'; tab: SidebarTab }
+  /** How the machine is doing, asked while the meters above the processes show (host machine.ts): answered with a `machine`. */
+  | { type: 'machine' }
   /**
    * Brings a conversation to the front: the host hands the click to the
    * engine's own command, which owns the acknowledgement it writes.
@@ -438,6 +460,8 @@ export function parseViewMessage(raw: unknown): ViewMessage | undefined {
       const slug = raw['slug'];
       return typeof slug === 'string' && SLUG.test(slug) ? { type: 'openArtifact', slug } : undefined;
     }
+    case 'machine':
+      return { type: 'machine' };
     case 'sheet': {
       const id = raw['sessionId'];
       if (id === null) return { type: 'sheet', sessionId: null };
@@ -465,6 +489,15 @@ export function parseViewMessage(raw: unknown): ViewMessage | undefined {
   }
 }
 
+const isShares = (v: unknown): v is number[] => Array.isArray(v) && v.every((n) => typeof n === 'number');
+
+/** What the meters draw without a check of their own: the cores, the curve, the memory. */
+function isMachineView(v: unknown): v is MachineView {
+  if (!isRecord(v)) return false;
+  const memory = v['memory'];
+  return isShares(v['cores']) && isShares(v['history']) && typeof v['cpu'] === 'number' && isRecord(memory) && typeof memory['used'] === 'number' && typeof memory['total'] === 'number';
+}
+
 /** Same rule the other way: the view drops what it does not recognise. */
 export function isHostMessage(raw: unknown): raw is HostMessage {
   if (!isRecord(raw)) return false;
@@ -473,6 +506,7 @@ export function isHostMessage(raw: unknown): raw is HostMessage {
   if (t === 'steady') return true;
   if (t === 'init') return isRecord(raw['snapshot']) && isRecord(raw['context']);
   if (t === 'showSheet') return typeof raw['sessionId'] === 'string';
+  if (t === 'machine') return isMachineView(raw['machine']);
   if (t === 'acted') return typeof raw['req'] === 'number' && isActionResult(raw['result']);
   if (t === 'reopen') return typeof raw['sessionId'] === 'string' && REOPEN_OUTCOMES.some((o) => o === raw['outcome']);
   return false;

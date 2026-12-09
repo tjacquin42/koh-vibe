@@ -249,6 +249,36 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .state.running { display: inline-flex; align-items: center; gap: 5px; color: var(--run); border-color: color-mix(in srgb, var(--run) 45%, transparent); }
 .state.running .spinner { width: 9px; height: 9px; margin: 0; border-width: 1.5px; border-color: color-mix(in srgb, var(--run) 25%, transparent); border-top-color: var(--run); }
 
+/* How the machine is doing, above the processes (09/12, organisms/MachineStrip.tsx): two tiles — the processor, a bar per core
+   over the curve of its last two minutes; the memory in cells — and under each what Claude Code takes of it. */
+.machine { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 6px; margin: 4px 4px 10px; }
+.mtile { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 5px; padding: 8px 10px 7px; border-radius: 11px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
+.mhead { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-height: 18px; }
+.mk { font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.mv { font-family: var(--font-display); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); }
+.mv small { font-family: var(--font-body); font-size: 10.5px; font-weight: 400; color: var(--muted); }
+.mv[data-level="mid"] { color: var(--accent); }
+.mv[data-level="high"] { color: var(--danger); }
+.mgraph { position: relative; height: 26px; display: flex; align-items: flex-end; }
+.spark { position: absolute; inset: 0; width: 100%; height: 100%; }
+.spark-area { fill: color-mix(in srgb, var(--run) 13%, transparent); }
+.spark-line { fill: none; stroke: color-mix(in srgb, var(--run) 45%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.cores, .mcells { position: relative; width: 100%; height: 100%; display: flex; gap: 2px; }
+.cores { align-items: flex-end; }
+.core { flex: 1; min-width: 2px; height: var(--h); border-radius: 2.5px 2.5px 1px 1px; background: var(--run); }
+.core[data-level="mid"] { background: var(--accent); }
+.core[data-level="high"] { background: var(--danger); }
+.cores.moving .core { transition: height 0.9s cubic-bezier(.22, 1, .36, 1), background-color 0.4s ease-out; }
+.mcells { align-items: center; }
+.mcell { flex: 1; min-width: 1px; height: 14px; border-radius: 2px; background: color-mix(in srgb, var(--line) 70%, transparent); }
+.mcell[data-kind="used"] { background: var(--run); }
+.mcell[data-kind="claude"] { background: var(--accent); }
+.mcells.moving .mcell { transition: background-color 0.4s ease-out; }
+.mfoot { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+.mfoot span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mfoot b { margin-left: auto; font-weight: 600; color: var(--soft); font-variant-numeric: tabular-nums; }
+.mdot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .cores.moving .core, .mcells.moving .mcell { transition: none; } }
 .proc { display: flex; gap: 8px; align-items: center; padding: 4px 8px; font-family: var(--font-mono); font-size: 11.5px; border-radius: 7px; }
 .proc:hover { background: var(--surface); }
 .proc .pk { display: flex; color: var(--muted); }

@@ -8,7 +8,7 @@ import * as vscode from 'vscode';
 import { randomUUID } from 'node:crypto';
 import { isRecord } from '../../../src/lib/json';
 import type { Action, ActionResult } from '../shared/actions';
-import { parseViewMessage, type HostMessage, type ReopenOutcome, type SidebarTab, type Surface, type ViewContext } from '../shared/protocol';
+import { parseViewMessage, type HostMessage, type MachineView, type ReopenOutcome, type SidebarTab, type Surface, type ViewContext } from '../shared/protocol';
 import type { Hub } from './hub';
 import { COCKPIT_PANEL, SIDEBAR_VIEW } from './ids';
 import type { Preferences } from './preferences';
@@ -73,6 +73,8 @@ export interface ViewActions {
   openArtifact(slug: string): void;
   /** A right-click item, on the row it was opened on (menus.ts). */
   menu(item: string, context: Record<string, unknown>): Promise<void>;
+  /** How the machine is doing now, for the meters above the processes (machine.ts). */
+  machine(): Promise<MachineView>;
 }
 
 /** One per activation: see ViewContext.launch. */
@@ -90,6 +92,8 @@ function connect(
   prefs: Preferences,
   hub: Hub,
   actions: ViewActions,
+  /** Whether the view shows: one folded away keeps its page, which goes on asking. */
+  visible: () => boolean,
 ): Disposable {
   webview.options = webviewOptions(context);
   webview.html = renderHtml(webview, context);
@@ -141,6 +145,13 @@ function connect(
       case 'openArtifact':
         actions.openArtifact(msg.slug);
         return;
+      case 'machine': {
+        // Nothing is measured for a page nobody sees.
+        if (!visible()) return;
+        const reply: HostMessage = { type: 'machine', machine: await actions.machine() };
+        void webview.postMessage(reply);
+        return;
+      }
       case 'menu': {
         await actions.menu(msg.item, msg.context);
         const reply: HostMessage = { type: 'acted', req: msg.req, result: { ok: true } };
@@ -182,7 +193,7 @@ export class Surfaces {
         SIDEBAR_VIEW,
         {
           resolveWebviewView: (view: vscode.WebviewView): void => {
-            const link = connect(view.webview, 'sidebar', context, prefs, hub, this.deps.actions('sidebar'));
+            const link = connect(view.webview, 'sidebar', context, prefs, hub, this.deps.actions('sidebar'), () => view.visible);
             const reload = (): string => (view.webview.html = renderHtml(view.webview, context));
             this.reloaders.push(reload);
             view.onDidDispose(() => {
@@ -238,7 +249,7 @@ export class Surfaces {
     const { context, prefs, hub, view } = this.deps;
     this.cockpit?.dispose();
     panel.iconPath = vscode.Uri.joinPath(context.extensionUri, 'resources', 'logo-mono.svg');
-    const link = connect(panel.webview, 'cockpit', context, prefs, hub, this.deps.actions('cockpit'));
+    const link = connect(panel.webview, 'cockpit', context, prefs, hub, this.deps.actions('cockpit'), () => panel.visible);
     const reload = (): string => (panel.webview.html = renderHtml(panel.webview, context));
     this.reloaders.push(reload);
     this.cockpit = panel;

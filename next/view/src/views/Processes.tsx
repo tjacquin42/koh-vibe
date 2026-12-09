@@ -5,17 +5,27 @@ import { IconButton } from '../components/atoms/IconButton';
 import { SessionName } from '../components/atoms/SessionName';
 import { ListBar } from '../components/molecules/ListBar';
 import { Section } from '../components/molecules/Section';
+import { MachineStrip } from '../components/organisms/MachineStrip';
 import { ProcessRow } from '../components/organisms/ProcessRow';
 
 export function ProcessesTab({ ctx }: { ctx: ViewCtx }) {
   const { t, snapshot } = ctx;
   const procs = snapshot.processes;
-  if (procs === undefined) return <p className="hint pad">{t('processes.reading')}</p>;
+  // How the machine is doing, above everything (09/12) — whether or not a conversation runs anything.
+  if (procs === undefined) {
+    return (
+      <>
+        <MachineStrip ctx={ctx} />
+        <p className="hint pad">{t('processes.reading')}</p>
+      </>
+    );
+  }
   const sessions = snapshot.sessions.filter((s) => (procs.bySession[s.id]?.length ?? 0) > 0);
   const keys = sessions.map((s) => `proc:${s.id}`);
   // Everything goes through a conversation (15/11): no section for the processes of none.
   return (
     <>
+      <MachineStrip ctx={ctx} />
       {sessions.length === 0 ? (
         <p className="hint pad">{t('processes.none')}</p>
       ) : (

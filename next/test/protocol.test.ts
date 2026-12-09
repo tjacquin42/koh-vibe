@@ -21,6 +21,7 @@ describe('parseViewMessage', () => {
     expect(parseViewMessage({ type: 'reopenClosed', sessionId: 'c' })).toEqual({ type: 'reopenClosed', sessionId: 'c' });
     expect(parseViewMessage({ type: 'sheet', sessionId: 'c' })).toEqual({ type: 'sheet', sessionId: 'c' });
     expect(parseViewMessage({ type: 'sheet', sessionId: null })).toEqual({ type: 'sheet', sessionId: null });
+    expect(parseViewMessage({ type: 'machine' })).toEqual({ type: 'machine' });
   });
 
   it('drops anything malformed', () => {
@@ -44,6 +45,11 @@ describe('isHostMessage', () => {
     expect(isHostMessage({ type: 'acted', req: 7, result: { ok: false, error: 'boom' } })).toBe(false);
     expect(isHostMessage({ type: 'acted', req: '7', result: { ok: true } })).toBe(false);
     expect(isHostMessage({ type: 'acted', req: 7 })).toBe(false);
+    expect(isHostMessage({ type: 'machine', machine: { cores: [0.5], cpu: 0.5, history: [0.5], memory: { used: 1, total: 2 } } })).toBe(true);
+    // A reading the meters could not draw is not one.
+    expect(isHostMessage({ type: 'machine', machine: { cores: 'x', cpu: 0.5, history: [], memory: { used: 1, total: 2 } } })).toBe(false);
+    expect(isHostMessage({ type: 'machine', machine: { cores: [], cpu: 0.5, history: [] } })).toBe(false);
+    expect(isHostMessage({ type: 'machine' })).toBe(false);
     expect(isHostMessage({ type: 'other' })).toBe(false);
   });
 });

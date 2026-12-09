@@ -94,6 +94,12 @@ export function megabytes(kb: number): number {
   return Math.max(1, Math.round(kb / 1024));
 }
 
+/** Bytes as gigabytes, with one decimal as the language writes it — none when the figure is round. */
+export function formatGb(bytes: number, language: string): string {
+  const gb = Math.round((bytes / 2 ** 30) * 10) / 10;
+  return gb.toLocaleString(language, { minimumFractionDigits: Number.isInteger(gb) ? 0 : 1, maximumFractionDigits: 1 });
+}
+
 /** Folded for search: case and accents ignored, so « depense » finds « Dépense ». */
 export function fold(s: string): string {
   return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();

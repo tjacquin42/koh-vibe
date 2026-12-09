@@ -14,6 +14,7 @@ import type { CloudDeps } from '../../../src/cloud/account';
 import { loggedCloud } from '../../../src/cloud/feeds';
 import { Hub } from './hub';
 import { COCKPIT_PANEL, SIDEBAR_VIEW } from './ids';
+import { Machine, systemMachine } from './machine';
 import { systemProcessDeps, type ProcessDeps } from './processes';
 import { readArtifactViews } from './snapshot';
 import { SnapshotSource } from './snapshot-source';
@@ -30,6 +31,8 @@ export { COCKPIT_PANEL, SIDEBAR_VIEW };
 /** What a test replaces: it must not read the machine's process table, the keychain, Claude Code's own settings or transcripts, nor run the whole engine in a stubbed editor. */
 export interface Overrides {
   processes?: ProcessDeps;
+  /** The machine's counters: its cores, its memory, its processes' usage. */
+  machine?: Pick<Machine, 'read'>;
   cloud?: CloudDeps;
   /** Claude Code's settings file, where its hooks are listed. */
   claudeSettings?: string;
@@ -54,6 +57,7 @@ export function activate(context: vscode.ExtensionContext, overrides: Overrides 
   // The engine runs here, without its views (engine.ts); kept for what only it knows.
   const engineStarted = startEngine(context, (c) => (overrides.engine ?? realEngine)(c, output), (line) => output.appendLine(`${new Date().toISOString()} ${line}`));
   const procs = overrides.processes ?? systemProcessDeps(claudeSessionsDir(claudeHome()));
+  const machine = overrides.machine ?? new Machine(systemMachine(claudeSessionsDir(claudeHome())));
   const rulesFile = tidyRulesFile(home);
   void prefs.moveOldTidyRules(rulesFile, (line) => output.appendLine(line));
   // claude.ai, as the engine calls it: a failed call is written to the output channel
@@ -143,7 +147,7 @@ export function activate(context: vscode.ExtensionContext, overrides: Overrides 
     prefs,
     hub,
     view,
-    actions: (surface) => viewActions(surface, { view, hub, cloud, artifacts, host, openCockpit: (sessionId) => surfaces.openCockpit(sessionId) }),
+    actions: (surface) => viewActions(surface, { view, hub, cloud, artifacts, host, machine, openCockpit: (sessionId) => surfaces.openCockpit(sessionId) }),
   });
   context.subscriptions.push(...surfaces.register());
 }

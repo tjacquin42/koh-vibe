@@ -6,6 +6,7 @@ import { runMenu, type MenuDeps } from './menus';
 import type { ArtifactOpener } from './artifact-open';
 import type { CloudActions } from './cloud';
 import type { Hub } from './hub';
+import type { Machine } from './machine';
 import type { HostActions } from './host-actions';
 import type { Surface } from '../shared/protocol';
 import type { ViewActions } from './surfaces';
@@ -18,10 +19,11 @@ interface ViewActionsDeps {
   artifacts: Pick<ArtifactOpener, 'open'>;
   host: Pick<HostActions, 'act' | 'focus' | 'reopen'> & { menuDeps: MenuDeps };
   openCockpit(sessionId?: string): void;
+  machine: Pick<Machine, 'read'>;
 }
 
 export function viewActions(surface: Surface, deps: ViewActionsDeps): ViewActions {
-  const { view, hub, cloud, artifacts, host, openCockpit } = deps;
+  const { view, hub, cloud, artifacts, host, openCockpit, machine } = deps;
   const key = {};
   return {
     act: host.act,
@@ -39,6 +41,7 @@ export function viewActions(surface: Surface, deps: ViewActionsDeps): ViewAction
     reopenClosed: host.reopen,
     openArtifact: (slug) => void artifacts.open(slug),
     menu: (item, ctx) => runMenu(item, ctx, host.menuDeps),
+    machine: () => machine.read(),
     async showTab(tab) {
       const shown = tab !== undefined && view.showing(tab);
       view.show(key, tab);
