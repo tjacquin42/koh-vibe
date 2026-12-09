@@ -62,9 +62,9 @@ function placeOf(order: readonly string[], project: string): number {
 /**
  * A list once `id` is dropped on `target`'s `after` side — or, with no
  * `target`, at its end: the Artifacts tab's projects (« Other » takes them
- * last), a folder's artifacts (21/11).
+ * last), a folder's artifacts (21/11), the tabs of a bar (hooks/useReorder.ts).
  */
-export function placeIn(list: readonly string[], id: string, target: string | undefined, after: boolean): string[] {
+export function placeIn<T extends string>(list: readonly T[], id: T, target: T | undefined, after: boolean): T[] {
   if (target === undefined) return moveBefore(list, id, undefined);
   const rest = list.filter((x) => x !== id);
   const before = after ? rest[rest.indexOf(target) + 1] : target;
@@ -205,19 +205,6 @@ export function hourTicks(now: number, spanMs: number, everyH: number): [number,
     out.push([(t - from) / spanMs, t]);
   }
   return out;
-}
-
-/**
- * A list's order once `moved` is dropped in front of `before` — or at the end
- * when `before` is absent, unknown, or one of the moved ids itself (a drop on
- * itself must still land somewhere sensible, never vanish).
- */
-export function dropOrder(list: readonly string[], moved: readonly string[], before?: string): string[] {
-  const moving = new Set(moved);
-  const rest = list.filter((id) => !moving.has(id));
-  const at = before === undefined || moving.has(before) ? -1 : rest.indexOf(before);
-  const cut = at < 0 ? rest.length : at;
-  return [...rest.slice(0, cut), ...moved, ...rest.slice(cut)];
 }
 
 /** How a folder's conversations are ordered (14/11 — the triage's open request). */

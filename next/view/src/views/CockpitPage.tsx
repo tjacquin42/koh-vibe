@@ -1,8 +1,7 @@
 import { useRef } from 'react';
 import type { ViewCtx } from '../context';
 import type { CockpitView, UiState } from '../ui-state';
-import { usePanes } from '../hooks/usePanes';
-import { stepIn, useSwipe } from '../hooks/useSwipe';
+import { usePaneNav } from '../hooks/usePaneNav';
 import type { IconName } from '../components/atoms/Icon';
 import { TabBar } from '../components/molecules/TabBar';
 import { CockpitTop } from '../components/organisms/CockpitTop';
@@ -45,20 +44,9 @@ export function CockpitPage({
   // Two fingers left or right: the next or the previous view, pushed in as macOS moves
   // between its spaces (21/11) — and the same push on a click on a view's tab.
   const area = useRef<HTMLDivElement>(null);
-  const panes = usePanes(ui.cockpit.view, ctx.animate);
-  const select = (view: CockpitView, focus = false): void => {
+  const { panes, select } = usePaneNav(area, ui.viewOrder, ui.cockpit.view, ctx.animate, (view) => {
     onSheet(undefined);
-    panes.go(view, ui.viewOrder.indexOf(view) >= ui.viewOrder.indexOf(ui.cockpit.view) ? 1 : -1, focus);
     set({ view });
-  };
-  useSwipe(area, true, {
-    can: (step) => stepIn(ui.viewOrder, ui.cockpit.view, step) !== undefined,
-    drag: panes.drag,
-    release: panes.release,
-    step: (step) => {
-      const view = stepIn(ui.viewOrder, ui.cockpit.view, step);
-      if (view !== undefined) select(view, true);
-    },
   });
   return (
     <>

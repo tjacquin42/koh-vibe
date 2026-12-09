@@ -17,13 +17,15 @@ const wait = (m: Mounted, ms: number): void => {
 describe('useFlash', () => {
   const mount = () => {
     let flash: (v: string) => void = () => undefined;
+    let clear: () => void = () => undefined;
     function Probe() {
-      const [value, f] = useFlash<string>(1_000);
+      const [value, f, c] = useFlash<string>(1_000);
       flash = f;
+      clear = c;
       return <p>{value ?? 'none'}</p>;
     }
     const m = new Mounted(() => <Probe />);
-    return { m, flash: (v: string) => { flash(v); m.render(); } };
+    return { m, flash: (v: string) => { flash(v); m.render(); }, clear: () => { clear(); m.render(); } };
   };
 
   it('shows what it is given, then lets it go', () => {
@@ -35,6 +37,18 @@ describe('useFlash', () => {
     expect(m.text()).toBe('landed');
     wait(m, 1);
     expect(m.text()).toBe('none');
+  });
+
+  it('takes it away at once when cleared — a toast closed by hand', () => {
+    const { m, flash, clear } = mount();
+    flash('first');
+    wait(m, 600);
+    clear();
+    expect(m.text()).toBe('none');
+    // And shows the next one its whole moment.
+    flash('second');
+    wait(m, 999);
+    expect(m.text()).toBe('second');
   });
 
   it('starts the moment over when flashed again: the first one’s clock does not cut the second short', () => {

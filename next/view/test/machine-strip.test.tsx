@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MachineLook } from '../../src/shared/actions';
 import type { HostMessage, MachineView, ViewMessage } from '../../src/shared/protocol';
 import type { Bridge } from '../src/bridge';
-import { Gauge, levelOf, Ring, RING_LENGTH } from '../src/components/atoms/Gauges';
+import { Bar } from '../src/components/atoms/Bar';
+import { loadTone, Ring, RING_LENGTH } from '../src/components/atoms/Ring';
 import { MachineStrip } from '../src/components/organisms/MachineStrip';
 import { formatGb } from '../src/format';
 import { MACHINE_EVERY_MS } from '../src/hooks/useMachine';
@@ -56,7 +57,8 @@ function strip(language = 'en', look?: MachineLook) {
 const classed = (m: Mounted, name: string): HostNode[] => m.all((n) => String(n.props['className'] ?? '').split(' ').includes(name));
 
 /** The parts of a bar, as drawn: what each is and how wide. */
-const parts = (bar: HostNode): [unknown, unknown][] => bar.kids.filter((k): k is HostNode => typeof k !== 'string').map((k) => [k.props['data-kind'], (k.props['style'] as Record<string, string>)['width']]);
+const toneOf = (n: HostNode): string => String(n.props['className']).split(' ').find((c) => c.startsWith('tone-'))?.slice(5) ?? '';
+const parts = (bar: HostNode): [string, unknown][] => bar.kids.filter((k): k is HostNode => typeof k !== 'string').map((k) => [toneOf(k), (k.props['style'] as Record<string, string>)['width']]);
 const meter = (m: Mounted, label: string): HostNode => m.find((n) => n.props['role'] === 'meter' && n.props['aria-label'] === label);
 
 describe('MachineStrip: how the machine is doing, above the processes — htop’s header, drawn', () => {
@@ -100,7 +102,7 @@ describe('MachineStrip: how the machine is doing, above the processes — htop�
     m.render();
     const lines = classed(m, 'mcore');
     expect(lines.map((l) => textOf(l).trim().replace(/\s+/g, ' '))).toEqual(['1 90 %', '2 70 %', '3 20 %', '4 4 %']);
-    expect(lines.map((l) => parts(classed(m, 'gauge').find((g) => l.kids.includes(g)) as HostNode))).toEqual([[['high', '90%']], [['mid', '70%']], [['low', '20%']], [['low', '4%']]]);
+    expect(lines.map((l) => parts(classed(m, 'bar').find((g) => l.kids.includes(g)) as HostNode))).toEqual([[['danger', '90%']], [['wait', '70%']], [['run', '20%']], [['run', '4%']]]);
     // Drawn for the eye only: the percentage beside each says it.
     expect(classed(m, 'mcore').every((l) => l.kids.some((k) => typeof k !== 'string' && k.props['aria-hidden'] === true))).toBe(true);
   });
@@ -218,7 +220,7 @@ describe('MachineStrip as rings: the same machine, four dials', () => {
     const { m, say } = strip('en', 'rings');
     say({ ...READING, cpu: 0.9 });
     m.render();
-    expect(m.all((n) => String(n.props['className']) === 'ring-arc').map((n) => n.props['data-kind'])).toEqual(['high', 'ram', 'swap', 'claude']);
+    expect(m.all((n) => String(n.props['className']).startsWith('ring-arc')).map(toneOf)).toEqual(['danger', 'ram', 'swap', 'claude']);
   });
 
   it('says the rest on hover: the cores and the load, the memory and the swap out of their whole, Claude Code’s processes', () => {
@@ -248,49 +250,52 @@ describe('MachineStrip as rings: the same machine, four dials', () => {
     const { m } = strip('en', 'rings');
     expect(rings(m).length).toBeGreaterThanOrEqual(2);
     expect(m.text()).not.toContain('%');
-    expect(m.all((n) => String(n.props['className']) === 'ring-arc')).toHaveLength(0);
+    expect(m.all((n) => String(n.props['className']).startsWith('ring-arc'))).toHaveLength(0);
   });
 });
 
 describe('the gauges', () => {
-  it('Ring: an arc as long as the share, from the top — none for nothing yet — and a meter that says it', () => {
-    const quarter = new Mounted(() => <Ring share={0.25} kind="ram" label="Memory" animate />);
-    const arc = quarter.find((n) => String(n.props['className']) === 'ring-arc');
-    expect(arc.props['data-kind']).toBe('ram');
-    expect(Number(arc.props['strokeDashoffset'])).toBeCloseTo(RING_LENGTH * 0.75, 1);
-    expect(quarter.find((n) => n.props['role'] === 'meter').props['aria-valuenow']).toBe(25);
-    const over = new Mounted(() => <Ring share={1.4} kind="swap" label="Swap" animate />);
-    expect(Number(over.find((n) => String(n.props['className']) === 'ring-arc').props['strokeDashoffset'])).toBe(0);
-    const none = new Mounted(() => <Ring share={undefined} kind="ram" label="Memory" animate />);
-    expect(none.all((n) => String(n.props['className']) === 'ring-arc')).toHaveLength(0);
-    // A share of nothing draws no arc either: its round end would show as a dot.
-    const empty = new Mounted(() => <Ring share={0} kind="swap" label="Swap" animate />);
-    expect(empty.all((n) => String(n.props['className']) === 'ring-arc')).toHaveLength(0);
-    expect(empty.find((n) => n.props['role'] === 'meter').props['aria-valuenow']).toBe(0);
+  it('loadTone: working under six tenths, orange from there, in danger from eighty-five percent', () => {
+    expect([0, 0.59, 0.6, 0.84, 0.85, 1].map(loadTone)).toEqual(['run', 'run', 'wait', 'wait', 'danger', 'danger']);
   });
 
-  it('levelOf: calm under six tenths, busy from there, full from eighty-five percent', () => {
-    expect([0, 0.59, 0.6, 0.84, 0.85, 1].map(levelOf)).toEqual(['low', 'low', 'mid', 'mid', 'high', 'high']);
+  it('Bar: its parts side by side, each as wide as its share and in its tone', () => {
+    const m = new Mounted(() => <Bar parts={[{ share: 0.25, tone: 'claude' }, { share: 0.5, tone: 'ram' }]} animate />);
+    expect(parts(m.find((n) => String(n.props['className']).split(' ').includes('bar')))).toEqual([['claude', '25%'], ['ram', '50%']]);
   });
 
-  it('Gauge: its parts side by side, each as wide as its share', () => {
-    const m = new Mounted(() => <Gauge parts={[{ share: 0.25, kind: 'claude' }, { share: 0.5, kind: 'ram' }]} animate />);
-    expect(parts(m.find((n) => String(n.props['className']).includes('gauge')))).toEqual([['claude', '25%'], ['ram', '50%']]);
+  it('Bar: a share too small to see still shows where it is asked to, one of nothing does not, and the parts never run past the end', () => {
+    const bar = (m: Mounted): HostNode => m.find((n) => String(n.props['className']).split(' ').includes('bar'));
+    const tiny = new Mounted(() => <Bar parts={[{ share: 0.001, tone: 'claude' }, { share: 0, tone: 'ram' }]} seen={2} />);
+    expect(parts(bar(tiny))).toEqual([['claude', '2%']]);
+    // A limit's bar says exactly its use: no least width there.
+    expect(parts(bar(new Mounted(() => <Bar parts={[{ share: 0.001, tone: 'run' }]} />)))).toEqual([['run', '0.1%']]);
+    const over = new Mounted(() => <Bar parts={[{ share: 0.7, tone: 'claude' }, { share: 0.6, tone: 'ram' }]} />);
+    expect(parts(bar(over))).toEqual([['claude', '70%'], ['ram', '30%']]);
   });
 
-  it('Gauge: a share too small to see still shows, one of nothing does not, and the parts never run past the end', () => {
-    const tiny = new Mounted(() => <Gauge parts={[{ share: 0.001, kind: 'claude' }, { share: 0, kind: 'ram' }]} animate />);
-    expect(parts(tiny.find((n) => String(n.props['className']).includes('gauge')))).toEqual([['claude', '2%']]);
-    const over = new Mounted(() => <Gauge parts={[{ share: 0.7, kind: 'claude' }, { share: 0.6, kind: 'ram' }]} animate />);
-    expect(parts(over.find((n) => String(n.props['className']).includes('gauge')))).toEqual([['claude', '70%'], ['ram', '30%']]);
-  });
-
-  it('Gauge: a meter when it is named — it says its whole — and for the eye only when not', () => {
-    const named = new Mounted(() => <Gauge parts={[{ share: 0.25, kind: 'claude' }, { share: 0.5, kind: 'ram' }]} label="Memory" animate={false} />);
+  it('Bar: a meter when it is named — it says its whole — and for the eye only when not', () => {
+    const named = new Mounted(() => <Bar parts={[{ share: 0.25, tone: 'claude' }, { share: 0.5, tone: 'ram' }]} label="Memory" />);
     const bar = named.find((n) => n.props['role'] === 'meter');
     expect([bar.props['aria-label'], bar.props['aria-valuenow']]).toEqual(['Memory', 75]);
-    const bare = new Mounted(() => <Gauge parts={[{ share: 0.5, kind: 'low' }]} animate={false} />);
-    expect(bare.find((n) => String(n.props['className']).includes('gauge')).props['aria-hidden']).toBe(true);
+    const bare = new Mounted(() => <Bar parts={[{ share: 0.5, tone: 'run' }]} />);
+    expect(bare.find((n) => String(n.props['className']).split(' ').includes('bar')).props['aria-hidden']).toBe(true);
+  });
+
+  it('Ring: an arc as long as the share, from the top — none for nothing yet — and a meter that says it', () => {
+    const quarter = new Mounted(() => <Ring share={0.25} tone="ram" label="Memory" animate />);
+    const arc = quarter.find((n) => String(n.props['className']).startsWith('ring-arc'));
+    expect(toneOf(arc)).toBe('ram');
+    expect(Number(arc.props['strokeDashoffset'])).toBeCloseTo(RING_LENGTH * 0.75, 1);
+    expect(quarter.find((n) => n.props['role'] === 'meter').props['aria-valuenow']).toBe(25);
+    const over = new Mounted(() => <Ring share={1.4} tone="swap" label="Swap" animate />);
+    expect(Number(over.find((n) => String(n.props['className']).startsWith('ring-arc')).props['strokeDashoffset'])).toBe(0);
+    const none = new Mounted(() => <Ring share={undefined} tone="ram" label="Memory" animate />);
+    expect(none.all((n) => String(n.props['className']).startsWith('ring-arc'))).toHaveLength(0);
+    // A share of nothing draws no arc either: its round end would show as a dot.
+    const empty = new Mounted(() => <Ring share={0} tone="swap" label="Swap" animate />);
+    expect(empty.all((n) => String(n.props['className']).startsWith('ring-arc'))).toHaveLength(0);
+    expect(empty.find((n) => n.props['role'] === 'meter').props['aria-valuenow']).toBe(0);
   });
 
   it('formatGb: one decimal under ten, as the language writes it — and none for a round total', () => {

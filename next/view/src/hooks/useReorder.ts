@@ -1,5 +1,5 @@
 import { useRef, useState, type DragEvent } from 'react';
-import { moveBefore } from '../order';
+import { placeIn } from '../sections';
 
 /**
  * The drag itself: while it lasts the items show where the dragged one would
@@ -30,9 +30,7 @@ export function useReorder<T extends string>(order: readonly T[], onChange: (nex
     const r = el.getBoundingClientRect();
     const t = getComputedStyle(el).transform;
     const shift = t === 'none' ? 0 : new DOMMatrixReadOnly(t).m41;
-    const rest = d.draft.filter((x) => x !== d.id);
-    const before = x > r.left - shift + r.width / 2 ? rest[rest.indexOf(over) + 1] : over;
-    const next = moveBefore(d.draft, d.id, before);
+    const next = placeIn(d.draft, d.id, over, x > r.left - shift + r.width / 2);
     if (next.join() !== d.draft.join()) set({ id: d.id, draft: next });
   };
   const commit = (): void => {

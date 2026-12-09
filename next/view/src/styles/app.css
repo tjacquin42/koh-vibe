@@ -86,6 +86,17 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .ibtn { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--line); background: transparent; display: flex; align-items: center; justify-content: center; padding: 0; color: var(--soft); }
 .ibtn:hover { background: var(--raised); }
 
+/* One colour per tone, said once (09/12): what is drawn in a tone — a count's number, a status dot, a part of a bar, the arc of a
+   ring, a bar of the timeline — takes `--tone`. A conversation's states, then what the machine's meters tell apart. */
+.tone-wait { --tone: var(--wait); }
+.tone-run { --tone: var(--run); }
+.tone-done { --tone: var(--done); }
+.tone-idle, .tone-ended, .tone-rest { --tone: var(--idle); }
+.tone-danger { --tone: var(--danger); }
+.tone-ram { --tone: var(--link); }
+.tone-swap { --tone: #f59ac8; }
+.tone-claude { --tone: var(--accent); }
+
 .counts { display: flex; gap: 6px; }
 /* A count (molecules/StatusCounts.tsx `StatusCount`), the same in the sidebar and the cockpit: its number and its name in the
    middle of its box, across and down (09/12) — also in a box made taller by a neighbour whose name wraps. On one line, small;
@@ -94,9 +105,7 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .count-ink { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 5px; text-align: center; }
 .count-ink > b { font-family: var(--font-display); font-size: 15px; line-height: 1.2; }
 .count-ink > span { font-size: 11px; color: var(--muted); }
-.count.tone-wait b { color: var(--wait); }
-.count.tone-run b { color: var(--run); }
-.count.tone-done b { color: var(--done); }
+.count b { color: var(--tone); }
 /* As a button — the sidebar's (organisms/StatusPeek.tsx, 21/11), which lists its conversations on hover: the box that holds it
    and its bubble. « waiting for you »: while something does, it darkens like a notification, and the name's rainbow
    (.brand-band) runs through its text every 10 seconds. */
@@ -174,10 +183,7 @@ button.count { font: inherit; color: var(--text); cursor: default; }
 .conv-ttl { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
 .tm { flex: none; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-.dot { flex: none; margin-top: 1px; color: var(--idle); }
-.dot.tone-wait { color: var(--wait); }
-.dot.tone-run { color: var(--run); }
-.dot.tone-done { color: var(--done); }
+.dot { flex: none; margin-top: 1px; color: var(--tone, var(--idle)); }
 @keyframes spin { to { transform: rotate(360deg); } }
 /* The status rings, as the classic list turns them: waiting in and out, working steadily; still, the opening at the top. */
 .dot .turn-wait, .dot .turn-run, .dot .still { transform-box: view-box; transform-origin: 8px 8px; transform: rotate(-90deg); }
@@ -252,7 +258,7 @@ button.count { font: inherit; color: var(--text); cursor: default; }
 
 /* How the machine is doing, above the processes (09/12, organisms/MachineStrip.tsx) — htop's header, drawn. One colour per thing,
    the same however it is drawn: the processor by how busy it is, the memory, the swap, and orange for what Claude Code takes. */
-.machine { margin: 4px 4px 10px; padding: 9px 11px; border-radius: 11px; background: var(--surface); border: 1px solid var(--line); --m-ram: var(--link); --m-swap: #f59ac8; }
+.machine { margin: 4px 4px 10px; padding: 9px 11px; border-radius: 11px; background: var(--surface); border: 1px solid var(--line); }
 .mk { flex: none; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .mclaude .mk { color: var(--accent); }
 /* As bars (molecules/MachineBars.tsx): a numbered line per core in two columns, then the memory, the swap and Claude Code. */
@@ -261,15 +267,9 @@ button.count { font: inherit; color: var(--text); cursor: default; }
 .mcore { display: flex; align-items: center; gap: 6px; height: 13px; font-family: var(--font-mono); font-size: 10px; font-variant-numeric: tabular-nums; }
 .mnum { flex: none; width: 13px; text-align: right; color: var(--muted); }
 .mpct { flex: none; width: 30px; text-align: right; color: var(--soft); white-space: nowrap; }
-.gauge { flex: 1; min-width: 0; display: flex; height: 8px; border-radius: 4px; background: var(--raised); overflow: hidden; }
-.mcore .gauge { height: 6px; border-radius: 3px; }
-.gpart { flex: none; height: 100%; background: var(--run); }
-.gpart:last-child { border-radius: 0 99px 99px 0; }
-.gpart[data-kind="mid"], .gpart[data-kind="claude"] { background: var(--accent); }
-.gpart[data-kind="high"] { background: var(--danger); }
-.gpart[data-kind="ram"] { background: var(--m-ram); }
-.gpart[data-kind="swap"] { background: var(--m-swap); }
-.gauge.moving .gpart { transition: width 0.9s cubic-bezier(.22, 1, .36, 1), background-color 0.4s ease-out; }
+.machine .bar { flex: 1; min-width: 0; margin-top: 0; height: 8px; border-radius: 4px; }
+.machine .fill { border-radius: 4px; }
+.mcore .bar { height: 6px; }
 .mrow { display: flex; align-items: center; gap: 8px; min-height: 16px; }
 .mrow .mk { width: 44px; }
 .mval { flex: none; min-width: 82px; text-align: right; font-size: 11.5px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -281,15 +281,11 @@ button.count { font: inherit; color: var(--text); cursor: default; }
 .ring svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
 .ring-track, .ring-arc { fill: none; stroke-width: 5; }
 .ring-track { stroke: var(--raised); }
-.ring-arc { stroke: var(--run); stroke-linecap: round; }
-.ring-arc[data-kind="mid"], .ring-arc[data-kind="claude"] { stroke: var(--accent); }
-.ring-arc[data-kind="high"] { stroke: var(--danger); }
-.ring-arc[data-kind="ram"] { stroke: var(--m-ram); }
-.ring-arc[data-kind="swap"] { stroke: var(--m-swap); }
+.ring-arc { stroke: var(--tone, var(--run)); stroke-linecap: round; }
 .ring.moving .ring-arc { transition: stroke-dashoffset 0.9s cubic-bezier(.22, 1, .36, 1), stroke 0.4s ease-out; }
 .ring-v { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-size: 12.5px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .msub { min-height: 15px; margin-top: -2px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { .gauge.moving .gpart, .ring.moving .ring-arc { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .bar.moving .fill, .ring.moving .ring-arc { transition: none; } }
 .proc { display: flex; gap: 8px; align-items: center; padding: 4px 8px; font-family: var(--font-mono); font-size: 11.5px; border-radius: 7px; }
 .proc:hover { background: var(--surface); }
 .proc .pk { display: flex; color: var(--muted); }
@@ -314,7 +310,8 @@ button.count { font: inherit; color: var(--text); cursor: default; }
 .usage { border-top: 1px solid var(--line); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .g-l1 { display: flex; justify-content: space-between; font-size: 12px; color: var(--soft); }
 .g-l2 { font-size: 11px; color: var(--muted); }
-.bar { position: relative; height: 6px; border-radius: 3px; background: var(--raised); margin-top: 3px; }
+/* The one bar (atoms/Bar.tsx): a track and its parts, each in its tone's colour. */
+.bar { position: relative; display: flex; height: 6px; border-radius: 3px; background: var(--raised); margin-top: 3px; }
 /* The pace mark (atoms/Meter.tsx): where the use should be at most by now.
    It glides over the 30 seconds between two ticks of the view's clock. One
    size on every bar, rounded at both ends, centred on the bar (25/11). */
@@ -322,8 +319,11 @@ button.count { font: inherit; color: var(--text); cursor: default; }
 /* On a whole pixel where the editor can round: between two, it was drawn blurred. */
 @supports (left: round(nearest, 10%, 1px)) { .pace { left: round(nearest, var(--pace), 1px); } }
 @media (prefers-reduced-motion: reduce) { .pace { transition: none; } }
-.fill { display: block; height: 100%; border-radius: 3px; background: var(--run); }
-.fill.tone-wait { background: var(--wait); }
+.fill { flex: none; height: 100%; border-radius: 3px; background: var(--tone, var(--run)); }
+/* Parts side by side meet square. */
+.fill + .fill { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.fill:has(+ .fill) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.bar.moving .fill { transition: width 0.9s cubic-bezier(.22, 1, .36, 1), background-color 0.4s ease-out; }
 
 
 /* ---------- cockpit (W2) ---------- */
@@ -426,10 +426,7 @@ button.count { font: inherit; color: var(--text); cursor: default; }
 .tl-name { font-size: 12px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 6px; }
 .tl-track { position: relative; height: 16px; background: var(--surface); border-radius: 4px; overflow: hidden; box-shadow: inset -2px 0 0 var(--accent); }
 .tl-grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
-.tl-bar { position: absolute; top: 3px; bottom: 3px; border-radius: 3px; background: var(--idle); }
-.tl-bar.tone-run { background: var(--run); }
-.tl-bar.tone-wait { background: var(--wait); }
-.tl-bar.tone-done { background: var(--done); }
+.tl-bar { position: absolute; top: 3px; bottom: 3px; border-radius: 3px; background: var(--tone, var(--idle)); }
 .tl-bar.tone-ended { background: var(--line); }
 
 

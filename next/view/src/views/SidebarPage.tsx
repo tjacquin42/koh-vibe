@@ -2,10 +2,9 @@ import { memo, useMemo, useRef, useState } from 'react';
 import type { SidebarTab } from '../../../src/shared/protocol';
 import type { ViewCtx } from '../context';
 import { useCarry, type Carry } from '../hooks/useCarry';
-import { usePanes } from '../hooks/usePanes';
+import { usePaneNav } from '../hooks/usePaneNav';
 import { usePeekGroup } from '../hooks/usePeekGroup';
 import { useScrollKeep } from '../hooks/useScrollKeep';
-import { stepIn, useSwipe } from '../hooks/useSwipe';
 import { search } from '../search';
 import type { UiState } from '../ui-state';
 import type { IconName } from '../components/atoms/Icon';
@@ -42,12 +41,8 @@ export function SidebarPage({ ctx, version, ui, updateUi }: { ctx: ViewCtx; vers
   // Two fingers left or right: the next or the previous tab, pushed in as macOS moves
   // between its spaces (21/11) — and the same push on a click on a tab.
   const panel = useRef<HTMLElement>(null);
-  const panes = usePanes(ui.tab, ctx.animate);
-  const select = (tab: SidebarTab, focus = false): void => {
-    panes.go(tab, ui.tabOrder.indexOf(tab) >= ui.tabOrder.indexOf(ui.tab) ? 1 : -1, focus);
-    updateUi((prev) => ({ ...prev, tab }));
-  };
   // An artifact picked up in the Artifacts tab goes to a folder of conversations by way of the Sessions tab (09/12).
+  const { panes, select } = usePaneNav(panel, ui.tabOrder, ui.tab, ctx.animate, (tab) => updateUi((prev) => ({ ...prev, tab })), !settingsOpen && results === undefined);
   // The folders show from their top, and the artifacts are found again where they were left (hooks/useScrollKeep.ts).
   const place = useScrollKeep(panel, ui.tab);
   const carry = useCarry({
@@ -61,15 +56,6 @@ export function SidebarPage({ ctx, version, ui, updateUi }: { ctx: ViewCtx; vers
     },
   });
   const carrying = carry.artifact !== undefined;
-  useSwipe(panel, !settingsOpen && results === undefined, {
-    can: (step) => stepIn(ui.tabOrder, ui.tab, step) !== undefined,
-    drag: panes.drag,
-    release: panes.release,
-    step: (step) => {
-      const tab = stepIn(ui.tabOrder, ui.tab, step);
-      if (tab !== undefined) select(tab, true);
-    },
-  });
   return (
     <>
       <Header

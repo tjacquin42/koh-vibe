@@ -7,7 +7,8 @@ import { cx } from '../../lib/cx';
 import { FOLDER_COLORS } from '../../lib/colors';
 import { leftBox, startDrag } from '../../lib/dnd';
 import { menuContext } from '../../lib/menu-context';
-import { dropOrder, sortSessions } from '../../sections';
+import { moveBefore } from '../../order';
+import { sortSessions } from '../../sections';
 import { Dot } from '../atoms/Icon';
 import { IconButton } from '../atoms/IconButton';
 import { Confirm, NameInput } from '../molecules/Inline';
@@ -47,7 +48,7 @@ export function FolderSection({ ctx, f, byId, dnd }: { ctx: ViewCtx; f: FolderVi
   );
 
   const fileHere = (id: string, before?: string): void => {
-    const order = dropOrder(f.sessionIds, [id], before);
+    const order = moveBefore(f.sessionIds, id, before);
     void ctx.act(real ? { kind: 'session.file', ids: [id], folder: f.id, order } : { kind: 'session.file', ids: [id], order });
   };
   const accepts = drag !== undefined && (drag.kind === 'session' || (real && (drag.kind === 'artifact' ? drag.from : drag.id) !== f.id));

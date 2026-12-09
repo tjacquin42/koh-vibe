@@ -12,7 +12,6 @@ import {
   artifactSections,
   boardColumns,
   countTokens,
-  dropOrder,
   sortSessions,
   hourTicks,
   RECENT_COUNT,
@@ -238,16 +237,16 @@ describe('cockpit sections', () => {
   });
 });
 
-describe('dropOrder', () => {
+describe('moveBefore, as a conversation dropped in a folder lands', () => {
   it('inserts in front of the target, or at the end', () => {
-    expect(dropOrder(['a', 'b', 'c'], ['c'], 'a')).toEqual(['c', 'a', 'b']);
-    expect(dropOrder(['a', 'b', 'c'], ['a'])).toEqual(['b', 'c', 'a']);
-    expect(dropOrder(['a', 'b'], ['x'], 'b')).toEqual(['a', 'x', 'b']);
+    expect(moveBefore(['a', 'b', 'c'], 'c', 'a')).toEqual(['c', 'a', 'b']);
+    expect(moveBefore(['a', 'b', 'c'], 'a', undefined)).toEqual(['b', 'c', 'a']);
+    expect(moveBefore(['a', 'b'], 'x', 'b')).toEqual(['a', 'x', 'b']);
   });
 
   it('lands a drop on itself or on an unknown id at the end rather than losing it', () => {
-    expect(dropOrder(['a', 'b'], ['a'], 'a')).toEqual(['b', 'a']);
-    expect(dropOrder(['a', 'b'], ['x'], 'zz')).toEqual(['a', 'b', 'x']);
+    expect(moveBefore(['a', 'b'], 'a', 'a')).toEqual(['b', 'a']);
+    expect(moveBefore(['a', 'b'], 'x', 'zz')).toEqual(['a', 'b', 'x']);
   });
 });
 

@@ -7,10 +7,11 @@ export const FILED_MS = 2_200;
 
 /**
  * A value that shows for a moment and goes by itself — where something just
- * landed, where it was just filed. `flash` again before it has gone starts
- * the moment over, so an earlier one never cuts the later one short.
+ * landed, where it was just filed, a toast. `flash` again before it has gone
+ * starts the moment over, so an earlier one never cuts the later one short;
+ * `clear` takes it away at once.
  */
-export function useFlash<T>(ms: number): [T | undefined, (value: T) => void] {
+export function useFlash<T>(ms: number): [T | undefined, (value: T) => void, () => void] {
   const [value, setValue] = useState<T | undefined>();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -22,5 +23,9 @@ export function useFlash<T>(ms: number): [T | undefined, (value: T) => void] {
     },
     [ms],
   );
-  return [value, flash];
+  const clear = useCallback((): void => {
+    clearTimeout(timer.current);
+    setValue(undefined);
+  }, []);
+  return [value, flash, clear];
 }

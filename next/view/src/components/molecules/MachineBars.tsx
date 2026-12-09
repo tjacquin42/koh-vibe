@@ -1,10 +1,13 @@
 import type { MachineView } from '../../../../src/shared/protocol';
 import type { Translate } from '../../i18n';
 import type { MachineWords } from '../../lib/machine-words';
-import { Gauge, levelOf } from '../atoms/Gauges';
+import { Bar } from '../atoms/Bar';
+import { loadTone } from '../atoms/Ring';
 
 /** How many lines stand in for the cores before the first reading, where the page cannot say how many the machine has. */
 const CORES_GUESS = 8;
+/** The least a part of a bar shows, in percent: a core barely busy, a small share of the memory, is still there. */
+const SEEN = 2;
 
 /**
  * The machine as `htop` sets it out (09/12), drawn: a numbered line per core
@@ -29,17 +32,18 @@ export function MachineBars({ m, w, t, animate }: { m: MachineView | undefined; 
           // Cores have no name but their place.
           <div key={i} className="mcore">
             <span className="mnum">{i + 1}</span>
-            <Gauge parts={share === undefined ? [] : [{ share, kind: levelOf(share) }]} animate={animate} />
+            <Bar parts={share === undefined ? [] : [{ share, tone: loadTone(share) }]} seen={SEEN} animate={animate} />
             <span className="mpct">{share === undefined ? '' : w.percent(share)}</span>
           </div>
         ))}
       </div>
       <div className="mrow">
         <span className="mk">{t('machine.memory')}</span>
-        <Gauge
+        <Bar
           label={t('machine.memoryLong')}
+          seen={SEEN}
           animate={animate}
-          parts={m === undefined ? [] : [{ share: (claude?.memory ?? 0) / m.memory.total, kind: 'claude' }, { share: Math.max(0, m.memory.used - (claude?.memory ?? 0)) / m.memory.total, kind: 'ram' }]}
+          parts={m === undefined ? [] : [{ share: (claude?.memory ?? 0) / m.memory.total, tone: 'claude' }, { share: Math.max(0, m.memory.used - (claude?.memory ?? 0)) / m.memory.total, tone: 'ram' }]}
         />
         <span className="mval">
           {m !== undefined && (
@@ -53,7 +57,7 @@ export function MachineBars({ m, w, t, animate }: { m: MachineView | undefined; 
       {(waiting || swap !== undefined) && (
         <div className="mrow">
           <span className="mk">{t('machine.swap')}</span>
-          <Gauge label={t('machine.swapLong')} animate={animate} parts={swap === undefined ? [] : [{ share: w.swapShare(swap), kind: 'swap' }]} />
+          <Bar label={t('machine.swapLong')} seen={SEEN} animate={animate} parts={swap === undefined ? [] : [{ share: w.swapShare(swap), tone: 'swap' }]} />
           <span className="mval">
             {swap !== undefined &&
               // None kept: macOS makes its swap as it needs it.
@@ -71,7 +75,7 @@ export function MachineBars({ m, w, t, animate }: { m: MachineView | undefined; 
       {(waiting || claude !== undefined) && (
         <div className="mrow mclaude" data-tip={w.claudeTip}>
           <span className="mk">{t('machine.claude')}</span>
-          <Gauge label={t('machine.claudeLong')} animate={animate} parts={claude === undefined ? [] : [{ share: claude.cpu, kind: 'claude' }]} />
+          <Bar label={t('machine.claudeLong')} seen={SEEN} animate={animate} parts={claude === undefined ? [] : [{ share: claude.cpu, tone: 'claude' }]} />
           <span className="mval">{claude !== undefined && `${w.percent(claude.cpu)} · ${w.gb(claude.memory)}`}</span>
         </div>
       )}

@@ -5,6 +5,7 @@ import type { Bridge } from './bridge';
 import { answered, expire, onSnapshot, startBusy, type Busy } from './busy';
 import type { ViewCtx } from './context';
 import { folderIndex } from './format';
+import { useFlash } from './hooks/useFlash';
 import { useNotices } from './hooks/useNotices';
 import { useNow } from './hooks/useNow';
 import { translator } from './i18n';
@@ -62,8 +63,7 @@ export function App({ bridge, preview }: { bridge: Bridge; preview?: Preview }) 
   // Actions waiting for the host's answer, by request number.
   const pending = useRef(new Map<number, (r: ActionResult) => void>());
   const nextReq = useRef(1);
-  const [toast, setToast] = useState<string | undefined>();
-  const toastTimer = useRef<number | undefined>(undefined);
+  const [toast, showToast, hideToast] = useFlash<string>(TOAST_MS);
   // Rows whose action is under way (busy.ts).
   const [busy, setBusy] = useState<Busy>(() => new Map());
 
@@ -215,12 +215,6 @@ export function App({ bridge, preview }: { bridge: Bridge; preview?: Preview }) 
     return p;
   }, []);
 
-  const showToast = useCallback((text: string) => {
-    setToast(text);
-    window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(undefined), TOAST_MS);
-  }, []);
-
   /**
    * Sends a change and resolves with the host's answer. A refusal is shown
    * here, once, so no caller has to remember to. Outside the editor there is
@@ -309,7 +303,7 @@ export function App({ bridge, preview }: { bridge: Bridge; preview?: Preview }) 
     <Shell
       surface={surface}
       banner={bridge.inEditor ? undefined : t('preview.banner')}
-      toast={toast !== undefined && <Toast text={toast} closeLabel={t('action.close')} onClose={() => setToast(undefined)} />}
+      toast={toast !== undefined && <Toast text={toast} closeLabel={t('action.close')} onClose={hideToast} />}
     >
       {surface === 'cockpit' ? (
         <CockpitPage ctx={ctx} version={version} ui={ui} updateUi={updateUi} sheet={sheet} onSheet={setSheet} />

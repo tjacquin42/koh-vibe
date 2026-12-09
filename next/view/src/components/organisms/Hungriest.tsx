@@ -1,6 +1,7 @@
 import type { ViewCtx } from '../../context';
 import { toneOf } from '../../format';
 import { SPEND_WINDOWS } from '../../ui-state';
+import { Bar } from '../atoms/Bar';
 import { Dot } from '../atoms/Icon';
 import { Segmented } from '../atoms/Segmented';
 import { SessionName } from '../atoms/SessionName';
@@ -50,9 +51,7 @@ export function Hungriest({ ctx }: { ctx: ViewCtx }) {
                   <span className="ttl">{s !== undefined ? <SessionName s={s} t={t} animate={false} /> : (closed?.title ?? e.title ?? e.sessionId.slice(0, 8))}</span>
                   <span className="mono spend-p">{p < 1 ? '< 1' : p} %</span>
                 </span>
-                <span className="bar" aria-hidden="true">
-                  <span className="fill tone-run" style={{ width: `${top === 0 ? 0 : (e.share / top) * 100}%` }} />
-                </span>
+                <Bar parts={[{ share: top === 0 ? 0 : e.share / top, tone: 'run' }]} />
               </button>
             );
           })

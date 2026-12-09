@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { Bar } from './Bar';
 
 /**
  * A limit's bar: how much is used, and the pace mark (15/11) — a small
@@ -12,9 +13,8 @@ import type { CSSProperties } from 'react';
  */
 export function Meter({ label, percent, tone, pace, paceLabel }: { label: string; percent: number; tone: 'wait' | 'run'; pace?: number; paceLabel?: string }) {
   return (
-    <div className="bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={label}>
-      <span className={`fill tone-${tone}`} style={{ width: `${percent}%` }} />
+    <Bar label={label} parts={[{ share: percent / 100, tone }]}>
       {pace !== undefined && <span className="pace" style={{ '--pace': `${pace}%` } as CSSProperties} title={paceLabel} />}
-    </div>
+    </Bar>
   );
 }
