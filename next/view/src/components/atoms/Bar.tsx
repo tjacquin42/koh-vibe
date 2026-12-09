@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { clamp } from '../../lib/clamp';
 import { cx } from '../../lib/cx';
 
 /** What a part of a bar is, hence its colour (app.css `--tone`): working, waiting, in danger — or, for the machine, the memory, the swap, Claude Code's share. */
@@ -23,7 +24,7 @@ export function Bar({ parts, label, animate = false, seen = 0, children }: { par
     room -= width;
     return [{ tone: p.tone, width }];
   });
-  const whole = Math.round(Math.min(1, parts.reduce((sum, p) => sum + Math.max(0, p.share), 0)) * 100);
+  const whole = Math.round(clamp(parts.reduce((sum, p) => sum + Math.max(0, p.share), 0)) * 100);
   const a11y = label === undefined ? { 'aria-hidden': true as const } : { role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': whole, 'aria-label': label };
   return (
     <span className={cx('bar', animate && 'moving')} {...a11y}>

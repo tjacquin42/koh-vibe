@@ -2,13 +2,13 @@ import { useState, type DragEvent, type HTMLAttributes } from 'react';
 import { MAX_NAME } from '../../../../src/shared/actions';
 import type { ArtifactView } from '../../../../src/shared/protocol';
 import type { ViewCtx } from '../../context';
+import { useOver } from '../../hooks/useOver';
 import { cx } from '../../lib/cx';
 import { inLowerHalf, leftBox, startDrag } from '../../lib/dnd';
 import { menuContext } from '../../lib/menu-context';
-import { IconButton } from '../atoms/IconButton';
 import { NameInput } from '../molecules/Inline';
 import { Menu, MenuItem } from '../molecules/Menu';
-import { Popover } from '../molecules/Popover';
+import { MoreMenu } from '../molecules/MoreMenu';
 import { Section } from '../molecules/Section';
 import type { ArtifactDnd } from './artifact-dnd';
 import { ArtifactRow } from './ArtifactRow';
@@ -37,16 +37,13 @@ export function ProjectSection({ ctx, project, items, dnd, made = false }: { ctx
   const folded = !ctx.isFolded(key);
   const [menu, setMenu] = useState(false);
   const [renaming, setRenaming] = useState(false);
-  const [over, setOver] = useState(false);
-  /** Where a dragged project would land against this one: before it, after it. */
-  const [side, setSide] = useState<'before' | 'after' | undefined>();
   const { drag, moving } = dnd;
+  const [over, setOver] = useOver<true>(drag !== undefined);
+  /** Where a dragged project would land against this one: before it, after it. */
+  const [side, setSide] = useOver<'before' | 'after'>(moving !== undefined);
   // Dropped where it already is, an artifact has nothing to write: `undefined` is « Other », the project of those that have none.
   const accepts = drag !== undefined && drag.project !== project;
   const takes = moving !== undefined && moving !== project;
-  // A drag that ends anywhere else sends no dragleave: nothing stays lit here, and no frame draws it so.
-  if (drag === undefined && over) setOver(false);
-  if (moving === undefined && side !== undefined) setSide(undefined);
   const sideOf = (e: DragEvent<HTMLElement>): 'before' | 'after' => {
     // Onto « Other »: after every project, which is right above it.
     if (project === undefined) return 'before';
@@ -68,7 +65,7 @@ export function ProjectSection({ ctx, project, items, dnd, made = false }: { ctx
     },
     onDragLeave: (e: DragEvent) => {
       if (!leftBox(e)) return;
-      setOver(false);
+      setOver(undefined);
       setSide(undefined);
     },
     onDrop: (e: DragEvent<HTMLElement>) => {
@@ -80,7 +77,7 @@ export function ProjectSection({ ctx, project, items, dnd, made = false }: { ctx
       }
       if (!accepts || drag === undefined) return;
       e.preventDefault();
-      setOver(false);
+      setOver(undefined);
       dnd.file(drag, project ?? null);
     },
   };
@@ -89,39 +86,34 @@ export function ProjectSection({ ctx, project, items, dnd, made = false }: { ctx
     if (project === undefined || to === undefined || to === project) return;
     void ctx.act({ kind: 'artifact.renameProject', from: project, to, slugs: items.map((a) => a.slug) });
   };
-  const title = project === undefined ? t('artifacts.other') : renaming ? <NameInput initial={project} max={MAX_NAME} label={t('folder.rename')} onDone={rename} /> : project;
+  const title = project === undefined ? t('artifacts.other') : renaming ? <NameInput initial={project} max={MAX_NAME} label={t('action.rename')} onDone={rename} /> : project;
   const tools =
     project === undefined ? undefined : (
-      <>
-        <IconButton icon="more" label={t('folder.menu', { name: project })} expanded={menu} onClick={() => setMenu((m) => !m)} />
-        {menu && (
-          <Popover label={t('folder.menu', { name: project })} onClose={() => setMenu(false)}>
-            <Menu label={t('folder.menu', { name: project })}>
-              <MenuItem
-                icon="edit"
-                onClick={() => {
-                  setMenu(false);
-                  setRenaming(true);
-                }}
-              >
-                {t('folder.rename')}
-              </MenuItem>
-              {made && items.length === 0 && (
-                <MenuItem
-                  icon="trash"
-                  danger
-                  onClick={() => {
-                    setMenu(false);
-                    void ctx.act({ kind: 'artifact.deleteProject', name: project });
-                  }}
-                >
-                  {t('artifacts.deleteProject')}
-                </MenuItem>
-              )}
-            </Menu>
-          </Popover>
-        )}
-      </>
+      <MoreMenu label={t('folder.menu', { name: project })} open={menu} onToggle={() => setMenu((m) => !m)} onClose={() => setMenu(false)}>
+        <Menu label={t('folder.menu', { name: project })}>
+          <MenuItem
+            icon="edit"
+            onClick={() => {
+              setMenu(false);
+              setRenaming(true);
+            }}
+          >
+            {t('action.rename')}
+          </MenuItem>
+          {made && items.length === 0 && (
+            <MenuItem
+              icon="trash"
+              danger
+              onClick={() => {
+                setMenu(false);
+                void ctx.act({ kind: 'artifact.deleteProject', name: project });
+              }}
+            >
+              {t('folder.delete')}
+            </MenuItem>
+          )}
+        </Menu>
+      </MoreMenu>
     );
   // Where what was just dropped landed: this project's heading lights up a moment.
   const here = dnd.landed !== undefined && dnd.landed.project === project;

@@ -1,16 +1,16 @@
 import type { SessionView } from '../../../../src/shared/protocol';
 import type { ViewCtx } from '../../context';
-import { formatAge, toneOf, type Tone } from '../../format';
+import { toneOf, type Tone } from '../../format';
 import { boardColumns, type BoardColumns } from '../../sections';
 import { Dot } from '../../components/atoms/Icon';
-import { SessionName } from '../../components/atoms/SessionName';
+import { SessionTitleLine } from '../../components/molecules/SessionTitleLine';
 import { OpenCard } from '../../components/molecules/OpenCard';
 import { sessionContext } from '../../components/organisms/SessionRow';
 
-const COLUMNS: { key: keyof BoardColumns; tone: Tone | 'rest'; label: 'board.wait' | 'board.run' | 'board.done' | 'board.rest' }[] = [
-  { key: 'wait', tone: 'wait', label: 'board.wait' },
-  { key: 'run', tone: 'run', label: 'board.run' },
-  { key: 'done', tone: 'done', label: 'board.done' },
+const COLUMNS: { key: keyof BoardColumns; tone: Tone | 'rest'; label: 'status.waiting' | 'status.running' | 'status.done_unseen' | 'board.rest' }[] = [
+  { key: 'wait', tone: 'wait', label: 'status.waiting' },
+  { key: 'run', tone: 'run', label: 'status.running' },
+  { key: 'done', tone: 'done', label: 'status.done_unseen' },
   { key: 'rest', tone: 'rest', label: 'board.rest' },
 ];
 
@@ -42,15 +42,9 @@ export function Board({ ctx, folder }: { ctx: ViewCtx; folder: string | null }) 
  * it runs are on its sheet.
  */
 function SessionCard({ ctx, s }: { ctx: ViewCtx; s: SessionView }) {
-  const { t, now } = ctx;
   return (
     <OpenCard ctx={ctx} id={s.id} className={`bcard tone-${toneOf(s)}`} context={sessionContext(ctx, s.id, s)}>
-      <span className="l1">
-        <span className="ttl conv-ttl">
-          <SessionName s={s} t={t} animate={ctx.animate} />
-        </span>
-        <span className="tm">{formatAge(now - (s.endedAt ?? s.lastEventAt), t)}</span>
-      </span>
+      <SessionTitleLine ctx={ctx} s={s} />
     </OpenCard>
   );
 }

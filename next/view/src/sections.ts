@@ -16,6 +16,7 @@ import type {
 } from '../../src/shared/protocol';
 import { STATUS_RANK } from '../../src/shared/protocol';
 import { folderIndex, toneOf, UNFILED } from './format';
+import { clamp } from './lib/clamp';
 import { moveBefore } from './order';
 import type { Translate } from './i18n';
 
@@ -103,7 +104,7 @@ export const WEEK_MS = 7 * 24 * 3_600_000;
  */
 export function pacePercent(resetsAt: number | undefined, span: number, now: number): number | undefined {
   if (resetsAt === undefined || resetsAt <= now) return undefined;
-  return Math.min(100, Math.max(0, (1 - (resetsAt - now) / span) * 100));
+  return clamp((1 - (resetsAt - now) / span) * 100, 0, 100);
 }
 
 export function usageLines(u: UsageView, t: Translate): Line[] {
@@ -117,7 +118,7 @@ export function usageLines(u: UsageView, t: Translate): Line[] {
 
 /** A limit as its bar shows it: the whole percentage, its colour, and when it resets if that is still ahead. */
 export function gaugeOf(w: UsageWindowView, now: number): { percent: number; tone: 'wait' | 'run'; resetsAt: number | undefined } {
-  const percent = Math.max(0, Math.min(100, Math.round(w.percent)));
+  const percent = clamp(Math.round(w.percent), 0, 100);
   return { percent, tone: percent >= 85 ? 'wait' : 'run', resetsAt: w.resetsAt !== undefined && w.resetsAt > now ? w.resetsAt : undefined };
 }
 

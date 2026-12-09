@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import type { SessionView } from '../../../../src/shared/protocol';
 import type { ViewCtx } from '../../context';
-import { actionLabel, formatAge, formatTokens, formatWhen, isFiled, isQuietTool, toneOf } from '../../format';
+import { actionLabel, formatTokens, formatWhen, isFiled, isQuietTool, statusKey, toneOf } from '../../format';
 import { cx } from '../../lib/cx';
 import { menuContext } from '../../lib/menu-context';
 import { Dot, Icon } from '../atoms/Icon';
 import { IconButton } from '../atoms/IconButton';
-import { SessionName } from '../atoms/SessionName';
+import { SessionTitleLine } from '../molecules/SessionTitleLine';
 
 /**
  * What a right-click on a conversation offers, wherever it shows (host
@@ -22,10 +22,9 @@ export function sessionContext(ctx: ViewCtx, id: string, s: SessionView | undefi
 
 /** A conversation on one line (14/11): what it does and when it leaves are behind the (i). */
 export function SessionRow({ ctx, s }: { ctx: ViewCtx; s: SessionView }) {
-  const { t, now } = ctx;
+  const { t } = ctx;
   const [info, setInfo] = useState(false);
   const tone = toneOf(s);
-  const statusKey = tone === 'ended' ? 'status.ended' : (`status.${s.status}` as const);
   const busy = ctx.isBusy(s.id) || ctx.reopening.has(s.id);
   const active = ctx.activeId === s.id;
   const command = (what: 'sleep' | 'close'): void => void ctx.track(s.id, ctx.act({ kind: 'session.command', command: what, id: s.id }));
@@ -49,14 +48,9 @@ export function SessionRow({ ctx, s }: { ctx: ViewCtx; s: SessionView }) {
             ctx.open(s.id);
           }}
         >
-          {busy ? <span className="spinner" aria-hidden="true" /> : <Dot tone={tone} animate={ctx.animate} label={t(statusKey)} />}
+          {busy ? <span className="spinner" aria-hidden="true" /> : <Dot tone={tone} animate={ctx.animate} label={t(statusKey(s))} />}
           <span className="txt">
-            <span className="l1">
-              <span className="ttl conv-ttl">
-                <SessionName s={s} t={t} animate={ctx.animate} />
-              </span>
-              <span className="tm">{formatAge(now - (s.endedAt ?? s.lastEventAt), t)}</span>
-            </span>
+            <SessionTitleLine ctx={ctx} s={s} />
           </span>
         </button>
         <span className="tools">

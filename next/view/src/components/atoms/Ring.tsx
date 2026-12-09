@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { clamp } from '../../lib/clamp';
 import { cx } from '../../lib/cx';
 import type { BarTone } from './Bar';
 
@@ -18,7 +19,7 @@ export const RING_LENGTH = 2 * Math.PI * RING_R;
  * show as a dot.
  */
 export function Ring({ share, tone, label, animate, children }: { share: number | undefined; tone: BarTone; label: string; animate: boolean; children?: ReactNode }) {
-  const s = share === undefined ? undefined : Math.min(1, Math.max(0, share));
+  const s = share === undefined ? undefined : clamp(share);
   return (
     <span className={cx('ring', animate && 'moving')} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={s === undefined ? undefined : Math.round(s * 100)} aria-label={label}>
       <svg viewBox="0 0 52 52" aria-hidden>

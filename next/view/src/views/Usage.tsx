@@ -1,4 +1,5 @@
 import type { ViewCtx } from '../context';
+import { SectionLabel } from '../components/atoms/SectionLabel';
 import { formatAge } from '../format';
 import { FIVE_HOURS_MS, usageLines, WEEK_MS } from '../sections';
 import { Gauge } from '../components/molecules/Gauge';
@@ -14,7 +15,7 @@ export function UsageTab({ ctx }: { ctx: ViewCtx }) {
         <p className="hint pad">{t('usage.none')}</p>
       ) : (
         <>
-          <h2 className="sec sec-label">{t('usage.limits')}</h2>
+          <SectionLabel>{t('usage.limits')}</SectionLabel>
           <div className="meters">
             {usageLines(u, t).map((l) => (
               <Gauge key={l.key} ctx={ctx} label={l.label} w={l.w} span={l.key === '5h' ? FIVE_HOURS_MS : WEEK_MS} />

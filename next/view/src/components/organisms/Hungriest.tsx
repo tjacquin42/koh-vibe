@@ -3,6 +3,7 @@ import { toneOf } from '../../format';
 import { SPEND_WINDOWS } from '../../ui-state';
 import { Bar } from '../atoms/Bar';
 import { Dot } from '../atoms/Icon';
+import { SectionLabel } from '../atoms/SectionLabel';
 import { Segmented } from '../atoms/Segmented';
 import { SessionName } from '../atoms/SessionName';
 
@@ -20,7 +21,7 @@ export function Hungriest({ ctx }: { ctx: ViewCtx }) {
   const top = entries[0]?.share ?? 0;
   return (
     <>
-      <h2 className="sec sec-label">{t('usage.top')}</h2>
+      <SectionLabel>{t('usage.top')}</SectionLabel>
       <div className="spend">
         <Segmented label={t('usage.top')} options={SPEND_WINDOWS.map((w) => ({ value: w, label: t(`usage.top.${w}`) }))} value={ctx.spendWindow} onChange={ctx.setSpendWindow} />
         {spend === undefined ? (

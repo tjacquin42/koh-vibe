@@ -19,14 +19,14 @@ export function Results({ ctx, results, query }: { ctx: ViewCtx; results: Search
         </Section>
       )}
       {results.closed.length > 0 && (
-        <Section title={t('search.closed')} count={results.closed.length}>
+        <Section title={t('closed.title')} count={results.closed.length}>
           {results.closed.map((c) => (
             <ClosedRow key={c.sessionId} ctx={ctx} c={c} />
           ))}
         </Section>
       )}
       {results.artifacts.length > 0 && (
-        <Section title={t('search.artifacts')} count={results.artifacts.length}>
+        <Section title={t('tab.artifacts')} count={results.artifacts.length}>
           {results.artifacts.map((a) => (
             <ArtifactRow key={a.slug} ctx={ctx} a={a} />
           ))}

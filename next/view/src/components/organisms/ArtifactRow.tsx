@@ -67,7 +67,7 @@ export function ArtifactRow({ ctx, a, dnd, landed = false }: { ctx: ViewCtx; a: 
           <Icon name="doc" />
           <NameInput
             initial={a.title}
-            label={t('artifacts.rename')}
+            label={t('action.rename')}
             max={MAX_TITLE}
             onDone={(title) => {
               close();
@@ -97,7 +97,7 @@ export function ArtifactRow({ ctx, a, dnd, landed = false }: { ctx: ViewCtx; a: 
           {panel === 'menu' && (
             <Menu label={t('artifacts.menu', { name })}>
               <MenuItem icon="edit" onClick={() => setPanel('rename')}>
-                {t('artifacts.rename')}
+                {t('action.rename')}
               </MenuItem>
               {snapshot.folders.length > 0 && (
                 <MenuItem icon="list" onClick={() => setPanel('folder')}>
@@ -105,7 +105,7 @@ export function ArtifactRow({ ctx, a, dnd, landed = false }: { ctx: ViewCtx; a: 
                 </MenuItem>
               )}
               <MenuItem icon="copy" onClick={() => void run({ kind: 'artifact.copyLink', slug: a.slug })}>
-                {t('artifacts.copyLink')}
+                {t('action.copyLink')}
               </MenuItem>
               <MenuItem icon="trash" danger onClick={() => setPanel('delete')}>
                 {t('artifacts.delete')}

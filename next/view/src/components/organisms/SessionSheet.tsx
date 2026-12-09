@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import type { SessionSheetView, SheetAgentView } from '../../../../src/shared/protocol';
 import type { ViewCtx } from '../../context';
-import { formatAge, formatTokens, formatWhen, isQuietTool, sessionDetail, sessionTitle, toneOf, toolLabel } from '../../format';
+import { formatAge, formatTokens, formatWhen, isQuietTool, projectLine, sessionDetail, sessionTitle, statusKey, toneOf, toolLabel } from '../../format';
 import { uniqueKeys } from '../../lib/keys';
 import { countTokens } from '../../sections';
 import { Dot, Icon } from '../atoms/Icon';
+import { SectionTitle } from '../atoms/SectionLabel';
 import { SessionName } from '../atoms/SessionName';
 import { ProcessRow } from './ProcessRow';
 
@@ -42,10 +43,10 @@ export function SessionSheet({ ctx, id, onClose }: { ctx: ViewCtx; id: string; o
         </button>
         <div className="sheet-t">
           <div className="sheet-name">
-            {s !== undefined && <Dot tone={toneOf(s)} animate={ctx.animate} size={16} label={t(toneOf(s) === 'ended' ? 'status.ended' : `status.${s.status}`)} />}
+            {s !== undefined && <Dot tone={toneOf(s)} animate={ctx.animate} size={16} label={t(statusKey(s))} />}
             <h1>{s !== undefined ? <SessionName s={s} t={t} animate={ctx.animate} /> : title}</h1>
           </div>
-          <p className="muted mono">{s !== undefined ? `${s.project}${s.branch !== undefined ? ` · ${s.branch}` : ''}` : row?.project}</p>
+          <p className="muted mono">{s !== undefined ? projectLine(s) : row?.project}</p>
         </div>
         <button type="button" className={`btn-go sheet-go${ctx.reopening.has(id) ? ' opening' : ''}`} aria-busy={ctx.reopening.has(id)} title={t('sheet.goTo')} onClick={() => ctx.open(id)}>
           <Icon name="external" /> {t('sheet.goTo')}
@@ -71,9 +72,7 @@ export function SessionSheet({ ctx, id, onClose }: { ctx: ViewCtx; id: string; o
           )}
           <div className="sheet-grid">
             <section className="sheet-sec">
-              <h2 className="sec">
-                {t('sheet.tools')} <span className="n">{sheet.toolCount}</span>
-              </h2>
+              <SectionTitle count={sheet.toolCount}>{t('sheet.tools')}</SectionTitle>
               {tools.length === 0 && <p className="hint">{t('sheet.none')}</p>}
               <ol className="sheet-tools">
                 {tools.map((c, i) => (
@@ -83,7 +82,7 @@ export function SessionSheet({ ctx, id, onClose }: { ctx: ViewCtx; id: string; o
                       {toolLabel(c.tool)}
                     </span>
                     <span className="tx">{c.target ?? ''}</span>
-                    {c.agent !== undefined && <span className="agent-tag">{short(agentLabel.get(c.agent) ?? t('sheet.agentTag'))}</span>}
+                    {c.agent !== undefined && <span className="agent-tag">{short(agentLabel.get(c.agent) ?? t('feed.subagent'))}</span>}
                   </li>
                 ))}
               </ol>
@@ -97,18 +96,14 @@ export function SessionSheet({ ctx, id, onClose }: { ctx: ViewCtx; id: string; o
 
             <div className="sheet-col">
               <section className="sheet-sec">
-                <h2 className="sec">
-                  {t('sheet.agents')} <span className="n">{sheet.agents.length}</span>
-                </h2>
+                <SectionTitle count={sheet.agents.length}>{t('sheet.agents')}</SectionTitle>
                 {sheet.agents.length === 0 && <p className="hint">{t('sheet.noAgents')}</p>}
                 {sheet.agents.map((a) => (
                   <AgentCard key={a.id} ctx={ctx} a={a} />
                 ))}
               </section>
               <section className="sheet-sec">
-                <h2 className="sec">
-                  {t('sheet.files')} <span className="n">{sheet.files.length}</span>
-                </h2>
+                <SectionTitle count={sheet.files.length}>{t('sheet.files')}</SectionTitle>
                 {sheet.files.length === 0 && <p className="hint">{t('sheet.noFiles')}</p>}
                 <ul className="sheet-files">
                   {sheet.files.map((f) => (
@@ -121,9 +116,7 @@ export function SessionSheet({ ctx, id, onClose }: { ctx: ViewCtx; id: string; o
                 </ul>
               </section>
               <section className="sheet-sec">
-                <h2 className="sec">
-                  {t('sheet.processes')} <span className="n">{procs.length}</span>
-                </h2>
+                <SectionTitle count={procs.length}>{t('sheet.processes')}</SectionTitle>
                 {procs.length === 0 && <p className="hint">{t('sheet.noProcesses')}</p>}
                 {procs.map((p) => (
                   <ProcessRow key={p.pid} ctx={ctx} p={p} />

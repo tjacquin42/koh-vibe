@@ -13,7 +13,7 @@ import { Dot } from '../atoms/Icon';
 import { IconButton } from '../atoms/IconButton';
 import { Confirm, NameInput } from '../molecules/Inline';
 import { Menu, MenuItem } from '../molecules/Menu';
-import { Popover } from '../molecules/Popover';
+import { MoreMenu } from '../molecules/MoreMenu';
 import { Section } from '../molecules/Section';
 import { SubGroup } from '../molecules/SubGroup';
 import { FolderArtifacts } from './FolderArtifacts';
@@ -164,7 +164,7 @@ export function FolderSection({ ctx, f, byId, dnd }: { ctx: ViewCtx; f: FolderVi
     <NameInput
       initial={f.name}
       max={MAX_NAME}
-      label={t('folder.rename')}
+      label={t('action.rename')}
       onDone={(name) => {
         setRenaming(false);
         if (name !== undefined && name !== f.name) void ctx.act({ kind: 'folder.rename', id: f.id, name });
@@ -203,13 +203,9 @@ export function FolderSection({ ctx, f, byId, dnd }: { ctx: ViewCtx; f: FolderVi
         <>
           {/* At the row's end: a new conversation, filed right here (14/11). */}
           <IconButton icon="plus" label={t('folder.newSessionIn', { name: f.name })} onClick={() => void ctx.track(`new:${f.id}`, ctx.act({ kind: 'session.new', folder: f.id }), 4_000)} />
-          <IconButton icon="more" label={t('folder.menu', { name: f.name })} expanded={menu} onClick={() => setMenu((m) => !m)} />
-          {menu && (
-            // Floats under the button, over the conversations; shown folded or not (14/11).
-            <Popover label={t('folder.menu', { name: f.name })} onClose={closeMenu}>
-              <FolderMenu ctx={ctx} f={f} onClose={closeMenu} onRename={() => setRenaming(true)} />
-            </Popover>
-          )}
+          <MoreMenu label={t('folder.menu', { name: f.name })} open={menu} onToggle={() => setMenu((m) => !m)} onClose={closeMenu}>
+            <FolderMenu ctx={ctx} f={f} onClose={closeMenu} onRename={() => setRenaming(true)} />
+          </MoreMenu>
         </>
       }
     >
@@ -240,7 +236,7 @@ function FolderMenu({ ctx, f, onClose, onRename }: { ctx: ViewCtx; f: FolderView
         {t('folder.newSession')}
       </MenuItem>
       <MenuItem icon="edit" onClick={then(onRename)}>
-        {t('folder.rename')}
+        {t('action.rename')}
       </MenuItem>
       <MenuItem icon="chat" onClick={then(() => void ctx.act({ kind: 'folder.rules', id: f.id, mode: 'add' }))}>
         {t('folder.addRule')}

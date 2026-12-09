@@ -29,7 +29,7 @@ export function sessionTitle(s: SessionView, t: Translate): string {
   if (title !== undefined && title.length > 0) return title;
   // Nothing written yet (SessionView.fresh): plain « New » where only text fits; atoms/SessionName.tsx dresses it.
   if (s.fresh === true) return 'New';
-  return s.branch !== undefined ? `${s.project} · ${s.branch}` : s.project || t('session.untitled');
+  return projectLine(s) || t('session.untitled');
 }
 
 /** Tools whose name the views never show: a question asked to you says nothing as « AskUserQuestion » (15/11). */
@@ -50,7 +50,7 @@ export function sessionDetail(s: SessionView): string {
   // A quiet tool's wait or action says nothing: the conversation's place instead.
   if (s.pendingPermission !== undefined && !isQuietTool(s.pendingPermission.tool)) return `${toolLabel(s.pendingPermission.tool)} · ${s.pendingPermission.summary}`;
   if (s.status === 'running' && s.currentAction !== undefined && !isQuietTool(s.currentAction.tool)) return actionLabel(s.currentAction);
-  return s.branch !== undefined ? `${s.project} · ${s.branch}` : s.project;
+  return projectLine(s);
 }
 
 const FORMATS = {
@@ -122,6 +122,11 @@ export function isFiled(where: ReadonlyMap<string, string>, sessionId: string): 
   return folder !== undefined && folder !== UNFILED;
 }
 
+/** Where a conversation lives: its project, and its branch when it has one. */
+export function projectLine(s: Pick<SessionView, 'project' | 'branch'>): string {
+  return s.branch !== undefined ? `${s.project} · ${s.branch}` : s.project;
+}
+
 export type Tone = 'wait' | 'run' | 'done' | 'idle' | 'ended';
 
 export function toneOf(s: SessionView): Tone {
@@ -136,6 +141,11 @@ export function toneOf(s: SessionView): Tone {
     case 'idle':
       return 'idle';
   }
+}
+
+/** What a conversation's state is called (i18n `status.*`): ended once closed, whatever it was doing. */
+export function statusKey(s: SessionView): 'status.ended' | `status.${SessionView['status']}` {
+  return toneOf(s) === 'ended' ? 'status.ended' : `status.${s.status}`;
 }
 
 /**

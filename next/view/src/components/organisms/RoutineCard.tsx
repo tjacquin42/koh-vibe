@@ -71,8 +71,8 @@ export function RoutineCard({ ctx, r }: { ctx: ViewCtx; r: RoutineView }) {
             )
           )}
           <span className="card-acts-end">
-            <IconButton icon="copy" label={t('routines.copyLink')} onClick={() => void ctx.act({ kind: 'routine.copyLink', id: r.id })} />
-            <IconButton icon="external" label={t('routines.open')} onClick={() => void ctx.act({ kind: 'routine.open', id: r.id })} />
+            <IconButton icon="copy" label={t('action.copyLink')} onClick={() => void ctx.act({ kind: 'routine.copyLink', id: r.id })} />
+            <IconButton icon="external" label={t('action.openOnClaude')} onClick={() => void ctx.act({ kind: 'routine.open', id: r.id })} />
           </span>
         </div>
       )}

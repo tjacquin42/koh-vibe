@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { DEFAULT_THEME, DEFAULT_TUNE, GROUNDS, groundColours, sameTune, TEXTURES, THEME_RANGE, type ThemeState, type ThemeTune } from '../../../../src/shared/theme';
 import type { ViewCtx } from '../../context';
+import { clamp } from '../../lib/clamp';
 import { previewTheme } from '../../lib/theme';
 import { TEXTURE, textureLayers } from '../../lib/textures';
 import { Choice } from '../molecules/SettingRow';
@@ -218,8 +219,8 @@ function ColorPad({
   const pad = useRef<HTMLDivElement>(null);
   const at = (e: PointerEvent<HTMLDivElement>): Partial<ThemeTune> => {
     const r = e.currentTarget.getBoundingClientRect();
-    const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-    const y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+    const x = clamp((e.clientX - r.left) / r.width);
+    const y = clamp((e.clientY - r.top) / r.height);
     return { hue: Math.round(x * 360 - 180), saturation: Math.round(((1 - y) * 200) / 5) * 5 };
   };
   const key = (e: KeyboardEvent<HTMLDivElement>): void => {

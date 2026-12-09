@@ -208,7 +208,7 @@ describe('NewProject', () => {
     const ctx = testCtx();
     const { dnd } = dndWith(undefined);
     const m = new Mounted(() => <NewProject ctx={ctx} dnd={dnd} />);
-    m.click(m.button(t('artifacts.newProject')));
+    m.click(m.button(t('folder.new')));
     typed(m, 'Cooking');
     m.fire(m.find((n) => n.tag === 'input'), 'onKeyDown', { key: 'Enter' });
     expect(ctx.acted).toEqual([{ kind: 'artifact.newProject', name: 'Cooking' }]);
@@ -218,7 +218,7 @@ describe('NewProject', () => {
     const ctx = testCtx();
     const { dnd, calls } = dndWith(undefined);
     const m = new Mounted(() => <NewProject ctx={ctx} dnd={dnd} />);
-    m.click(m.button(t('artifacts.newProject')));
+    m.click(m.button(t('folder.new')));
     m.fire(m.find((n) => n.tag === 'input'), 'onKeyDown', { key: 'Escape' });
     expect(ctx.acted).toEqual([]);
     expect(calls).toEqual([]);
@@ -229,13 +229,13 @@ describe('NewProject', () => {
     const { dnd, calls } = dndWith({ slug: 'a1', project: undefined });
     const m = new Mounted(() => <NewProject ctx={ctx} dnd={dnd} />);
     const event = { preventDefault: vi.fn(), dataTransfer: { dropEffect: '' } };
-    m.fire(m.button(t('artifacts.newProject')), 'onDragOver', event);
+    m.fire(m.button(t('folder.new')), 'onDragOver', event);
     expect(event.preventDefault).toHaveBeenCalled();
     expect(event.dataTransfer.dropEffect).toBe('move');
-    expect(m.button(t('artifacts.newProject')).props['className']).toBe('new-folder drop-in');
-    m.fire(m.button(t('artifacts.newProject')), 'onDragLeave');
-    expect(m.button(t('artifacts.newProject')).props['className']).toBe('new-folder');
-    m.fire(m.button(t('artifacts.newProject')), 'onDrop', { preventDefault: noop });
+    expect(m.button(t('folder.new')).props['className']).toBe('new-folder drop-in');
+    m.fire(m.button(t('folder.new')), 'onDragLeave');
+    expect(m.button(t('folder.new')).props['className']).toBe('new-folder');
+    m.fire(m.button(t('folder.new')), 'onDrop', { preventDefault: noop });
     expect(calls).toEqual(['setDrag none']);
     typed(m, 'Cooking');
     m.fire(m.find((n) => n.tag === 'input'), 'onKeyDown', { key: 'Enter' });
@@ -246,19 +246,19 @@ describe('NewProject', () => {
   it('stops being lit when the drag ends somewhere else — no dragleave comes then', () => {
     let carried: ArtifactDrag | undefined = { slug: 'a1', project: undefined };
     const m = new Mounted(() => <NewProject ctx={testCtx()} dnd={{ ...dndWith(carried).dnd }} />);
-    m.fire(m.button(t('artifacts.newProject')), 'onDragOver', { preventDefault: noop, dataTransfer: { dropEffect: '' } });
-    expect(m.button(t('artifacts.newProject')).props['className']).toBe('new-folder drop-in');
+    m.fire(m.button(t('folder.new')), 'onDragOver', { preventDefault: noop, dataTransfer: { dropEffect: '' } });
+    expect(m.button(t('folder.new')).props['className']).toBe('new-folder drop-in');
     carried = undefined;
     m.render();
-    expect(m.button(t('artifacts.newProject')).props['className']).toBe('new-folder');
+    expect(m.button(t('folder.new')).props['className']).toBe('new-folder');
   });
 
   it('ignores a drag over it, and a drop on it, when nothing of ours is carried', () => {
     const { dnd, calls } = dndWith(undefined);
     const m = new Mounted(() => <NewProject ctx={testCtx()} dnd={dnd} />);
     const event = { preventDefault: vi.fn(), dataTransfer: { dropEffect: '' } };
-    m.fire(m.button(t('artifacts.newProject')), 'onDragOver', event);
-    m.fire(m.button(t('artifacts.newProject')), 'onDrop', event);
+    m.fire(m.button(t('folder.new')), 'onDragOver', event);
+    m.fire(m.button(t('folder.new')), 'onDrop', event);
     expect(event.preventDefault).not.toHaveBeenCalled();
     expect(calls).toEqual([]);
   });
@@ -309,8 +309,8 @@ describe('RoutineCard', () => {
 
   it('copies and opens its page on claude.ai', () => {
     const { ctx, m } = card(routine());
-    m.click(m.button(t('routines.copyLink')));
-    m.click(m.button(t('routines.open')));
+    m.click(m.button(t('action.copyLink')));
+    m.click(m.button(t('action.openOnClaude')));
     expect(ctx.acted).toEqual([
       { kind: 'routine.copyLink', id: 'r1' },
       { kind: 'routine.open', id: 'r1' },
@@ -344,7 +344,7 @@ describe('ArtifactRow', () => {
     const posted: unknown[] = [];
     const bridge = { inEditor: true, post: (m: unknown) => posted.push(m), listen: () => noop, load: () => undefined, save: noop };
     const { m } = row(art(), { bridge });
-    m.click(m.button(`Plan — ${t('artifacts.open')}`));
+    m.click(m.button(`Plan — ${t('action.openOnClaude')}`));
     expect(posted).toEqual([{ type: 'openArtifact', slug: 'a1' }]);
   });
 
@@ -387,7 +387,7 @@ describe('ArtifactRow', () => {
   it('copies the link from the menu and closes it', () => {
     const { ctx, m } = row(art());
     menuOf(m);
-    m.click(m.button(t('artifacts.copyLink')));
+    m.click(m.button(t('action.copyLink')));
     expect(ctx.acted).toEqual([{ kind: 'artifact.copyLink', slug: 'a1' }]);
     expect(m.all((n) => n.props['role'] === 'dialog')).toHaveLength(0);
   });
@@ -395,7 +395,7 @@ describe('ArtifactRow', () => {
   it('renames in place: the field takes the row, and a changed title is sent', () => {
     const { ctx, m } = row(art());
     menuOf(m);
-    m.click(m.button(t('artifacts.rename')));
+    m.click(m.button(t('action.rename')));
     expect(m.find((n) => n.tag === 'input').props['maxLength']).toBe(MAX_TITLE);
     expect(m.all((n) => n.props['className'] === 'tools')).toHaveLength(0);
     typed(m, 'Better plan');
@@ -407,7 +407,7 @@ describe('ArtifactRow', () => {
   it('sends nothing for a title left as it was', () => {
     const { ctx, m } = row(art());
     menuOf(m);
-    m.click(m.button(t('artifacts.rename')));
+    m.click(m.button(t('action.rename')));
     m.fire(m.find((n) => n.tag === 'input'), 'onKeyDown', { key: 'Enter' });
     expect(ctx.acted).toEqual([]);
   });
@@ -479,7 +479,7 @@ describe('ArtifactRow', () => {
     const dnd: ArtifactDnd = { drag: undefined, setDrag: noop, file: noop, landed: undefined, moving: undefined, setMoving: noop, place: noop };
     const { m } = row(art(), {}, dnd);
     menuOf(m);
-    m.click(m.button(t('artifacts.rename')));
+    m.click(m.button(t('action.rename')));
     expect(m.all((n) => n.props['draggable'] === true)).toHaveLength(0);
   });
 
@@ -597,7 +597,7 @@ describe('ProjectSection', () => {
   it('renames in place from its menu, sending every page it holds with the new name', () => {
     const { ctx, m } = section('nti', dndOf().dnd);
     m.click(m.button(t('folder.menu', { name: 'nti' })));
-    m.click(m.button(t('folder.rename')));
+    m.click(m.button(t('action.rename')));
     typed(m, 'NTI tests');
     m.fire(m.find((n) => n.tag === 'input'), 'onKeyDown', { key: 'Enter' });
     expect(ctx.acted).toEqual([{ kind: 'artifact.renameProject', from: 'nti', to: 'NTI tests', slugs: ['a1', 'a2'] }]);
@@ -607,7 +607,7 @@ describe('ProjectSection', () => {
   it('sends nothing for a name left as it was or given up', () => {
     const { ctx, m } = section('nti', dndOf().dnd);
     m.click(m.button(t('folder.menu', { name: 'nti' })));
-    m.click(m.button(t('folder.rename')));
+    m.click(m.button(t('action.rename')));
     m.fire(m.find((n) => n.tag === 'input'), 'onKeyDown', { key: 'Enter' });
     expect(ctx.acted).toEqual([]);
   });
@@ -616,14 +616,14 @@ describe('ProjectSection', () => {
     const empty = section('Ideas', dndOf().dnd, { made: true, items: [], ctx: testCtx({ isFolded: () => true }) });
     expect(empty.m.text()).toContain(t('artifacts.emptyProject'));
     empty.m.click(empty.m.button(t('folder.menu', { name: 'Ideas' })));
-    empty.m.click(empty.m.button(t('artifacts.deleteProject')));
+    empty.m.click(empty.m.button(t('folder.delete')));
     expect(empty.ctx.acted).toEqual([{ kind: 'artifact.deleteProject', name: 'Ideas' }]);
     const full = section('Ideas', dndOf().dnd, { made: true });
     full.m.click(full.m.button(t('folder.menu', { name: 'Ideas' })));
-    expect(full.m.all((n) => n.tag === 'button' && textOf(n) === t('artifacts.deleteProject'))).toHaveLength(0);
+    expect(full.m.all((n) => n.tag === 'button' && textOf(n) === t('folder.delete'))).toHaveLength(0);
     const notMade = section('Ideas', dndOf().dnd, { items: [] });
     notMade.m.click(notMade.m.button(t('folder.menu', { name: 'Ideas' })));
-    expect(notMade.m.all((n) => n.tag === 'button' && textOf(n) === t('artifacts.deleteProject'))).toHaveLength(0);
+    expect(notMade.m.all((n) => n.tag === 'button' && textOf(n) === t('folder.delete'))).toHaveLength(0);
   });
 
   it('files an artifact dropped on it, and lights up only for one that comes from elsewhere', () => {

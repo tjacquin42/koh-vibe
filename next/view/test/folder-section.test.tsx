@@ -158,16 +158,16 @@ describe('FolderSection: renaming and the ⋯ menu', () => {
 
   it('renames in place from its menu, and sends nothing for the same name or at Escape', () => {
     const f = open();
-    f.m.click(f.m.button(t('folder.rename')));
+    f.m.click(f.m.button(t('action.rename')));
     typed(f.m, 'Store');
     f.m.fire(f.m.find((n) => n.tag === 'input'), 'onKeyDown', { key: 'Enter' });
     expect(f.ctx.acted).toEqual([{ kind: 'folder.rename', id: 'f1', name: 'Store' }]);
     expect(f.m.all((n) => n.tag === 'input')).toHaveLength(0);
     const same = open();
-    same.m.click(same.m.button(t('folder.rename')));
+    same.m.click(same.m.button(t('action.rename')));
     same.m.fire(same.m.find((n) => n.tag === 'input'), 'onKeyDown', { key: 'Enter' });
     const gaveUp = open();
-    gaveUp.m.click(gaveUp.m.button(t('folder.rename')));
+    gaveUp.m.click(gaveUp.m.button(t('action.rename')));
     typed(gaveUp.m, 'Other');
     gaveUp.m.fire(gaveUp.m.find((n) => n.tag === 'input'), 'onKeyDown', { key: 'Escape' });
     expect([...same.ctx.acted, ...gaveUp.ctx.acted]).toEqual([]);
@@ -175,7 +175,7 @@ describe('FolderSection: renaming and the ⋯ menu', () => {
 
   it('is not dragged by its heading while its name is typed', () => {
     const f = open();
-    f.m.click(f.m.button(t('folder.rename')));
+    f.m.click(f.m.button(t('action.rename')));
     expect(f.m.find((n) => n.tag === 'h2').props['draggable']).toBeUndefined();
   });
 

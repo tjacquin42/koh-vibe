@@ -318,7 +318,7 @@ describe('the artifacts of a folder (16/11)', () => {
 
   it('open on a click, and leave the folder by their ×', () => {
     const out = draw();
-    expect(out).toContain(`aria-label="API error budget — ${t('artifacts.open')}"`);
+    expect(out).toContain(`aria-label="API error budget — ${t('action.openOnClaude')}"`);
     expect(out.split(`aria-label="${t('folder.artifactOut')}"`).length - 1).toBe(2);
   });
 
@@ -353,7 +353,7 @@ describe('the artifacts, by project (16/11)', () => {
   it('offer « New folder » right under « By project », above the projects (16/11)', () => {
     const out = tab();
     const heading = out.indexOf(t('artifacts.byProject'));
-    const button = out.indexOf(t('artifacts.newProject'));
+    const button = out.indexOf(t('folder.new'));
     const first = out.indexOf('>api<');
     expect(heading).toBeGreaterThan(-1);
     expect(heading).toBeLessThan(button);
@@ -375,7 +375,7 @@ describe('the artifacts, by project (16/11)', () => {
     const none = testCtx({ snapshot: { ...sample(), artifacts: { at: NOW, items: [], folders: ['Veille'] } } });
     const out = html(<ArtifactsTab ctx={none} />);
     expect(out).toContain('>Veille<');
-    expect(out).toContain(t('artifacts.newProject'));
+    expect(out).toContain(t('folder.new'));
   });
 });
 

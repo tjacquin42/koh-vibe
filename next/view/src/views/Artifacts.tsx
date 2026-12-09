@@ -5,6 +5,7 @@ import { useDragScroll } from '../hooks/useDragScroll';
 import { LANDED_MS, useFlash } from '../hooks/useFlash';
 import { artifactSections, placeIn } from '../sections';
 import { Icon } from '../components/atoms/Icon';
+import { SectionLabel } from '../components/atoms/SectionLabel';
 import { Section } from '../components/molecules/Section';
 import type { ArtifactDnd, ArtifactDrag } from '../components/organisms/artifact-dnd';
 import { ArtifactRow } from '../components/organisms/ArtifactRow';
@@ -103,7 +104,7 @@ export function ArtifactsTab({ ctx, carry }: { ctx: ViewCtx; carry?: Carry }) {
           <ArtifactRow key={a.slug} ctx={ctx} a={a} dnd={dnd} />
         ))}
       </Section>
-      <h2 className="sec sec-label">{t('artifacts.byProject')}</h2>
+      <SectionLabel>{t('artifacts.byProject')}</SectionLabel>
       {projects}
     </div>
   );

@@ -51,7 +51,7 @@ export function Header({
         {tools !== undefined && (
           <span className="head-tools">
             <IconButton kind="head" icon="plus" size={16} label={t('action.newSession')} busy={tools.newBusy} onClick={tools.onNew} />
-            <IconButton kind="head" icon="gear" size={16} label={t('action.settings')} pressed={tools.settingsOpen} onClick={tools.onSettings} />
+            <IconButton kind="head" icon="gear" size={16} label={t('settings.title')} pressed={tools.settingsOpen} onClick={tools.onSettings} />
             <IconButton kind="head" icon="panel" size={16} label={t('action.cockpit')} onClick={tools.onCockpit} />
           </span>
         )}

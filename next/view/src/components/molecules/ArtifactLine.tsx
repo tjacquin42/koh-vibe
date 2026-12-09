@@ -20,7 +20,7 @@ export function ArtifactLine({ ctx, slug, name, age, filedIn }: { ctx: ViewCtx; 
       // With the Animations setting on, the tick pops in; off, it only shows.
       className={cx('row row-btn', filed && 'filed', filed && ctx.animate && 'moving')}
       onClick={() => ctx.bridge.post({ type: 'openArtifact', slug })}
-      aria-label={`${name} — ${t('artifacts.open')}`}
+      aria-label={`${name} — ${t('action.openOnClaude')}`}
     >
       <Icon name={filed ? 'check' : 'doc'} />
       <span className="ttl">{name}</span>

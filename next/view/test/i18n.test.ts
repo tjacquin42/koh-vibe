@@ -65,14 +65,12 @@ describe('the view’s strings', () => {
   /**
    * Said in English in every language, on purpose: the product's name, the
    * cockpit's views, and everything that names a conversation's state — the
-   * counts, the board's columns, the dot's own label (14/11, 16/11).
+   * counts, the board's columns (named as the states are), the dot's own
+   * label (14/11, 16/11).
    */
   const ENGLISH_ONLY = [
     'app.name',
-    'board.done',
     'board.rest',
-    'board.run',
-    'board.wait',
     'cockpit.count.done',
     'cockpit.count.running',
     'cockpit.count.waiting',

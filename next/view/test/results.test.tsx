@@ -25,10 +25,10 @@ describe('what the search found, in place of the tabs', () => {
     if (results === undefined) throw new Error('a query was typed');
     expect(results.sessions).toHaveLength(0);
     const out = renderToStaticMarkup(<Results ctx={all} results={results} query="zebra" />);
-    expect(out).toContain(t('search.artifacts'));
+    expect(out).toContain(t('tab.artifacts'));
     expect(out).toContain('Zebra plan');
     expect(out).not.toContain(t('search.sessions'));
-    expect(out).not.toContain(t('search.closed'));
+    expect(out).not.toContain(t('closed.title'));
   });
 
   it('shows conversations and closed ones as their own rows', () => {
@@ -39,7 +39,7 @@ describe('what the search found, in place of the tabs', () => {
     const out = renderToStaticMarkup(<Results ctx={ctx} results={{ sessions: [first], closed: [closed], artifacts: [] }} query="x" />);
     expect(out).toContain(t('search.sessions'));
     expect(out).toContain(`data-session="${first.id}"`);
-    expect(out).toContain(t('search.closed'));
+    expect(out).toContain(t('closed.title'));
   });
 
   it('shows an artifact as a row that is not picked up: from here there is nowhere to drop it', () => {

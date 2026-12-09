@@ -66,7 +66,7 @@ describe('the sidebar page', () => {
 
   it('puts the settings in place of the search and the tabs, and takes them away again', () => {
     const { m } = sidebar();
-    m.click(m.button(t('action.settings')));
+    m.click(m.button(t('settings.title')));
     expect(m.text()).toContain(t('settings.title'));
     expect(tabs(m)).toHaveLength(0);
     expect(m.all((n) => n.tag === 'input' && n.props['type'] === 'search')).toHaveLength(0);

@@ -234,7 +234,7 @@ describe('molecules', () => {
   it('ArtifactLine: the page and its age — and, just filed in a folder, a tick and where it went (16/11)', () => {
     const ctx = testCtx();
     const plain = html(<ArtifactLine ctx={ctx} slug="a1" name="Release plan" age="40 min" />);
-    expect(plain).toContain(`aria-label="Release plan — ${ctx.t('artifacts.open')}"`);
+    expect(plain).toContain(`aria-label="Release plan — ${ctx.t('action.openOnClaude')}"`);
     expect(plain).toContain('<span class="tm">40 min</span>');
     expect(plain).not.toContain('filed-in');
     const filed = html(<ArtifactLine ctx={ctx} slug="a1" name="Release plan" age="40 min" filedIn="→ Shop" />);
