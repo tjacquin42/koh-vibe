@@ -778,6 +778,10 @@ button.count { font: inherit; color: var(--text); cursor: default; }
 /* A floating menu is drawn in --raised, the colour .fm-btn:hover gives: there the line under the pointer lights up instead (02/12). */
 .popover .fm-btn:hover { background: color-mix(in srgb, var(--text) 10%, var(--raised)); }
 .menu-on { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 7px; }
+/* That ring is all the line shows while its menu is open (09/12): not also what the pointer, still over it, would draw —
+   the lighter ground of a hovered line and its tools. A waiting conversation keeps its own ground. */
+.menu-on:not(.tone-wait) :is(.row-btn, .srow-main), .menu-on:not(.tone-wait):hover :is(.row-btn, .srow-main) { background: transparent; }
+.menu-on:is(.srow, .arow, .proc, .sec) :is(.tools, .proc-tools, .sec-tools) { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
   .popover { animation: pop-in 0.12s ease-out; transform-origin: top right; }
   @keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.97); } }
