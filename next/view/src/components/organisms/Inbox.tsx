@@ -1,7 +1,7 @@
 import type { SessionView } from '../../../../src/shared/protocol';
 import type { ViewCtx } from '../../context';
 import { formatAge, isQuietTool, toolLabel } from '../../format';
-import type { PeekTone } from '../../sections';
+import type { CountTone } from '../../sections';
 import { Dot } from '../atoms/Icon';
 import { Pressable } from '../atoms/Pressable';
 import { SessionName } from '../atoms/SessionName';
@@ -12,7 +12,7 @@ import { SessionName } from '../atoms/SessionName';
  * then). The whole card goes to the conversation (15/11) and loads until it
  * is in front. No ×: a question waits until it is answered (21/11).
  */
-export function Inbox({ ctx, tone, sessions, onOpen }: { ctx: ViewCtx; tone: PeekTone; /** Already sorted, the latest on top. */ sessions: readonly SessionView[]; onOpen?(): void }) {
+export function Inbox({ ctx, tone, sessions, onOpen }: { ctx: ViewCtx; tone: CountTone; /** Already sorted, the latest on top. */ sessions: readonly SessionView[]; onOpen?(): void }) {
   const { t, now } = ctx;
   if (sessions.length === 0) return null;
   const age = (s: SessionView): string => {

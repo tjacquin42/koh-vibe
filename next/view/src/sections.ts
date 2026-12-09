@@ -15,7 +15,7 @@ import type {
   UsageWindowView,
 } from '../../src/shared/protocol';
 import { STATUS_RANK } from '../../src/shared/protocol';
-import { folderIndex, UNFILED } from './format';
+import { folderIndex, toneOf, UNFILED } from './format';
 import { moveBefore } from './order';
 import type { Translate } from './i18n';
 
@@ -136,19 +136,23 @@ export function boardColumns(snap: Snapshot, folder: string | undefined, where: 
   const cols: BoardColumns = { wait: [], run: [], done: [], rest: [] };
   for (const s of snap.sessions) {
     if (folder !== undefined && where.get(s.id) !== folder) continue;
-    if (s.endedAt !== undefined || s.status === 'idle') cols.rest.push(s);
-    else if (s.status === 'waiting') cols.wait.push(s);
-    else if (s.status === 'running') cols.run.push(s);
-    else cols.done.push(s);
+    const tone = toneOf(s);
+    (tone === 'idle' || tone === 'ended' ? cols.rest : cols[tone]).push(s);
   }
   return cols;
 }
 
-/** The open conversations a count counts — waiting, working, finished — the latest on top, as notifications are (21/11). */
-export type PeekTone = 'wait' | 'run' | 'done';
-const PEEK_STATUS = { wait: 'waiting', run: 'running', done: 'done_unseen' } as const;
-export function inTone(sessions: readonly SessionView[], tone: PeekTone): SessionView[] {
-  return sessions.filter((s) => s.endedAt === undefined && s.status === PEEK_STATUS[tone]).sort((a, b) => b.lastEventAt - a.lastEventAt);
+/** What the three counts count, in the order they stand: waiting for you, working, finished. */
+export const COUNT_TONES = ['wait', 'run', 'done'] as const;
+export type CountTone = (typeof COUNT_TONES)[number];
+/**
+ * The open conversations a count counts — the closed ones count for nothing —
+ * the latest on top, as notifications are (21/11). The one rule for every
+ * count — how many it says is how many this lists — and the same as a
+ * conversation's dot and its column on the board (format.ts `toneOf`).
+ */
+export function inTone(sessions: readonly SessionView[], tone: CountTone): SessionView[] {
+  return sessions.filter((s) => toneOf(s) === tone).sort((a, b) => b.lastEventAt - a.lastEventAt);
 }
 
 type CountMode = 'fresh' | 'all';

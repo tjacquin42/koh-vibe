@@ -138,24 +138,6 @@ export function toneOf(s: SessionView): Tone {
   }
 }
 
-export interface Counts {
-  waiting: number;
-  running: number;
-  done: number;
-}
-
-/** The open conversations by state — the closed ones count for nothing. */
-export function countsOf(sessions: Iterable<SessionView>): Counts {
-  const c: Counts = { waiting: 0, running: 0, done: 0 };
-  for (const s of sessions) {
-    if (s.endedAt !== undefined) continue;
-    if (s.status === 'waiting') c.waiting++;
-    else if (s.status === 'running') c.running++;
-    else if (s.status === 'done_unseen') c.done++;
-  }
-  return c;
-}
-
 /**
  * A tool's name as a line can hold it: an MCP tool (`mcp__server__tool`)
  * reads « server › tool » — the prefix says nothing, and the whole name is

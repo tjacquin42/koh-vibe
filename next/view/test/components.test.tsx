@@ -19,7 +19,7 @@ import { Section } from '../src/components/molecules/Section';
 import { ProcessRow } from '../src/components/organisms/ProcessRow';
 import { SubGroup } from '../src/components/molecules/SubGroup';
 import { Choice, SwitchRow } from '../src/components/molecules/SettingRow';
-import { StatusCounts } from '../src/components/molecules/StatusCounts';
+import { StatusCount, StatusCounts } from '../src/components/molecules/StatusCounts';
 import { TabBar } from '../src/components/molecules/TabBar';
 import { translator } from '../src/i18n';
 import { cx } from '../src/lib/cx';
@@ -139,11 +139,22 @@ describe('atoms', () => {
 });
 
 describe('molecules', () => {
-  it('StatusCounts: the three counts, named in English in every language', () => {
-    const out = html(<StatusCounts counts={{ waiting: 2, running: 0, done: 5 }} t={translator('fr')} />);
-    expect(out).toContain('<div class="count tone-wait"><b>2</b><span>waiting for you</span></div>');
-    expect(out).toContain('<div class="count tone-run"><b>0</b><span>working</span></div>');
-    expect(out).toContain('<div class="count tone-done"><b>5</b><span>finished</span></div>');
+  it('StatusCounts: the three counts of the open conversations, named in English in every language', () => {
+    const sessions = [session({ id: 'a', status: 'waiting' }), session({ id: 'b', status: 'waiting' }), session({ id: 'c', status: 'done_unseen' }), session({ id: 'd', status: 'running', endedAt: 5 })];
+    const out = html(<StatusCounts sessions={sessions} t={translator('fr')} />);
+    expect(out).toContain('<div class="count tone-wait"><span class="count-ink"><b>2</b><span>waiting for you</span></span></div>');
+    // The one that worked is closed: it counts for nothing.
+    expect(out).toContain('<div class="count tone-run"><span class="count-ink"><b>0</b><span>working</span></span></div>');
+    expect(out).toContain('<div class="count tone-done"><span class="count-ink"><b>1</b><span>finished</span></span></div>');
+  });
+
+  it('StatusCount: the same drawing as a plain box and as a button — the cockpit’s count and the sidebar’s are one component', () => {
+    const t = translator('en');
+    const plain = html(<StatusCount n={3} tone="wait" t={t} />);
+    const pressed = html(<StatusCount n={3} tone="wait" t={t} className="peekable" button={{ 'aria-expanded': false }} />);
+    const ink = '<span class="count-ink"><b>3</b><span>waiting for you</span></span>';
+    expect(plain).toBe(`<div class="count tone-wait">${ink}</div>`);
+    expect(pressed).toBe(`<button type="button" class="count tone-wait peekable" aria-expanded="false">${ink}</button>`);
   });
 
   it('Section: folds only when it can, and keeps its tools outside the fold button', () => {

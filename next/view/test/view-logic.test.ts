@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SIDEBAR_TABS, type ArtifactView, type RoutineView } from '../../src/shared/protocol';
+import { SIDEBAR_TABS, type ArtifactView, type RoutineView, type SessionView } from '../../src/shared/protocol';
 import { moveBefore, normalizeOrder } from '../src/order';
 import { sampleSnapshot } from '../src/fixture';
-import { countsOf, fold, folderIndex, formatWhen, isFiled, megabytes, UNFILED } from '../src/format';
+import { fold, folderIndex, formatWhen, isFiled, megabytes, UNFILED } from '../src/format';
 import { translator } from '../src/i18n';
 import { isEmpty, search } from '../src/search';
 import { atLaunch, DEFAULT_UI, parseUiState, setFolds, toggleFold } from '../src/ui-state';
@@ -20,6 +20,7 @@ import {
   timelineLanes,
   placeIn,
   usageLines,
+  COUNT_TONES,
   inTone,
 } from '../src/sections';
 
@@ -383,11 +384,12 @@ describe('where each conversation is filed', () => {
 
   it('counts a folder’s open conversations by state, as the cockpit does for the one chosen', () => {
     const inFolder = (folder: string) => snap.sessions.filter((s) => where.get(s.id) === folder);
-    expect(countsOf(inFolder('f1'))).toEqual({ waiting: 1, running: 0, done: 1 });
+    const counts = (sessions: readonly SessionView[]): number[] => COUNT_TONES.map((tone) => inTone(sessions, tone).length);
+    expect(counts(inFolder('f1'))).toEqual([1, 0, 1]);
     // Backend holds one that works and one asleep, which counts for nothing.
-    expect(countsOf(inFolder('f2'))).toEqual({ waiting: 0, running: 1, done: 0 });
-    expect(countsOf(inFolder(UNFILED))).toEqual({ waiting: 0, running: 0, done: 0 });
-    expect(countsOf([])).toEqual({ waiting: 0, running: 0, done: 0 });
+    expect(counts(inFolder('f2'))).toEqual([0, 1, 0]);
+    expect(counts(inFolder(UNFILED))).toEqual([0, 0, 0]);
+    expect(counts([])).toEqual([0, 0, 0]);
   });
 });
 

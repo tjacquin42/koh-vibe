@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PeekTone } from '../sections';
+import type { CountTone } from '../sections';
 
 /**
  * The sidebar's three counts share one bubble (21/11): never two shown at
@@ -20,9 +20,9 @@ const HIDE_MS = 220;
 const FADE_MS = 160;
 
 export interface PeekState {
-  open?: PeekTone;
+  open?: CountTone;
   /** The bubble fading out, still drawn. */
-  leaving?: PeekTone;
+  leaving?: CountTone;
 }
 
 /** What the pointer reaching a count does: open now, open after the pause, or nothing. */
@@ -33,10 +33,10 @@ export function onEnter(state: PeekState, any: boolean): 'now' | 'later' | 'none
 
 export interface PeekGroup {
   state: PeekState;
-  enter(tone: PeekTone, any: boolean): void;
+  enter(tone: CountTone, any: boolean): void;
   leave(): void;
   /** A press on a count: its bubble at once — the one shown stays. */
-  press(tone: PeekTone): void;
+  press(tone: CountTone): void;
   /** Clicked elsewhere, Escape, a card chosen: the bubble fades out. */
   close(): void;
 }
@@ -58,7 +58,7 @@ export function usePeekGroup(): PeekGroup {
     },
     [],
   );
-  const show = useCallback((tone: PeekTone) => {
+  const show = useCallback((tone: CountTone) => {
     stop('show');
     stop('hide');
     stop('fade');
@@ -75,7 +75,7 @@ export function usePeekGroup(): PeekGroup {
     timers.current.fade = setTimeout(() => setState((s) => (s.open === undefined ? {} : { open: s.open })), FADE_MS);
   }, []);
   const enter = useCallback(
-    (tone: PeekTone, any: boolean) => {
+    (tone: CountTone, any: boolean) => {
       const what = onEnter(cur.current, any);
       if (what === 'none') return;
       stop('hide');
@@ -93,7 +93,7 @@ export function usePeekGroup(): PeekGroup {
     timers.current.hide = setTimeout(close, HIDE_MS);
   }, [close]);
   const press = useCallback(
-    (tone: PeekTone) => {
+    (tone: CountTone) => {
       if (cur.current.open !== tone) show(tone);
     },
     [show],

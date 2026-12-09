@@ -121,7 +121,7 @@ describe('the cockpit', () => {
   });
 
   it('counts the chosen folder only', () => {
-    const counts = (folder: string | null): string[] => [...draw({ ...DEFAULT_UI, cockpit: { ...DEFAULT_UI.cockpit, folder } }).matchAll(/class="count tone-\w+[^"]*"[^>]*>(?:<span class="count-ink">)?<b>(\d+)<\/b>/g)].map((m) => m[1] ?? '');
+    const counts = (folder: string | null): string[] => [...draw({ ...DEFAULT_UI, cockpit: { ...DEFAULT_UI.cockpit, folder } }).matchAll(/class="count tone-\w+[^"]*"[^>]*><span class="count-ink"><b>(\d+)<\/b>/g)].map((m) => m[1] ?? '');
     expect(counts(null)).toEqual(['1', '1', '1']);
     // Shop holds the one that waits and the one that finished; Backend the one that works.
     expect(counts('f1')).toEqual(['1', '0', '1']);
@@ -195,6 +195,12 @@ describe('« waiting for you » (21/11)', () => {
     expect(out).toContain('asking moving');
     // Without the Animations setting, darkened still, no rainbow.
     expect(html(<StatusPeek ctx={testCtx({ animate: false })} tone="wait" sessions={ctx.snapshot.sessions} group={group()} />)).not.toContain('moving');
+  });
+
+  it('draws its count as the cockpit draws its own: the one component, here as a button', () => {
+    const ctx = testCtx();
+    const out = html(<StatusPeek ctx={ctx} tone="wait" sessions={ctx.snapshot.sessions} group={group()} />);
+    expect(out).toContain('><span class="count-ink"><b>1</b><span>waiting for you</span></span></button>');
   });
 
   it('stays plain when nothing waits', () => {

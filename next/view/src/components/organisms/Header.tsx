@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Snapshot, Surface } from '../../../../src/shared/protocol';
-import { countsOf } from '../../format';
 import type { Translate } from '../../i18n';
+import type { CountTone } from '../../sections';
 import { IconButton } from '../atoms/IconButton';
 import { StatusCounts } from '../molecules/StatusCounts';
 import { BrandLogo, BrandName } from './Brand';
@@ -37,7 +37,7 @@ export function Header({
   version: string;
   tools?: HeaderTools;
   /** Each count, drawn so that it lists its conversations on hover (organisms/StatusPeek.tsx). */
-  peek?: (tone: 'wait' | 'run' | 'done') => ReactNode;
+  peek?: (tone: CountTone) => ReactNode;
 }) {
   const sidebar = surface === 'sidebar';
   return (
@@ -56,7 +56,7 @@ export function Header({
           </span>
         )}
       </div>
-      {tools !== undefined && !tools.settingsOpen && <StatusCounts counts={countsOf(snapshot.sessions)} t={t} peek={peek} />}
+      {tools !== undefined && !tools.settingsOpen && <StatusCounts sessions={snapshot.sessions} t={t} peek={peek} />}
     </header>
   );
 }

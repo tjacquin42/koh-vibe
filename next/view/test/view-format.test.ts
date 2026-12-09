@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { countsOf, formatAge, formatTokens, sessionDetail, sessionTitle, toneOf, toolLabel } from '../src/format';
+import { formatAge, formatTokens, sessionDetail, sessionTitle, toneOf, toolLabel } from '../src/format';
 import { translator } from '../src/i18n';
-import { sampleSnapshot } from '../src/fixture';
 import type { SessionView } from '../../src/shared/protocol';
 
 const en = translator('en-US');
@@ -52,10 +51,9 @@ describe('format', () => {
     expect(sessionDetail(s({ branch: 'main' }))).toBe('proj · main');
   });
 
-  it('tones and counts open sessions only', () => {
+  it('tones open sessions only: one that is closed is ended, whatever it was doing', () => {
     expect(toneOf(s({ status: 'waiting', endedAt: 1 }))).toBe('ended');
     expect(toneOf(s({ status: 'running' }))).toBe('run');
-    expect(countsOf(sampleSnapshot(0).sessions)).toEqual({ waiting: 1, running: 1, done: 1 });
   });
 });
 

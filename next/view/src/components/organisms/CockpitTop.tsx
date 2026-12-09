@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { ViewCtx } from '../../context';
-import { countsOf, UNFILED } from '../../format';
+import { UNFILED } from '../../format';
 import { FOLDER_COLORS } from '../../lib/colors';
 import { Icon } from '../atoms/Icon';
 import { EdgeScroll } from '../molecules/EdgeScroll';
@@ -12,7 +12,7 @@ import { StatusCounts } from '../molecules/StatusCounts';
  */
 export function CockpitTop({ ctx, folder, onFolder }: { ctx: ViewCtx; folder: string | null; onFolder(v: string | null): void }) {
   const { t, snapshot } = ctx;
-  const counts = countsOf(folder === null ? snapshot.sessions : snapshot.sessions.filter((s) => ctx.where.get(s.id) === folder));
+  const counted = folder === null ? snapshot.sessions : snapshot.sessions.filter((s) => ctx.where.get(s.id) === folder);
   const chip = (id: string | null, body: ReactNode, label?: string) => (
     <button key={id ?? 'all'} type="button" role="radio" aria-checked={folder === id} aria-label={label} className="fchip" onClick={() => onFolder(id)}>
       {body}
@@ -39,8 +39,8 @@ export function CockpitTop({ ctx, folder, onFolder }: { ctx: ViewCtx; folder: st
           </>,
         )}
       </EdgeScroll>
-      {/* Plain counts here (21/11): no list on hover, no darkening, no rainbow. */}
-      <StatusCounts counts={counts} t={t} />
+      {/* The sidebar's counts, plain (21/11): no list on hover, no darkening, no rainbow. */}
+      <StatusCounts sessions={counted} t={t} />
     </div>
   );
 }

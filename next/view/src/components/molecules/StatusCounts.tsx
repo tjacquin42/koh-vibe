@@ -1,30 +1,45 @@
-import type { ReactNode } from 'react';
-import type { Counts } from '../../format';
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { SessionView } from '../../../../src/shared/protocol';
 import type { Translate } from '../../i18n';
+import { cx } from '../../lib/cx';
+import { COUNT_TONES, inTone, type CountTone } from '../../sections';
+
+const LABEL = { wait: 'cockpit.count.waiting', run: 'cockpit.count.running', done: 'cockpit.count.done' } as const;
+
+/** What a count is called: in English in every language, as the cockpit's views are named. */
+export function countLabel(tone: CountTone, t: Translate): string {
+  return t(LABEL[tone]);
+}
 
 /**
- * The three counts — waiting for you, working, finished — over the sidebar's
- * list and the cockpit's views (16/11): one component for both, in English in
- * every language, as the cockpit's views are named. The number and its name
- * on one line, small; on a bar too narrow, the name goes under its number
- * rather than being cut. `peek` draws each count instead, in the sidebar:
- * the count that shows its conversations on hover (organisms/StatusPeek.tsx).
+ * One count — waiting for you, working or finished: its number and its name
+ * in the middle of its box, on one line, the name under the number where the
+ * box is too narrow, never cut. The one drawing for the sidebar and the
+ * cockpit (09/12): a plain box, or with `button` a button — what the
+ * sidebar's count is, which lists its conversations (organisms/StatusPeek.tsx).
  */
-export function StatusCounts({ counts, t, peek }: { counts: Counts; t: Translate; peek?: (tone: 'wait' | 'run' | 'done') => ReactNode }) {
-  return (
-    <div className="counts">
-      {peek?.('wait') ?? <StatusCount n={counts.waiting} label={t('cockpit.count.waiting')} tone="wait" />}
-      {peek?.('run') ?? <StatusCount n={counts.running} label={t('cockpit.count.running')} tone="run" />}
-      {peek?.('done') ?? <StatusCount n={counts.done} label={t('cockpit.count.done')} tone="done" />}
-    </div>
+export function StatusCount({ n, tone, t, className, button }: { n: number; tone: CountTone; t: Translate; className?: string | false; button?: ButtonHTMLAttributes<HTMLButtonElement> }) {
+  const classes = cx('count', `tone-${tone}`, className);
+  const ink = (
+    <span className="count-ink">
+      <b>{n}</b>
+      <span>{countLabel(tone, t)}</span>
+    </span>
+  );
+  return button === undefined ? (
+    <div className={classes}>{ink}</div>
+  ) : (
+    <button type="button" className={classes} {...button}>
+      {ink}
+    </button>
   );
 }
 
-function StatusCount({ n, label, tone }: { n: number; label: string; tone: 'wait' | 'run' | 'done' }) {
-  return (
-    <div className={`count tone-${tone}`}>
-      <b>{n}</b>
-      <span>{label}</span>
-    </div>
-  );
+/**
+ * The three counts of the open conversations among `sessions`, over the
+ * sidebar's list and the cockpit's views (16/11). `peek` draws each count
+ * instead, in the sidebar: the count that shows its conversations on hover.
+ */
+export function StatusCounts({ sessions, t, peek }: { sessions: readonly SessionView[]; t: Translate; peek?: (tone: CountTone) => ReactNode }) {
+  return <div className="counts">{COUNT_TONES.map((tone) => peek?.(tone) ?? <StatusCount key={tone} n={inTone(sessions, tone).length} tone={tone} t={t} />)}</div>;
 }

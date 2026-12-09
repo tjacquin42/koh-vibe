@@ -87,28 +87,28 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .ibtn:hover { background: var(--raised); }
 
 .counts { display: flex; gap: 6px; }
-/* The three counts (molecules/StatusCounts.tsx): number and name on one line, small;
+/* A count (molecules/StatusCounts.tsx `StatusCount`), the same in the sidebar and the cockpit: its number and its name in the
+   middle of its box, across and down (09/12) — also in a box made taller by a neighbour whose name wraps. On one line, small;
    the name goes under its number on a bar too narrow, never cut (16/11). */
-/* The number and its words sit at mid-height of the box (09/12) — on a shared baseline the words hung low — also in a box made taller by a neighbour whose words wrap. */
-.count { flex: 1 1 auto; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 4px 9px; display: flex; flex-wrap: wrap; align-items: center; column-gap: 5px; }
-.count b { font-family: var(--font-display); font-size: 15px; line-height: 1.2; }
-.count span { font-size: 11px; color: var(--muted); }
+.count { flex: 1 1 auto; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 4px 9px; display: flex; align-items: center; justify-content: center; }
+.count-ink { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 5px; text-align: center; }
+.count-ink > b { font-family: var(--font-display); font-size: 15px; line-height: 1.2; }
+.count-ink > span { font-size: 11px; color: var(--muted); }
 .count.tone-wait b { color: var(--wait); }
 .count.tone-run b { color: var(--run); }
 .count.tone-done b { color: var(--done); }
-/* The sidebar's counts (organisms/StatusPeek.tsx, 21/11): buttons that list their conversations on
-   hover. « waiting for you »: While something does, it darkens like a notification, and the name's rainbow
+/* As a button — the sidebar's (organisms/StatusPeek.tsx, 21/11), which lists its conversations on hover: the box that holds it
+   and its bubble. « waiting for you »: while something does, it darkens like a notification, and the name's rainbow
    (.brand-band) runs through its text every 10 seconds. */
 .count-wrap { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
-.count-wrap > .count { flex: 1 1 auto; font: inherit; color: var(--text); text-align: left; cursor: default; }
-.count-ink { display: flex; flex-wrap: wrap; align-items: center; column-gap: 5px; min-width: 0; }
+button.count { font: inherit; color: var(--text); cursor: default; }
 .count.peekable { cursor: pointer; transition: background 0.2s, border-color 0.2s; }
 .count.peekable:hover, .count.peekable[aria-expanded="true"] { background: var(--raised); }
 .count.peekable:focus-visible { outline: 2px solid var(--line); outline-offset: 2px; }
 .count.asking { position: relative; overflow: hidden; cursor: pointer; background: color-mix(in srgb, var(--wait) 34%, var(--bg)); border-color: var(--wait); transition: background 0.2s, border-color 0.2s; }
 .count.asking:hover, .count.asking[aria-expanded="true"] { background: color-mix(in srgb, var(--wait) 44%, var(--bg)); }
 .count.asking:focus-visible { outline: 2px solid var(--wait); outline-offset: 2px; }
-.count.asking b, .count.asking span { color: var(--text); }
+.count.asking .count-ink > * { color: var(--text); }
 .count.asking .count-ink { position: relative; z-index: 1; }
 .count.asking.moving::before {
   content: ''; position: absolute; inset: 0; pointer-events: none;
