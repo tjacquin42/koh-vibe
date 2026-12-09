@@ -218,6 +218,7 @@ export function sampleMachine(tick: number): MachineView {
     cpu: mean(cores),
     history,
     memory: { used: (11.6 + 0.8 * Math.sin(tick * 0.07)) * gb, total: 16 * gb },
+    swap: { used: (1.0 + 0.3 * Math.sin(tick * 0.04)) * gb, total: 2 * gb },
     load: Math.round((2.1 + 1.4 * Math.sin(tick * 0.05)) * 100) / 100,
     claude: { cpu: Math.round(mean(cores) * 0.35 * 1_000) / 1_000, memory: 2.3 * gb, processes: 14 },
   };

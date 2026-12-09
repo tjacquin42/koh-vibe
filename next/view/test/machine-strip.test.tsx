@@ -23,6 +23,7 @@ const READING: MachineView = {
   history: [0.1, 0.3, 0.46],
   memory: { used: 12.94 * GB, total: 16 * GB },
   load: 4.27,
+  swap: { used: 1.04 * GB, total: 2 * GB },
   claude: { cpu: 0.061, memory: 2.1 * GB, processes: 14 },
 };
 
@@ -104,11 +105,35 @@ describe('MachineStrip: how the machine is doing, above the processes', () => {
     const { m, say, t } = strip('fr');
     say(READING);
     m.render();
-    const shares = classed(m, 'mfoot').map(textOf);
+    const feet = classed(m, 'mfoot').filter((n) => !String(n.props['className']).includes('mline'));
+    const shares = feet.map(textOf);
     expect(shares[0]).toContain(t('machine.claude'));
     expect(shares[0]).toContain('6 %');
     expect(shares[1]).toContain('2,1 Go');
-    expect(classed(m, 'mfoot')[0]?.props['data-tip']).toBe(t('machine.claudeTip', { n: 14 }));
+    expect(feet[0]?.props['data-tip']).toBe(t('machine.claudeTip', { n: 14 }));
+  });
+
+  it('says the load under the processor and the swap under the memory, as htop does', () => {
+    const { m, say, t } = strip('fr');
+    say(READING);
+    m.render();
+    const lines = classed(m, 'mline').map(textOf);
+    expect(lines[0]).toContain(t('machine.load'));
+    expect(lines[0]).toContain('4,27');
+    expect(lines[1]).toContain(t('machine.swap'));
+    expect(lines[1]).toContain('1');
+    expect(lines[1]).toContain('/ 2 Go');
+  });
+
+  it('says a swap nothing is in as zero, and leaves out what the system does not say', () => {
+    const { m, say, t } = strip('fr');
+    say({ ...READING, swap: { used: 0, total: 0 } });
+    m.render();
+    expect(classed(m, 'mline').map(textOf)[1]).toContain(t('machine.gb', { n: '0' }));
+    const { swap: _s, load: _l, ...bare } = READING;
+    say(bare);
+    m.render();
+    expect(classed(m, 'mline')).toHaveLength(0);
   });
 
   it('says nothing of Claude Code when the processes could not be listed', () => {
@@ -116,7 +141,7 @@ describe('MachineStrip: how the machine is doing, above the processes', () => {
     const { claude: _none, ...bare } = READING;
     say(bare);
     m.render();
-    expect(classed(m, 'mfoot')).toHaveLength(0);
+    expect(classed(m, 'mfoot').filter((n) => !String(n.props['className']).includes('mline'))).toHaveLength(0);
   });
 
   it('tells the cores and the load on hover — and the cores alone where the system keeps no load', () => {

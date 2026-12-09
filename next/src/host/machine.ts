@@ -5,7 +5,8 @@
  *
  * Read when a view asks, never on a timer of its own: nothing is measured
  * while nobody looks. One reading costs a listing of the processes (`ps`,
- * four numeric columns) and, on macOS, a `vm_stat`.
+ * four numeric columns) and, on macOS, a `vm_stat` and a `sysctl` for the
+ * swap.
  */
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
@@ -33,6 +34,8 @@ export interface MachineDeps {
   cores(): CoreTimes[];
   /** In bytes. Never rejects. */
   memory(): Promise<{ used: number; total: number }>;
+  /** What the memory has pushed out to disk, in bytes; `undefined` where the system does not say. Never rejects. */
+  swap(): Promise<{ used: number; total: number } | undefined>;
   /** The load average over a minute; `undefined` where the system keeps none. */
   load(): number | undefined;
   /** Every process of the machine — none when they cannot be listed. Never rejects. */
@@ -95,6 +98,30 @@ export function parseMeminfo(out: string): number | undefined {
   const total = kb('MemTotal');
   const available = kb('MemAvailable');
   return total === undefined || available === undefined ? undefined : (total - available) * 1024;
+}
+
+const UNIT: Record<string, number> = { K: 2 ** 10, M: 2 ** 20, G: 2 ** 30 };
+
+/** The swap from macOS's `sysctl -n vm.swapusage` — « total = 2048.00M  used = 1023.25M  free = … » — in bytes. */
+export function parseSwapUsage(out: string): { used: number; total: number } | undefined {
+  const bytes = (name: string): number | undefined => {
+    const m = new RegExp(`${name} = (\\d+(?:[.,]\\d+)?)([KMG])`).exec(out);
+    return m === null ? undefined : Math.round(Number.parseFloat((m[1] ?? '').replace(',', '.')) * (UNIT[m[2] ?? ''] ?? 1));
+  };
+  const total = bytes('total');
+  const used = bytes('used');
+  return total === undefined || used === undefined ? undefined : { used, total };
+}
+
+/** The swap from Linux's `/proc/meminfo`, in bytes: what is not free of it. */
+export function parseMeminfoSwap(out: string): { used: number; total: number } | undefined {
+  const kb = (name: string): number | undefined => {
+    const m = new RegExp(`^${name}:\\s+(\\d+) kB`, 'm').exec(out)?.[1];
+    return m === undefined ? undefined : Number.parseInt(m, 10);
+  };
+  const total = kb('SwapTotal');
+  const free = kb('SwapFree');
+  return total === undefined || free === undefined ? undefined : { used: (total - free) * 1024, total: total * 1024 };
 }
 
 /** `ps -axo pid=,ppid=,pcpu=,rss=` into rows; a line that does not parse is dropped. */
@@ -164,7 +191,7 @@ export class Machine {
       from = { at: deps.now(), cores: deps.cores() };
       await deps.wait(SETTLE_MS);
     }
-    const [memory, rows, live] = await Promise.all([deps.memory(), deps.usage(), deps.live()]);
+    const [memory, swap, rows, live] = await Promise.all([deps.memory(), deps.swap(), deps.usage(), deps.live()]);
     const now = deps.cores();
     this.last = { at: deps.now(), cores: now };
     const cores = coreUsage(from.cores, now);
@@ -176,6 +203,7 @@ export class Machine {
       cpu,
       history: this.history,
       memory,
+      ...(swap === undefined ? {} : { swap }),
       ...(load === undefined ? {} : { load: Math.round(load * 100) / 100 }),
       // Unlisted, the processes say nothing of anyone's share.
       ...(rows.length === 0 ? {} : { claude: claudeShare(rows, live, cores.length) }),
@@ -214,6 +242,14 @@ export function systemMachine(registryDir: string): MachineDeps {
     memory: async () => {
       const total = os.totalmem();
       return { used: Math.min(total, Math.max(0, await memoryInUse())), total };
+    },
+    swap: async () => {
+      if (process.platform === 'darwin') {
+        const out = await run('sysctl', ['-n', 'vm.swapusage']);
+        return out === undefined ? undefined : parseSwapUsage(out);
+      }
+      if (process.platform === 'linux') return parseMeminfoSwap(await readFile('/proc/meminfo', 'utf8').catch(() => ''));
+      return undefined;
     },
     // Windows keeps no load average: `os.loadavg()` answers zeros there.
     load: () => (process.platform === 'win32' ? undefined : os.loadavg()[0]),

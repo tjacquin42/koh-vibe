@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { claudeShare, coreUsage, Machine, parseMeminfo, parseUsage, parseVmStat, type CoreTimes, type MachineDeps } from '../src/host/machine';
+import { claudeShare, coreUsage, Machine, parseMeminfo, parseMeminfoSwap, parseSwapUsage, parseUsage, parseVmStat, type CoreTimes, type MachineDeps } from '../src/host/machine';
 
 /** `vm_stat` as macOS writes it, on a 16 GB machine with 16 kB pages. */
 const VM_STAT = `Mach Virtual Memory Statistics: (page size of 16384 bytes)
@@ -53,6 +53,23 @@ describe('parseMeminfo: the memory in use on Linux', () => {
 
   it('says nothing without both figures', () => {
     expect(parseMeminfo('MemTotal: 16000000 kB\n')).toBeUndefined();
+  });
+});
+
+describe('the swap: what the memory has pushed out to disk', () => {
+  const MB = 2 ** 20;
+
+  it('parseSwapUsage: reads what macOS says of it, whatever the unit', () => {
+    expect(parseSwapUsage('total = 2048.00M  used = 1023.25M  free = 1024.75M  (encrypted)')).toEqual({ used: 1023.25 * MB, total: 2048 * MB });
+    expect(parseSwapUsage('total = 3.00G  used = 512.00M  free = 2560.00M')).toEqual({ used: 512 * MB, total: 3 * 1024 * MB });
+    // None in use: macOS makes its swap as it needs it.
+    expect(parseSwapUsage('total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)')).toEqual({ used: 0, total: 0 });
+    expect(parseSwapUsage('sysctl: unknown oid')).toBeUndefined();
+  });
+
+  it('parseMeminfoSwap: on Linux, what is not free of the swap', () => {
+    expect(parseMeminfoSwap('MemTotal: 16000000 kB\nSwapTotal:       4000000 kB\nSwapFree:        3000000 kB\n')).toEqual({ used: 1_000_000 * 1024, total: 4_000_000 * 1024 });
+    expect(parseMeminfoSwap('MemTotal: 16000000 kB\n')).toBeUndefined();
   });
 });
 
@@ -115,6 +132,7 @@ describe('Machine: one reading of the machine, for the meters above the processe
         return state.cores;
       },
       memory: async () => ({ used: 8, total: 16 }),
+      swap: async () => ({ used: 1, total: 2 }),
       load: () => 1.5,
       usage: async () => [{ pid: 10, ppid: 1, cpu: 100, rss: 2 }],
       live: async () => [10],
@@ -127,7 +145,7 @@ describe('Machine: one reading of the machine, for the meters above the processe
     const { m, state } = machine();
     const v = await m.read();
     expect(state.waits).toHaveLength(1);
-    expect(v).toEqual({ cores: [0.5, 0.5], cpu: 0.5, history: [0.5], memory: { used: 8, total: 16 }, load: 1.5, claude: { cpu: 0.5, memory: 2048, processes: 1 } });
+    expect(v).toEqual({ cores: [0.5, 0.5], cpu: 0.5, history: [0.5], memory: { used: 8, total: 16 }, swap: { used: 1, total: 2 }, load: 1.5, claude: { cpu: 0.5, memory: 2048, processes: 1 } });
   });
 
   it('measures from one reading to the next after that, without waiting, and keeps the last ones for the curve', async () => {
@@ -172,10 +190,11 @@ describe('Machine: one reading of the machine, for the meters above the processe
     expect(state.reads).toBe(reads);
   });
 
-  it('leaves out what the system does not say: no load, no share when the processes cannot be listed', async () => {
-    const { m } = machine({ load: () => undefined, usage: async () => [] });
+  it('leaves out what the system does not say: no load, no swap, no share when the processes cannot be listed', async () => {
+    const { m } = machine({ load: () => undefined, swap: async () => undefined, usage: async () => [] });
     const v = await m.read();
     expect(v).not.toHaveProperty('load');
+    expect(v).not.toHaveProperty('swap');
     expect(v).not.toHaveProperty('claude');
   });
 });

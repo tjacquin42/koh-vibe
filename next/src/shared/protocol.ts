@@ -169,6 +169,8 @@ export interface MachineView {
   /** `cpu` at the last readings, oldest first, this one last — two minutes of them at most. */
   history: number[];
   memory: { used: number; total: number };
+  /** What the memory has pushed out to disk, of the room kept for it — macOS makes that room as it needs it, so both can be zero. Absent where the system does not say. */
+  swap?: { used: number; total: number };
   /** The load average over a minute; absent where the system keeps none. */
   load?: number;
   /** What Claude Code's conversations take, with all they started: the processor as a share of the machine, the memory, and how many processes that is. Absent when the processes could not be listed. */
@@ -494,8 +496,8 @@ const isShares = (v: unknown): v is number[] => Array.isArray(v) && v.every((n) 
 /** What the meters draw without a check of their own: the cores, the curve, the memory. */
 function isMachineView(v: unknown): v is MachineView {
   if (!isRecord(v)) return false;
-  const memory = v['memory'];
-  return isShares(v['cores']) && isShares(v['history']) && typeof v['cpu'] === 'number' && isRecord(memory) && typeof memory['used'] === 'number' && typeof memory['total'] === 'number';
+  const amount = (x: unknown): boolean => isRecord(x) && typeof x['used'] === 'number' && typeof x['total'] === 'number';
+  return isShares(v['cores']) && isShares(v['history']) && typeof v['cpu'] === 'number' && amount(v['memory']) && (v['swap'] === undefined || amount(v['swap']));
 }
 
 /** Same rule the other way: the view drops what it does not recognise. */

@@ -278,6 +278,8 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .mfoot span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mfoot b { margin-left: auto; font-weight: 600; color: var(--soft); font-variant-numeric: tabular-nums; }
 .mdot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.mdot.load { background: var(--run); }
+.mdot.swap { background: var(--link); }
 @media (prefers-reduced-motion: reduce) { .cores.moving .core, .mcells.moving .mcell { transition: none; } }
 .proc { display: flex; gap: 8px; align-items: center; padding: 4px 8px; font-family: var(--font-mono); font-size: 11.5px; border-radius: 7px; }
 .proc:hover { background: var(--surface); }
