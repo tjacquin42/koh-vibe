@@ -89,7 +89,8 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .counts { display: flex; gap: 6px; }
 /* The three counts (molecules/StatusCounts.tsx): number and name on one line, small;
    the name goes under its number on a bar too narrow, never cut (16/11). */
-.count { flex: 1 1 auto; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 4px 9px; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 5px; }
+/* The number and its words sit at mid-height of the box (09/12) — on a shared baseline the words hung low — also in a box made taller by a neighbour whose words wrap. */
+.count { flex: 1 1 auto; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 4px 9px; display: flex; flex-wrap: wrap; align-items: center; column-gap: 5px; }
 .count b { font-family: var(--font-display); font-size: 15px; line-height: 1.2; }
 .count span { font-size: 11px; color: var(--muted); }
 .count.tone-wait b { color: var(--wait); }
@@ -100,7 +101,7 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
    (.brand-band) runs through its text every 10 seconds. */
 .count-wrap { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
 .count-wrap > .count { flex: 1 1 auto; font: inherit; color: var(--text); text-align: left; cursor: default; }
-.count-ink { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 5px; min-width: 0; }
+.count-ink { display: flex; flex-wrap: wrap; align-items: center; column-gap: 5px; min-width: 0; }
 .count.peekable { cursor: pointer; transition: background 0.2s, border-color 0.2s; }
 .count.peekable:hover, .count.peekable[aria-expanded="true"] { background: var(--raised); }
 .count.peekable:focus-visible { outline: 2px solid var(--line); outline-offset: 2px; }
