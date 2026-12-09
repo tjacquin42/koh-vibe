@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isValidSessionId } from '../events/parse';
 import { isErrnoException } from '../lib/errno';
-import { isRecord, nonEmptyString } from '../lib/json';
+import { nonEmptyString, parseRecord } from '../lib/json';
 
 /**
  * A Claude Code process that is running right now, as its own registry
@@ -43,13 +43,8 @@ export interface LiveSession {
  * means nothing in this process table.
  */
 export function parseRegistryEntry(raw: string, platform: string = process.platform): LiveSession | undefined {
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-  if (!isRecord(json)) return undefined;
+  const json = parseRecord(raw);
+  if (json === undefined) return undefined;
   const pid = json['pid'];
   if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return undefined;
   const domain = nonEmptyString(json['pidDomain']);

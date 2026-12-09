@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { Session, Status } from '../events/types';
 import { sessionDescription, sessionLabel, sessionTooltip, statusLabel } from './labels';
-import { artifactsOfGroup, emptyGroups, groupIdOf, reorder, sessionOrderOf, type Group, type GroupsState } from '../groups/model';
+import { emptyGroups, shownArtifactsOfGroup, groupIdOf, reorder, sessionOrderOf, type Group, type GroupsState } from '../groups/model';
 import { isSlug } from '../artifacts/model';
 import { isRecord } from '../lib/json';
 import { ARTIFACTS_MIME } from './artifacts-tree';
@@ -299,7 +299,7 @@ export class SessionsTree implements vscode.TreeDataProvider<TreeNode>, vscode.T
   /** The artifacts a folder shows, with the freshest title known. */
   private folderArtifacts(groupId: string | undefined): FolderArtifact[] {
     if (groupId === undefined) return [];
-    return artifactsOfGroup(this.groups, groupId).map((a) => ({ slug: a.slug, title: this.artifactTitles.get(a.slug) ?? a.title }));
+    return shownArtifactsOfGroup(this.groups, groupId, this.artifactTitles);
   }
 
   /** Every artifact filed in a folder, with its folder — what the search lists. */

@@ -1,5 +1,5 @@
 import { open } from 'node:fs/promises';
-import { isRecord, trimmedText } from '../lib/json';
+import { isRecord, parseRecord, trimmedText } from '../lib/json';
 import { firstLine } from '../lib/text';
 import { BLOCK_BYTES, readLines } from './lines';
 
@@ -85,13 +85,8 @@ function num(v: unknown): number {
  * A line that is not a record adds nothing.
  */
 function absorb(stats: TranscriptStats, line: string): void {
-  let entry: unknown;
-  try {
-    entry = JSON.parse(line);
-  } catch {
-    return;
-  }
-  if (!isRecord(entry)) return;
+  const entry = parseRecord(line);
+  if (entry === undefined) return;
 
   // « HEAD » is not a branch name but what Claude Code writes when
   // there isn't one: a folder outside a git repo, or a detached head.

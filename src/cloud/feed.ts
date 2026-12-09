@@ -1,4 +1,4 @@
-import { isRecord } from '../lib/json';
+import { parseRecord } from '../lib/json';
 import { readRaw, writeAtomic } from '../lib/shared-file';
 
 /**
@@ -156,13 +156,8 @@ export class Feed<T> {
 export async function readFeedCache<T>(file: string, isItem: (v: unknown) => v is T): Promise<Snapshot<T> | undefined> {
   const raw = await readRaw(file);
   if (raw === undefined) return undefined;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-  if (!isRecord(parsed) || parsed['version'] !== CACHE_VERSION) return undefined;
+  const parsed = parseRecord(raw);
+  if (parsed === undefined || parsed['version'] !== CACHE_VERSION) return undefined;
   const at = parsed['at'];
   const items = parsed['items'];
   if (typeof at !== 'number' || !Number.isFinite(at) || !Array.isArray(items)) return undefined;

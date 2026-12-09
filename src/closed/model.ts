@@ -1,5 +1,5 @@
 import { isValidSessionId } from '../events/parse';
-import { isRecord, trimmedText } from '../lib/json';
+import { isRecord, parseRecord, trimmedText } from '../lib/json';
 import { isOrigin, type Origin } from '../events/types';
 
 /**
@@ -124,13 +124,8 @@ function cap(entries: readonly ClosedEntry[]): ClosedEntry[] {
 
 /** An absent, unreadable or malformed file is an empty list: the view renders regardless. */
 export function parseClosed(raw: string): ClosedState {
-  let root: unknown;
-  try {
-    root = JSON.parse(raw);
-  } catch {
-    return emptyClosed();
-  }
-  if (!isRecord(root)) return emptyClosed();
+  const root = parseRecord(raw);
+  if (root === undefined) return emptyClosed();
 
   const closed: ClosedEntry[] = [];
   const rawClosed = root['closed'];

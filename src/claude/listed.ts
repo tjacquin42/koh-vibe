@@ -2,7 +2,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { isRecord } from '../lib/json';
+import { parseRecord } from '../lib/json';
 import { isValidSessionId } from '../events/parse';
 import { transcriptPathFor } from './rescan';
 
@@ -16,13 +16,8 @@ export const CLAUDE_STATE_KEY = 'Anthropic.claude-code';
 export function parseHiddenSessionIds(raw: string | undefined): Set<string> {
   const out = new Set<string>();
   if (raw === undefined) return out;
-  let root: unknown;
-  try {
-    root = JSON.parse(raw);
-  } catch {
-    return out;
-  }
-  if (!isRecord(root)) return out;
+  const root = parseRecord(raw);
+  if (root === undefined) return out;
   const ids = root['hiddenSessionIds'];
   if (!Array.isArray(ids)) return out;
   for (const id of ids) if (typeof id === 'string' && isValidSessionId(id)) out.add(id);

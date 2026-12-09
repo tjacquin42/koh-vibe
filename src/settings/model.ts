@@ -1,5 +1,5 @@
 import { clampVolume, DEFAULT_VOLUME } from '../sound/player';
-import { isRecord } from '../lib/json';
+import { parseRecord } from '../lib/json';
 
 /**
  * The settings, shared between EVERY editor on the machine.
@@ -61,13 +61,8 @@ function flag(v: unknown, fallback: boolean): boolean {
  * back.
  */
 export function parseSettings(raw: string): AppSettings {
-  let root: unknown;
-  try {
-    root = JSON.parse(raw);
-  } catch {
-    return defaultSettings();
-  }
-  if (!isRecord(root)) return defaultSettings();
+  const root = parseRecord(raw);
+  if (root === undefined) return defaultSettings();
   const base = defaultSettings();
   return {
     // `clampVolume` already falls back to the default value rather than to

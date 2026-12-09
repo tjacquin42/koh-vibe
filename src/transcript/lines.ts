@@ -1,5 +1,3 @@
-import type { FileHandle } from 'node:fs/promises';
-
 /**
  * How much of a transcript is held at a time. A transcript runs to hundreds
  * of megabytes, and all of them are read when a window opens: held whole,
@@ -10,6 +8,11 @@ import type { FileHandle } from 'node:fs/promises';
 export const BLOCK_BYTES = 1 << 20;
 
 const LINE_BREAK = 0x0a;
+
+/** What is read from: an open file (`FileHandle`), or anything that fills a block from a position the same way. */
+export interface BlockReader {
+  read(block: Buffer, offset: number, length: number, position: number): Promise<{ bytesRead: number }>;
+}
 
 /**
  * Hands `take` the whole lines an open file holds between `from` and `size`,
@@ -24,7 +27,7 @@ const LINE_BREAK = 0x0a;
  * before anything is decoded, so no character is ever split.
  */
 export async function readLines(
-  handle: Pick<FileHandle, 'read'>,
+  handle: BlockReader,
   from: number,
   size: number,
   take: (lines: string[]) => void,

@@ -1,5 +1,5 @@
 import { HOOK_EVENTS, LOCAL_EVENTS, type EventName, type SpoolEvent } from './types';
-import { foldedText, isRecord, nonEmptyString } from '../lib/json';
+import { foldedText, isRecord, nonEmptyString, parseRecord } from '../lib/json';
 import { cutShort } from '../lib/text';
 import { isSlug } from '../artifacts/model';
 
@@ -96,13 +96,8 @@ function artifactIdOf(event: string, toolName: string | undefined, payload: Reco
  * the extension crash.
  */
 export function parseSpoolFile(raw: string): SpoolEvent | undefined {
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-  if (!isRecord(json)) return undefined;
+  const json = parseRecord(raw);
+  if (json === undefined) return undefined;
 
   const event = nonEmptyString(json['event']);
   const at = typeof json['at'] === 'number' && Number.isFinite(json['at']) ? json['at'] : undefined;

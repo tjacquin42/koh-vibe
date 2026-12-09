@@ -1,7 +1,5 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
 import * as vscode from 'vscode';
-import { isErrnoException } from '../lib/errno';
+import { createIfAbsent } from '../lib/create-if-absent';
 import { folderRulesFile } from '../paths';
 import { SKILL_NAME } from '../skill/install';
 
@@ -15,13 +13,7 @@ export const RULES_SKILL = SKILL_NAME;
  */
 export async function ensureRulesFile(home: string, groupId: string, folderName: string): Promise<string> {
   const path = folderRulesFile(home, groupId);
-  await mkdir(dirname(path), { recursive: true });
-  try {
-    // `wx`: written only if absent, without a check-then-write race.
-    await writeFile(path, `---\nfolder: ${folderName}\n---\n\n`, { encoding: 'utf8', flag: 'wx' });
-  } catch (err) {
-    if (!isErrnoException(err) || err.code !== 'EEXIST') throw err;
-  }
+  await createIfAbsent(path, `---\nfolder: ${folderName}\n---\n\n`);
   return path;
 }
 

@@ -2,7 +2,7 @@ import { link, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promis
 import { dirname, join } from 'node:path';
 import { processAlive } from '../claude/registry';
 import { isErrnoException } from '../lib/errno';
-import { isRecord } from '../lib/json';
+import { parseRecord } from '../lib/json';
 import { GUARD_TIMEOUT_MS, type AbandonSignal } from '../lib/reentrant-guard';
 import type { SpoolDirs } from '../paths';
 
@@ -52,13 +52,8 @@ function lockFile(dirs: SpoolDirs): string {
 
 /** Who holds a lock and since when, or nothing for one that does not say. */
 function holderOf(raw: string): { pid: number; at: number } | undefined {
-  let holder: unknown;
-  try {
-    holder = JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-  if (!isRecord(holder)) return undefined;
+  const holder = parseRecord(raw);
+  if (holder === undefined) return undefined;
   const { pid, at } = holder;
   return typeof pid === 'number' && typeof at === 'number' ? { pid, at } : undefined;
 }

@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { isRecord, nonEmptyString } from '../lib/json';
+import { isRecord, nonEmptyString, parseRecord } from '../lib/json';
 import { claudeConfigFile } from '../paths';
 import { readAccessToken } from '../usage/oauth';
 import type { Send } from './request';
@@ -18,13 +18,8 @@ export interface Credentials {
 
 /** The organization in Claude Code's global configuration, or `undefined` for anything else. */
 export function organizationOf(raw: string): string | undefined {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-  if (!isRecord(parsed)) return undefined;
+  const parsed = parseRecord(raw);
+  if (parsed === undefined) return undefined;
   const account = parsed['oauthAccount'];
   return isRecord(account) ? nonEmptyString(account['organizationUuid']) : undefined;
 }

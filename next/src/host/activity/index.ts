@@ -14,6 +14,7 @@
  * pattern before any `JSON.parse` (transcript.ts).
  */
 import { open } from 'node:fs/promises';
+import { readLines } from '../../../../src/transcript/lines';
 import { diskFiles, recentTranscripts, type TranscriptFiles } from '../transcripts';
 import { lineTime, parseLine, type Entry, type Usage } from './transcript';
 
@@ -125,26 +126,22 @@ function applyEntries(state: FileState, entries: readonly Entry[], since: number
   if (state.items.length > MAX_ITEMS) state.items.splice(0, state.items.length - MAX_ITEMS);
 }
 
-/** Reads `[state.offset, size)` and applies its whole lines; a half-written last line waits for the next pass. */
+/**
+ * Reads `[state.offset, size)` and applies its whole lines; a half-written
+ * last line waits for the next pass. The reading itself is the one every
+ * reader of a transcript goes through (transcript/lines.ts).
+ */
 async function readForward(fs: FsDeps, state: FileState, size: number, since: number): Promise<void> {
-  while (state.offset < size) {
-    const length = Math.min(CHUNK * 8, size - state.offset);
-    const buf = await fs.read(state.path, state.offset, length);
-    if (buf.length === 0) return;
-    const lastBreak = buf.lastIndexOf(0x0a);
-    if (lastBreak < 0) {
-      // One line longer than the read: take a bigger bite next time round, or stop at the file's end.
-      if (length === size - state.offset) return;
-      const whole = await fs.read(state.path, state.offset, size - state.offset);
-      const br = whole.lastIndexOf(0x0a);
-      if (br < 0) return;
-      for (const line of whole.subarray(0, br).toString('utf8').split('\n')) applyEntries(state, parseLine(line), since);
-      state.offset += br + 1;
-      continue;
-    }
-    for (const line of buf.subarray(0, lastBreak).toString('utf8').split('\n')) applyEntries(state, parseLine(line), since);
-    state.offset += lastBreak + 1;
-  }
+  const file = {
+    read: async (block: Buffer, _at: number, wanted: number, position: number): Promise<{ bytesRead: number }> => {
+      const got = await fs.read(state.path, position, wanted);
+      got.copy(block);
+      return { bytesRead: got.length };
+    },
+  };
+  state.offset = await readLines(file, state.offset, size, (lines) => {
+    for (const line of lines) applyEntries(state, parseLine(line), since);
+  });
 }
 
 export class ActivityIndex {

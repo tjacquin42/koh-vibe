@@ -1,5 +1,5 @@
 import { isValidSessionId } from '../events/parse';
-import { isRecord, nonEmptyString } from '../lib/json';
+import { isRecord, nonEmptyString, parseRecord } from '../lib/json';
 import { readRaw, writeAtomic } from '../lib/shared-file';
 import { titleOf, type TranscriptStats } from './reader';
 
@@ -58,13 +58,8 @@ export async function loadStats(file: string): Promise<Map<string, TranscriptSta
   const out = new Map<string, TranscriptStats>();
   const raw = await readRaw(file);
   if (raw === undefined) return out;
-  let root: unknown;
-  try {
-    root = JSON.parse(raw);
-  } catch {
-    return out;
-  }
-  if (!isRecord(root) || root['version'] !== CACHE_VERSION || !isRecord(root['stats'])) return out;
+  const root = parseRecord(raw);
+  if (root === undefined || root['version'] !== CACHE_VERSION || !isRecord(root['stats'])) return out;
   for (const [id, value] of Object.entries(root['stats'])) {
     const stats = isValidSessionId(id) ? statsOf(value) : undefined;
     if (stats !== undefined) out.set(id, stats);

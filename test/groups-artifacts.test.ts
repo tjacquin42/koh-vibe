@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   artifactsOfGroup,
+  shownArtifactsOfGroup,
   createGroup,
   deleteGroup,
   emptyGroups,
@@ -28,6 +29,17 @@ describe('artifacts filed in a Sessions folder', () => {
     const s = fileArtifactsInGroup(twoFolders(), [{ slug: 'a1', title: 'Carnet' }], 'g1');
     expect(artifactsOfGroup(s, 'g1')).toEqual([{ slug: 'a1', title: 'Carnet' }]);
     expect(artifactsOfGroup(s, 'g2')).toEqual([]);
+  });
+
+  it('shows each under the freshest title known — and under the one it was filed with when claude.ai has none for it', () => {
+    const s = fileArtifactsInGroup(twoFolders(), [{ slug: 'a1', title: 'Carnet' }, { slug: 'a2', title: 'Budget' }], 'g1');
+    // a1 was renamed since; a2 has an empty title there; a3 is not in this folder.
+    const fresh = new Map([['a1', 'Carnet 2026'], ['a2', ''], ['a3', 'Elsewhere']]);
+    expect(shownArtifactsOfGroup(s, 'g1', fresh)).toEqual([
+      { slug: 'a1', title: 'Carnet 2026' },
+      { slug: 'a2', title: 'Budget' },
+    ]);
+    expect(shownArtifactsOfGroup(s, 'g1', new Map())).toEqual(artifactsOfGroup(s, 'g1'));
   });
 
   it('moves an artifact filed again to the end of its new folder', () => {

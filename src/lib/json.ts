@@ -11,6 +11,21 @@ export function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
+/**
+ * What a file or an API wrote, as an object — or nothing, for what is not
+ * JSON and for JSON that is not an object. Every reading boundary starts
+ * here: none throws on what it reads, and each then says what an unreadable
+ * file means to it — an empty list, the defaults, a line skipped.
+ */
+export function parseRecord(raw: string): Record<string, unknown> | undefined {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isRecord(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** A string with something in it, or nothing: an empty field reads as absent at every boundary. */
 export function nonEmptyString(v: unknown): string | undefined {
   return typeof v === 'string' && v.length > 0 ? v : undefined;

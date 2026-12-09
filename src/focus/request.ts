@@ -1,6 +1,6 @@
 import { projectOf } from '../events/origin';
 import { isValidSessionId } from '../events/parse';
-import { isRecord, nonEmptyString } from '../lib/json';
+import { nonEmptyString, parseRecord } from '../lib/json';
 
 /**
  * What one window asks of the others, through a file in `requests/`: only
@@ -64,13 +64,8 @@ export function requestKindOf(fileName: string): RequestKind | undefined {
  * is refused here, whatever wrote it.
  */
 export function parseRequest(kind: RequestKind, raw: string): WindowRequest | undefined {
-  let root: unknown;
-  try {
-    root = JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-  if (!isRecord(root)) return undefined;
+  const root = parseRecord(raw);
+  if (root === undefined) return undefined;
   const sessionId = nonEmptyString(root['sessionId']);
   const cwd = nonEmptyString(root['cwd']);
   const at = root['at'];

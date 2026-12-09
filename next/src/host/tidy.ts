@@ -14,11 +14,11 @@
  * (`--bare` would skip the hooks too, but it only takes an API key.)
  */
 import { spawn } from 'node:child_process';
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { fileArtifacts, projectKey } from '../../../src/artifacts/projects';
-import { isErrnoException } from '../../../src/lib/errno';
+import { createIfAbsent } from '../../../src/lib/create-if-absent';
 import { foldedText, isRecord } from '../../../src/lib/json';
 import { updateArtifactProjects } from '../../../src/artifacts/projects-store';
 import { MAX_NAME, type ActionResult } from '../shared/actions';
@@ -153,13 +153,7 @@ export async function readTidyRules(file: string): Promise<string[]> {
  * are the person's.
  */
 export async function ensureTidyRulesFile(file: string, rules: readonly string[] = []): Promise<void> {
-  await mkdir(dirname(file), { recursive: true });
-  try {
-    // `wx`: written only if absent, without a check-then-write race.
-    await writeFile(file, HEADER + rules.map((r) => `- ${r}\n`).join(''), { encoding: 'utf8', flag: 'wx' });
-  } catch (err) {
-    if (!isErrnoException(err) || err.code !== 'EEXIST') throw err;
-  }
+  await createIfAbsent(file, HEADER + rules.map((r) => `- ${r}\n`).join(''));
 }
 
 /** Where Claude Code usually lives: the editor's PATH may not reach the user's. */

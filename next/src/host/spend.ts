@@ -17,7 +17,7 @@ import { open } from 'node:fs/promises';
 import { readLines } from '../../../src/transcript/lines';
 import type { SpendEntryView, SpendView, SpendWindow } from '../shared/protocol';
 import { recentTranscripts } from './transcripts';
-import { isRecord } from '../../../src/lib/json';
+import { isRecord, parseRecord } from '../../../src/lib/json';
 
 const HOUR = 3_600_000;
 export const SPEND_WINDOWS: Record<SpendWindow, number> = { '5h': 5 * HOUR, '24h': 24 * HOUR, '7d': 7 * 24 * HOUR };
@@ -76,13 +76,8 @@ export function takeLines(file: FileSpend, lines: readonly string[], since: numb
       const at = TIMESTAMP.exec(line)?.[1];
       if (at !== undefined && at < sinceIso) continue;
     }
-    let entry: unknown;
-    try {
-      entry = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (!isRecord(entry)) continue;
+    const entry = parseRecord(line);
+    if (entry === undefined) continue;
     if (entry['type'] === 'custom-title' && typeof entry['customTitle'] === 'string') file.title = entry['customTitle'];
     else if (entry['type'] === 'ai-title' && typeof entry['aiTitle'] === 'string' && file.title === undefined) file.title = entry['aiTitle'];
     if (entry['type'] !== 'assistant') continue;

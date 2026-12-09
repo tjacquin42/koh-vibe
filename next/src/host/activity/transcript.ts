@@ -11,7 +11,7 @@
  *  - `cache_read_input_tokens` is most of the volume. The engine's counter adds only input and
  *    output, which is why its counter reads two to six hundred times low.
  */
-import { isRecord } from '../../../../src/lib/json';
+import { isRecord, parseRecord } from '../../../../src/lib/json';
 import { firstLine } from '../../../../src/lib/text';
 
 
@@ -113,13 +113,8 @@ const INTERESTING = /"type":"(assistant|user|custom-title|ai-title)"/;
 
 export function parseLine(line: string): Entry[] {
   if (!INTERESTING.test(line)) return [];
-  let raw: unknown;
-  try {
-    raw = JSON.parse(line);
-  } catch {
-    return [];
-  }
-  if (!isRecord(raw)) return [];
+  const raw = parseRecord(line);
+  if (raw === undefined) return [];
   const out: Entry[] = [];
   const type = raw['type'];
   if (type === 'custom-title' || type === 'ai-title') {

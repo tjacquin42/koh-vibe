@@ -1,6 +1,6 @@
 import { send, type Send } from '../cloud/request';
 import { execText } from '../lib/exec';
-import { isRecord } from '../lib/json';
+import { isRecord, parseRecord } from '../lib/json';
 
 /**
  * Usage, requested directly from Anthropic — the one source. A wrapper around
@@ -34,13 +34,8 @@ export async function readAccessToken(): Promise<string | undefined> {
  * token.
  */
 export function accessTokenOf(raw: string): string | undefined {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-  if (!isRecord(parsed)) return undefined;
+  const parsed = parseRecord(raw);
+  if (parsed === undefined) return undefined;
   const oauth = parsed['claudeAiOauth'];
   if (!isRecord(oauth)) return undefined;
   const token = oauth['accessToken'];

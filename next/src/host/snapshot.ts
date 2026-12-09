@@ -16,7 +16,7 @@ import type { TranscriptStats } from '../../../src/transcript/reader';
 import { withTokens } from '../../../src/transcript/tokens';
 import { isEditorOrigin } from '../../../src/events/origin';
 import { readGroups } from '../../../src/groups/store';
-import { artifactsOfGroup, groupIdOf, sessionOrderOf, type GroupsState } from '../../../src/groups/model';
+import { groupIdOf, sessionOrderOf, shownArtifactsOfGroup, type GroupsState } from '../../../src/groups/model';
 import { artifactProjectsFile, artifactsFile, closedFile, groupsFile, routinesFile, settingsFile, spoolDirs } from '../../../src/paths';
 import { readSessions } from '../../../src/spool/persist';
 import { shownSession } from '../../../src/claude/dormant';
@@ -130,7 +130,7 @@ function foldersOf(groups: GroupsState, sessions: readonly SessionView[], titles
         sessionIds: ordered(members.get(g.id) ?? [], sessionOrderOf(groups, g.id), byId),
       };
       if (g.color !== undefined) f.color = g.color;
-      const filed = artifactsOfGroup(groups, g.id).map((a) => ({ slug: a.slug, title: titles.get(a.slug) || a.title }));
+      const filed = shownArtifactsOfGroup(groups, g.id, titles);
       if (filed.length > 0) f.artifacts = filed;
       return f;
     });

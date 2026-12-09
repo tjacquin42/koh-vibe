@@ -1,4 +1,4 @@
-import { isRecord } from '../lib/json';
+import { isRecord, parseRecord } from '../lib/json';
 import { isSlug, sortArtifacts, type Artifact } from './model';
 
 /**
@@ -58,13 +58,8 @@ function targetOf(v: unknown): string | null | undefined {
 
 /** Unreadable data means « nothing filed »: the view must render no matter what. */
 export function parseArtifactProjects(raw: string): ArtifactProjects {
-  let root: unknown;
-  try {
-    root = JSON.parse(raw);
-  } catch {
-    return emptyArtifactProjects();
-  }
-  if (!isRecord(root)) return emptyArtifactProjects();
+  const root = parseRecord(raw);
+  if (root === undefined) return emptyArtifactProjects();
   const filed: Record<string, string | null> = {};
   const rawFiled = root['filed'];
   if (isRecord(rawFiled)) {

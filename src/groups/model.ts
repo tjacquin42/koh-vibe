@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { isRecord, trimmedText } from '../lib/json';
+import { isRecord, parseRecord, trimmedText } from '../lib/json';
 import { isSlug } from '../artifacts/model';
 
 export interface Group {
@@ -82,13 +82,8 @@ function orderKey(groupId: string | undefined): string {
 
 /** Unreadable data means « no sorting »: the view must render no matter what. */
 export function parseGroups(raw: string): GroupsState {
-  let root: unknown;
-  try {
-    root = JSON.parse(raw);
-  } catch {
-    return emptyGroups();
-  }
-  if (!isRecord(root)) return emptyGroups();
+  const root = parseRecord(raw);
+  if (root === undefined) return emptyGroups();
 
   const groups: Group[] = [];
   const seenIds = new Set<string>();
@@ -320,6 +315,16 @@ export function artifactsOfGroup(s: GroupsState, groupId: string): { slug: strin
     .map(([slug, filed], i) => ({ slug, title: filed.title, i }))
     .sort((a, b) => at(a.slug) - at(b.slug) || a.i - b.i)
     .map(({ slug, title }) => ({ slug, title }));
+}
+
+/**
+ * The artifacts a folder shows, each under the freshest title known (`titles`,
+ * by slug: the list read from claude.ai) — and under the one it was filed with
+ * when that list has none for it, or an empty one. The one rule for both
+ * interfaces.
+ */
+export function shownArtifactsOfGroup(s: GroupsState, groupId: string, titles: ReadonlyMap<string, string>): { slug: string; title: string }[] {
+  return artifactsOfGroup(s, groupId).map((a) => ({ slug: a.slug, title: titles.get(a.slug) || a.title }));
 }
 
 /** Freezes the order of a folder's artifacts (21/11). An empty list removes it: « no order chosen ». */
