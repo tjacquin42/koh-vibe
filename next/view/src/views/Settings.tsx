@@ -56,6 +56,14 @@ export function SettingsPanel({
       <section className="set-group">
         <h3>{t('settings.display')}</h3>
         <SwitchRow id="set-show-usage" label={t('settings.showUsage')} hint={t('settings.showUsage.hint')} on={showUsage} onChange={onShowUsage} />
+        {/* Kept by the editor, not by this panel: the cockpit is another page, and reads it too. */}
+        <SwitchRow
+          id="set-show-machine"
+          label={t('settings.showMachine')}
+          hint={t('settings.showMachine.hint')}
+          on={snapshot.machineInCockpit !== false}
+          onChange={(on) => void ctx.act({ kind: 'setting.machineInCockpit', on })}
+        />
         <Choice label={t('settings.artifactOpen')} hint={t('settings.artifactOpen.hint')}>
           <Segmented
             label={t('settings.artifactOpen')}

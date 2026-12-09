@@ -17,9 +17,10 @@ import { MachineRings } from '../molecules/MachineRings';
  * offers the other (shared/menus.ts), kept for every window.
  *
  * It keeps its place before the first reading, so the list under it does not
- * jump when the numbers come.
+ * jump when the numbers come. `foot`: at the foot of the cockpit, edge to
+ * edge, as the usage stands at the foot of the sidebar.
  */
-export function MachineStrip({ ctx }: { ctx: ViewCtx }) {
+export function MachineStrip({ ctx, foot = false }: { ctx: ViewCtx; foot?: boolean }) {
   const { t, language, snapshot } = ctx;
   const m = useMachine(ctx.bridge);
   const rings = snapshot.machineLook === 'rings';
@@ -27,12 +28,15 @@ export function MachineStrip({ ctx }: { ctx: ViewCtx }) {
   const Look = rings ? MachineRings : MachineBars;
   return (
     <section
-      className={cx('machine', rings ? 'look-rings' : 'look-bars')}
+      className={cx('machine', rings ? 'look-rings' : 'look-bars', foot && 'foot')}
       aria-label={t('machine.label')}
       aria-busy={m === undefined ? true : undefined}
       data-kv-menu={menuContext('kvnMachine', { kvnRings: rings })}
     >
-      <Look m={m} w={w} t={t} animate={ctx.animate} />
+      {/* What is laid out: across where the box is wide — the cockpit's foot — down where it is not (app.css). */}
+      <div className="mbody">
+        <Look m={m} w={w} t={t} animate={ctx.animate} />
+      </div>
     </section>
   );
 }

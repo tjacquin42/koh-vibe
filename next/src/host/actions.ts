@@ -72,6 +72,7 @@ export interface ActionDeps {
   setTheme(theme: ThemeState): Thenable<void>;
   setArtifactOpen(where: ArtifactOpen): Thenable<void>;
   setMachineLook(look: MachineLook): Thenable<void>;
+  setMachineInCockpit(on: boolean): Thenable<void>;
   ideTheme(mode: 'adapt' | 'restore'): Promise<void>;
 }
 
@@ -146,6 +147,9 @@ async function apply(a: Action, deps: ActionDeps): Promise<ActionResult> {
       return OK;
     case 'setting.machineLook':
       await deps.setMachineLook(a.look);
+      return OK;
+    case 'setting.machineInCockpit':
+      await deps.setMachineInCockpit(a.on);
       return OK;
 
     case 'artifact.rename':

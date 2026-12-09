@@ -100,6 +100,8 @@ export type Action =
   /** Where artifacts open, for every view. */
   | { kind: 'setting.artifactOpen'; where: ArtifactOpen }
   | { kind: 'setting.machineLook'; look: MachineLook }
+  /** The machine's meters at the foot of the cockpit, or not. */
+  | { kind: 'setting.machineInCockpit'; on: boolean }
   // ── claude.ai, through the engine's own API functions
   | { kind: 'artifact.rename'; slug: string; title: string }
   | { kind: 'artifact.pin'; slug: string; pinned: boolean }
@@ -259,6 +261,7 @@ const PARSERS: { [K in Action['kind']]: (raw: Raw) => Extract<Action, { kind: K 
   'setting.editorTabs': (raw) => (oneOf(EDITOR_TABS, raw['mode']) ? { kind: 'setting.editorTabs', mode: raw['mode'] } : undefined),
   'setting.language': (raw) => (oneOf(LANGUAGE_CHOICES, raw['choice']) ? { kind: 'setting.language', choice: raw['choice'] } : undefined),
   'setting.artifactOpen': (raw) => (oneOf(ARTIFACT_OPENS, raw['where']) ? { kind: 'setting.artifactOpen', where: raw['where'] } : undefined),
+  'setting.machineInCockpit': (raw) => (typeof raw['on'] === 'boolean' ? { kind: 'setting.machineInCockpit', on: raw['on'] } : undefined),
   'setting.machineLook': (raw) => (oneOf(MACHINE_LOOKS, raw['look']) ? { kind: 'setting.machineLook', look: raw['look'] } : undefined),
   'artifact.rename': (raw) => {
     const title = typeof raw['title'] === 'string' ? raw['title'].trim() : '';

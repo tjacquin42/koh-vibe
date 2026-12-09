@@ -23,6 +23,8 @@ const THEME_KEY = 'kohVibeNext.theme';
 const ARTIFACT_OPEN_KEY = 'kohVibeNext.artifactOpen';
 /** How the machine's meters are drawn above the processes (machine.ts). */
 const MACHINE_LOOK_KEY = 'kohVibeNext.machineLook';
+/** Whether those meters also show at the foot of the cockpit. */
+const MACHINE_IN_COCKPIT_KEY = 'kohVibeNext.machineInCockpit';
 /** The editor's colour customizations as they were before « Adapt to the IDE » (ide-theme.ts). */
 const IDE_BACKUP_KEY = 'kohVibeNext.ideColorsBackup';
 /** Whether Tidy asks before running the agent (default yes). */
@@ -77,6 +79,15 @@ export class Preferences {
 
   setMachineLook(look: MachineLook): Thenable<void> {
     return this.state.update(MACHINE_LOOK_KEY, look);
+  }
+
+  /** The machine's meters show at the foot of the cockpit unless the person turned them off. */
+  machineInCockpit(): boolean {
+    return this.state.get(MACHINE_IN_COCKPIT_KEY) !== false;
+  }
+
+  setMachineInCockpit(on: boolean): Thenable<void> {
+    return this.state.update(MACHINE_IN_COCKPIT_KEY, on);
   }
 
   /** Tidy asks first unless the person said otherwise. */

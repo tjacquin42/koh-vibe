@@ -60,6 +60,9 @@ function deps(over: Partial<ActionDeps> = {}): ActionDeps {
     setArtifactOpen: async (where) => {
       calls.push(['artifactOpen', where]);
     },
+    setMachineInCockpit: async (on) => {
+      calls.push(['machineInCockpit', on]);
+    },
     setMachineLook: async (look) => {
       calls.push(['machineLook', look]);
     },
@@ -151,6 +154,11 @@ describe('settings, written through the engine’s store', () => {
     expect(s.volume).toBe(0.75);
     // Untouched fields survive: the animation was off to begin with.
     expect(s.animate).toBe(false);
+  });
+
+  it('keeps whether the machine’s meters show at the foot of the cockpit (09/12)', async () => {
+    await run({ kind: 'setting.machineInCockpit', on: false });
+    expect(calls).toContainEqual(['machineInCockpit', false]);
   });
 
   it('keeps how the machine’s meters are drawn (09/12)', async () => {

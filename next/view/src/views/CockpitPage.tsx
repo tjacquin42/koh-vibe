@@ -4,6 +4,7 @@ import type { CockpitView, UiState } from '../ui-state';
 import { usePaneNav } from '../hooks/usePaneNav';
 import type { IconName } from '../components/atoms/Icon';
 import { TabBar } from '../components/molecules/TabBar';
+import { MachineStrip } from '../components/organisms/MachineStrip';
 import { CockpitTop } from '../components/organisms/CockpitTop';
 import { Header } from '../components/organisms/Header';
 import { SessionSheet } from '../components/organisms/SessionSheet';
@@ -80,6 +81,8 @@ export function CockpitPage({
           )}
         </main>
       </div>
+      {/* The machine's meters at the foot, as the usage is at the foot of the sidebar (09/12) — unless the settings turned them off. */}
+      {ctx.snapshot.machineInCockpit !== false && <MachineStrip ctx={ctx} foot />}
     </>
   );
 }

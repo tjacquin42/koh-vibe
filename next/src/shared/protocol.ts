@@ -332,6 +332,8 @@ export interface Snapshot {
   artifactOpen?: ArtifactOpen;
   /** How the machine's meters are drawn above the processes: bars when absent. */
   machineLook?: MachineLook;
+  /** Whether those meters also show at the foot of the cockpit: they do when absent. */
+  machineInCockpit?: boolean;
   /**
    * The editor this runs in, by name, and whether it has an integrated
    * browser — the one place the claude.ai page can open inside it: claude.ai

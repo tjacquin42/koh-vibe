@@ -258,12 +258,14 @@ button.count { font: inherit; color: var(--text); cursor: default; }
 
 /* How the machine is doing, above the processes (09/12, organisms/MachineStrip.tsx) — htop's header, drawn. One colour per thing,
    the same however it is drawn: the processor by how busy it is, the memory, the swap, and orange for what Claude Code takes. */
-.machine { margin: 4px 4px 10px; padding: 9px 11px; border-radius: 11px; background: var(--surface); border: 1px solid var(--line); }
+.machine { margin: 4px 4px 10px; padding: 9px 11px; border-radius: 11px; background: var(--surface); border: 1px solid var(--line); container: kvmachine / inline-size; }
+/* At the foot of the cockpit (09/12), edge to edge, as the usage is at the foot of the sidebar: it stays there while the views scroll. */
+.machine.foot { flex: none; margin: 0; padding: 10px 20px 12px; border-radius: 0; border-width: 1px 0 0; }
 .mk { flex: none; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .mclaude .mk { color: var(--accent); }
 /* As bars (molecules/MachineBars.tsx): a numbered line per core in two columns, then the memory, the swap and Claude Code. */
-.machine.look-bars { display: flex; flex-direction: column; gap: 7px; }
-.mcores { display: grid; grid-auto-flow: column; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; row-gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.look-bars .mbody { display: flex; flex-direction: column; gap: 7px; }
+.mcores { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows), auto); grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; row-gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .mcore { display: flex; align-items: center; gap: 6px; height: 13px; font-family: var(--font-mono); font-size: 10px; font-variant-numeric: tabular-nums; }
 .mnum { flex: none; width: 13px; text-align: right; color: var(--muted); }
 .mpct { flex: none; width: 30px; text-align: right; color: var(--soft); white-space: nowrap; }
@@ -275,7 +277,7 @@ button.count { font: inherit; color: var(--text); cursor: default; }
 .mval { flex: none; min-width: 82px; text-align: right; font-size: 11.5px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mval small { font-size: inherit; font-weight: 400; color: var(--muted); }
 /* As rings (molecules/MachineRings.tsx): the processor, the memory, the swap, Claude Code. */
-.machine.look-rings { display: flex; padding: 11px 6px 9px; }
+.look-rings .mbody { display: flex; padding: 2px 0 0; }
 .mring { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .ring { position: relative; display: block; width: min(56px, 100%); aspect-ratio: 1; }
 .ring svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
@@ -285,6 +287,15 @@ button.count { font: inherit; color: var(--text); cursor: default; }
 .ring.moving .ring-arc { transition: stroke-dashoffset 0.9s cubic-bezier(.22, 1, .36, 1), stroke 0.4s ease-out; }
 .ring-v { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-size: 12.5px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .msub { min-height: 15px; margin-top: -2px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* A wide box — the cockpit's foot: the cores in three lines on the left, the memory, the swap and Claude Code beside them;
+   the rings gathered in the middle rather than spread from edge to edge. */
+@container kvmachine (min-width: 620px) {
+  .look-bars .mbody { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); column-gap: 24px; row-gap: 7px; align-items: center; }
+  .mcores { grid-column: 1; grid-row: 1 / span 3; grid-template-rows: repeat(3, auto); grid-template-columns: none; grid-auto-columns: minmax(0, 1fr); padding: 0 24px 0 0; border-bottom: 0; border-right: 1px solid var(--line); }
+  .mrow { grid-column: 2; }
+  .look-rings .mbody { justify-content: center; gap: 32px; }
+  .look-rings .mring { flex: 0 0 88px; }
+}
 @media (prefers-reduced-motion: reduce) { .bar.moving .fill, .ring.moving .ring-arc { transition: none; } }
 .proc { display: flex; gap: 8px; align-items: center; padding: 4px 8px; font-family: var(--font-mono); font-size: 11.5px; border-radius: 7px; }
 .proc:hover { background: var(--surface); }

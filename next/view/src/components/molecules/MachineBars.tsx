@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import type { MachineView } from '../../../../src/shared/protocol';
 import type { Translate } from '../../i18n';
 import type { MachineWords } from '../../lib/machine-words';
@@ -12,7 +13,8 @@ const SEEN = 2;
 /**
  * The machine as `htop` sets it out (09/12), drawn: a numbered line per core
  * — a bar as long as the core is busy, its percentage — in two columns, the
- * first half down the left one; then the memory, Claude Code's part of it
+ * first half down the left one (`--rows` says how many lines that makes: a
+ * wide box sets them in three lines instead, app.css); then the memory, Claude Code's part of it
  * first; the swap; and what Claude Code takes of the processor, with its
  * memory beside.
  *
@@ -27,7 +29,7 @@ export function MachineBars({ m, w, t, animate }: { m: MachineView | undefined; 
   const waiting = m === undefined;
   return (
     <>
-      <div className="mcores" style={{ gridTemplateRows: `repeat(${Math.ceil(cores.length / 2)}, auto)` }} data-tip={w.cpuTip}>
+      <div className="mcores" style={{ '--rows': Math.ceil(cores.length / 2) } as CSSProperties} data-tip={w.cpuTip}>
         {cores.map((share, i) => (
           // Cores have no name but their place.
           <div key={i} className="mcore">

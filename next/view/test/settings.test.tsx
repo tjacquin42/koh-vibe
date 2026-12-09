@@ -121,3 +121,23 @@ describe('the volume', () => {
 function textOf(n: HostNode): string {
   return n.kids.map((k) => (typeof k === 'string' ? k : textOf(k))).join('').trim();
 }
+
+describe('the settings: the machine’s meters at the foot of the cockpit (09/12)', () => {
+  it('shows the switch under « Usage at the bottom », on until it was turned off', () => {
+    const on = panel();
+    const ids = on.m.all((n) => n.props['role'] === 'switch').map((n) => String(n.props['aria-labelledby']));
+    expect(ids.indexOf('set-show-machine')).toBe(ids.indexOf('set-show-usage') + 1);
+    expect(switchOf(on.m, 'set-show-machine').props['aria-checked']).toBe(true);
+    const off = panel({ snapshot: { ...on.ctx.snapshot, machineInCockpit: false } });
+    expect(switchOf(off.m, 'set-show-machine').props['aria-checked']).toBe(false);
+  });
+
+  it('turns them off, and on again, for every window: the editor keeps the choice', () => {
+    const on = panel();
+    on.m.click(switchOf(on.m, 'set-show-machine'));
+    expect(on.ctx.acted).toEqual([{ kind: 'setting.machineInCockpit', on: false }]);
+    const off = panel({ snapshot: { ...on.ctx.snapshot, machineInCockpit: false } });
+    off.m.click(switchOf(off.m, 'set-show-machine'));
+    expect(off.ctx.acted).toEqual([{ kind: 'setting.machineInCockpit', on: true }]);
+  });
+});

@@ -96,6 +96,7 @@ export class SnapshotSource {
         theme: deps.prefs.theme(),
         artifactOpen: deps.artifacts.where(),
         machineLook: deps.prefs.machineLook(),
+        machineInCockpit: deps.prefs.machineInCockpit(),
         editor: { name: deps.editor.name, integratedBrowser },
         ...(tabs.active === undefined ? {} : { activeTab: tabs.active }),
         focused: deps.editor.focused(),

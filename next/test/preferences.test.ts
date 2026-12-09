@@ -60,6 +60,14 @@ describe('the other settings', () => {
     expect(prefs.theme()).toEqual(mine);
   });
 
+  it('shows the machine’s meters at the foot of the cockpit until that is turned off', async () => {
+    expect(prefs.machineInCockpit()).toBe(true);
+    await prefs.setMachineInCockpit(false);
+    expect(prefs.machineInCockpit()).toBe(false);
+    await prefs.setMachineInCockpit(true);
+    expect(prefs.machineInCockpit()).toBe(true);
+  });
+
   it('draws the machine’s meters as bars until rings are picked, and as bars again for anything else it finds kept', async () => {
     expect(prefs.machineLook()).toBe('bars');
     await prefs.setMachineLook('rings');

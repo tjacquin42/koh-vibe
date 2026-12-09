@@ -111,10 +111,10 @@ describe('MachineStrip: how the machine is doing, above the processes — htop�
     const { m, say } = strip();
     say(READING);
     m.render();
-    expect((classed(m, 'mcores')[0]?.props['style'] as Record<string, string>)['gridTemplateRows']).toBe('repeat(2, auto)');
+    expect((classed(m, 'mcores')[0]?.props['style'] as Record<string, unknown>)['--rows']).toBe(2);
     say({ ...READING, cores: [0.1, 0.1, 0.1, 0.1, 0.1] });
     m.render();
-    expect((classed(m, 'mcores')[0]?.props['style'] as Record<string, string>)['gridTemplateRows']).toBe('repeat(3, auto)');
+    expect((classed(m, 'mcores')[0]?.props['style'] as Record<string, unknown>)['--rows']).toBe(3);
   });
 
   it('says the whole processor, the cores and the load on hover — without the load where the system keeps none', () => {

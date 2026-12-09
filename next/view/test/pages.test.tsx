@@ -108,6 +108,17 @@ describe('the cockpit', () => {
     expect(out).toContain('class="ck-main"');
   });
 
+  it('keeps the machine’s meters at its foot, under the views — unless the settings turned them off (09/12)', () => {
+    const out = draw(DEFAULT_UI);
+    expect(out).toContain('class="machine look-bars foot"');
+    expect(out.indexOf('class="machine look-bars foot"')).toBeGreaterThan(out.indexOf('class="ck-main"'));
+    const off = html(<CockpitPage ctx={testCtx({ snapshot: { ...sample(), machineInCockpit: false } })} version="1" ui={DEFAULT_UI} updateUi={noop} sheet={undefined} onSheet={noop} />);
+    expect(off).not.toContain('class="machine');
+    // In the sidebar it stays where it is: at the top of the Process tab, and nowhere else.
+    expect(html(<SidebarPage ctx={testCtx()} version="1" ui={{ ...DEFAULT_UI, tab: 'processes' }} updateUi={noop} />)).toContain('class="machine look-bars"');
+    expect(html(<SidebarPage ctx={testCtx()} version="1" ui={DEFAULT_UI} updateUi={noop} />)).not.toContain('class="machine');
+  });
+
   it('names the board’s columns in English in every language, as every state is (16/11)', () => {
     const out = html(<CockpitPage ctx={testCtx({ language: 'fr' })} version="1" ui={DEFAULT_UI} updateUi={noop} sheet={undefined} onSheet={noop} />);
     for (const name of ['Waiting for you', 'Working', 'Finished', 'Idle and ended']) expect(out).toContain(`aria-label="${name}"`);
