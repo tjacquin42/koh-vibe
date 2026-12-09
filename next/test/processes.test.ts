@@ -3,7 +3,7 @@ import { locateProcess, scanProcesses, type ProcessDeps } from '../src/host/proc
 import { tableOf, type ProcRow } from '../../src/process/scan';
 import type { LiveSession } from '../../src/claude/registry';
 
-const row = (pid: number, ppid: number, command: string): ProcRow => ({ pid, ppid, elapsed: 30, rss: 1024, command });
+const row = (pid: number, ppid: number, command: string): ProcRow => ({ pid, ppid, elapsed: 30, rss: 1024, cpu: 0, command });
 
 const rows = [
   row(10, 1, 'claude'),

@@ -1,6 +1,6 @@
-import { execFile } from 'node:child_process';
 import type { Session } from '../events/types';
 import { isValidSessionId } from '../events/parse';
+import { execText } from '../lib/exec';
 import { isRecord } from '../lib/json';
 import { blankSession } from '../store/blank';
 import { resumed } from '../store/open';
@@ -94,20 +94,12 @@ export function readEditorMemento(stateDb: string): Promise<string | undefined> 
  * extension's global state (`claude/listed.ts`). Keys come from this code,
  * never from the outside, and are checked all the same before they meet SQL.
  */
-export function readStateItem(stateDb: string, key: string): Promise<string | undefined> {
-  if (!/^[A-Za-z0-9./_-]+$/.test(key)) return Promise.resolve(undefined);
-  return new Promise((resolve) => {
-    execFile(
-      '/usr/bin/sqlite3',
-      ['-readonly', stateDb, `select value from ItemTable where key='${key}'`],
-      { maxBuffer: 64 * 1024 * 1024 },
-      (err, stdout) => {
-        if (err) return resolve(undefined);
-        const value = stdout.replace(/\n$/, '');
-        resolve(value.length > 0 ? value : undefined);
-      },
-    );
-  });
+export async function readStateItem(stateDb: string, key: string): Promise<string | undefined> {
+  if (!/^[A-Za-z0-9./_-]+$/.test(key)) return undefined;
+  const { ok, stdout } = await execText('/usr/bin/sqlite3', ['-readonly', stateDb, `select value from ItemTable where key='${key}'`], { maxBuffer: 64 * 1024 * 1024 });
+  if (!ok) return undefined;
+  const value = stdout.replace(/\n$/, '');
+  return value.length > 0 ? value : undefined;
 }
 
 /**

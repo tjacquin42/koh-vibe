@@ -25,11 +25,11 @@ describe('kindOf', () => {
 describe('classify', () => {
   const TREE = parsePs(
     [
-      '100   1  10 1000 /path/to/claude',
-      '200 100  10 1000 /opt/homebrew/bin/uv tool uvx alpaca-mcp-server',
-      '300 200  10 1000 /Users/jack/.cache/uv/bin/python -m alpaca_mcp',
-      `400 100  10 1000 /bin/zsh -c source ${SNAPSHOT} && eval 'pnpm dev' < /dev/null`,
-      '500 400  10 1000 node vite',
+      '100   1  10 1000 0.0 /path/to/claude',
+      '200 100  10 1000 0.0 /opt/homebrew/bin/uv tool uvx alpaca-mcp-server',
+      '300 200  10 1000 0.0 /Users/jack/.cache/uv/bin/python -m alpaca_mcp',
+      `400 100  10 1000 0.0 /bin/zsh -c source ${SNAPSHOT} && eval 'pnpm dev' < /dev/null`,
+      '500 400  10 1000 0.0 node vite',
     ].join('\n'),
   );
 

@@ -4,7 +4,7 @@ import type { SessionProcess } from '../src/process/classify';
 import { registerProcessCommands, type ProcessCommandDeps } from '../src/ui/process-commands';
 import { clipboardWrites, registeredCommands } from './stubs/vscode';
 
-const proc = (pid: number, ppid: number, command: string, label = command): SessionProcess => ({ pid, ppid, command, label, kind: 'work', elapsed: 10, rss: 1, depth: ppid === 100 ? 0 : 1 });
+const proc = (pid: number, ppid: number, command: string, label = command): SessionProcess => ({ pid, ppid, command, label, kind: 'work', elapsed: 10, rss: 1, cpu: 0, depth: ppid === 100 ? 0 : 1 });
 
 // A shell a conversation started, and the server it left running.
 const shell = proc(200, 100, "/bin/zsh -c source /Users/dev/.claude/shell-snapshots/snap.sh && eval 'pnpm dev' < /dev/null", 'pnpm dev');

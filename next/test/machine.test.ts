@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { claudeShare, coreUsage, Machine, parseMeminfo, parseMeminfoSwap, parseSwapUsage, parseUsage, parseVmStat, type CoreTimes, type MachineDeps } from '../src/host/machine';
+import { claudeShare, coreUsage, Machine, parseMeminfo, parseSwapUsage, parseVmStat, type CoreTimes, type MachineDeps } from '../src/host/machine';
+import { tableOf, type ProcRow } from '../../src/process/scan';
+
+const proc = (pid: number, ppid: number, cpu: number, rss: number): ProcRow => ({ pid, ppid, elapsed: 60, rss, cpu, command: 'x' });
 
 /** `vm_stat` as macOS writes it, on a 16 GB machine with 16 kB pages. */
 const VM_STAT = `Mach Virtual Memory Statistics: (page size of 16384 bytes)
@@ -46,12 +49,16 @@ describe('parseVmStat: the memory in use, as Activity Monitor counts it', () => 
   });
 });
 
-describe('parseMeminfo: the memory in use on Linux', () => {
-  it('is what is not available, in bytes', () => {
-    expect(parseMeminfo('MemTotal:       16000000 kB\nMemFree:         1000000 kB\nMemAvailable:    6000000 kB\n')).toBe(10_000_000 * 1024);
+describe('parseMeminfo: the memory and the swap in use on Linux, from the one file', () => {
+  it('is what is not available, in bytes — and of the swap, what is not free', () => {
+    expect(parseMeminfo('MemTotal:       16000000 kB\nMemFree:         1000000 kB\nMemAvailable:    6000000 kB\nSwapTotal:       4000000 kB\nSwapFree:        3000000 kB\n')).toEqual({
+      used: 10_000_000 * 1024,
+      swap: { used: 1_000_000 * 1024, total: 4_000_000 * 1024 },
+    });
   });
 
-  it('says nothing without both figures', () => {
+  it('says the memory alone where the swap is not told, and nothing without the memory’s two figures', () => {
+    expect(parseMeminfo('MemTotal: 16000000 kB\nMemAvailable: 6000000 kB\n')).toEqual({ used: 10_000_000 * 1024 });
     expect(parseMeminfo('MemTotal: 16000000 kB\n')).toBeUndefined();
   });
 });
@@ -67,48 +74,25 @@ describe('the swap: what the memory has pushed out to disk', () => {
     expect(parseSwapUsage('sysctl: unknown oid')).toBeUndefined();
   });
 
-  it('parseMeminfoSwap: on Linux, what is not free of the swap', () => {
-    expect(parseMeminfoSwap('MemTotal: 16000000 kB\nSwapTotal:       4000000 kB\nSwapFree:        3000000 kB\n')).toEqual({ used: 1_000_000 * 1024, total: 4_000_000 * 1024 });
-    expect(parseMeminfoSwap('MemTotal: 16000000 kB\n')).toBeUndefined();
-  });
-});
-
-describe('parseUsage: each process, its parent, its processor and its memory', () => {
-  it('reads the four columns, a comma for the decimals too, and drops what does not parse', () => {
-    expect(parseUsage('  10     1  12.5 2048\n  11    10   0,5  512\ngarbage\n\n')).toEqual([
-      { pid: 10, ppid: 1, cpu: 12.5, rss: 2048 },
-      { pid: 11, ppid: 10, cpu: 0.5, rss: 512 },
-    ]);
-  });
 });
 
 describe('claudeShare: what the conversations and all they started take', () => {
-  const rows = [
-    { pid: 10, ppid: 1, cpu: 40, rss: 1_000 },
-    { pid: 11, ppid: 10, cpu: 10, rss: 500 },
-    { pid: 12, ppid: 11, cpu: 30, rss: 250 },
-    { pid: 20, ppid: 1, cpu: 20, rss: 100 },
-    { pid: 30, ppid: 1, cpu: 400, rss: 9_000 },
-  ];
+  const table = tableOf([proc(10, 1, 40, 1_000), proc(11, 10, 10, 500), proc(12, 11, 30, 250), proc(20, 1, 20, 100), proc(30, 1, 400, 9_000)]);
 
   it('adds up each conversation with everything under it: processor as a share of the whole machine, memory in bytes', () => {
     // 40 + 10 + 30 + 20 = 100 % of one core, out of four.
-    expect(claudeShare(rows, [10, 20], 4)).toEqual({ cpu: 0.25, memory: 1_850 * 1024, processes: 4 });
+    expect(claudeShare(table, [10, 20], 4)).toEqual({ cpu: 0.25, memory: 1_850 * 1024, processes: 4 });
   });
 
   it('counts nothing for a conversation that has gone, nor a process twice', () => {
-    expect(claudeShare(rows, [99], 4)).toEqual({ cpu: 0, memory: 0, processes: 0 });
+    expect(claudeShare(table, [99], 4)).toEqual({ cpu: 0, memory: 0, processes: 0 });
     // 11 is under 10: listed again as a conversation of its own, it is still counted once.
-    expect(claudeShare(rows, [10, 11], 4).processes).toBe(3);
+    expect(claudeShare(table, [10, 11], 4).processes).toBe(3);
   });
 
   it('never says more than the whole machine, and survives a table that loops', () => {
-    expect(claudeShare([{ pid: 10, ppid: 1, cpu: 900, rss: 1 }], [10], 4).cpu).toBe(1);
-    const loop = [
-      { pid: 10, ppid: 11, cpu: 1, rss: 1 },
-      { pid: 11, ppid: 10, cpu: 1, rss: 1 },
-    ];
-    expect(claudeShare(loop, [10], 1).processes).toBe(2);
+    expect(claudeShare(tableOf([proc(10, 1, 900, 1)]), [10], 4).cpu).toBe(1);
+    expect(claudeShare(tableOf([proc(10, 11, 1, 1), proc(11, 10, 1, 1)]), [10], 1).processes).toBe(2);
   });
 });
 
@@ -131,10 +115,9 @@ describe('Machine: one reading of the machine, for the meters above the processe
         state.reads += 1;
         return state.cores;
       },
-      memory: async () => ({ used: 8, total: 16 }),
-      swap: async () => ({ used: 1, total: 2 }),
+      ram: async () => ({ memory: { used: 8, total: 16 }, swap: { used: 1, total: 2 } }),
       load: () => 1.5,
-      usage: async () => [{ pid: 10, ppid: 1, cpu: 100, rss: 2 }],
+      table: async () => tableOf([proc(10, 1, 100, 2)]),
       live: async () => [10],
       ...over,
     };
@@ -181,7 +164,7 @@ describe('Machine: one reading of the machine, for the meters above the processe
   });
 
   it('leaves out what the system does not say: no load, no swap, no share when the processes cannot be listed', async () => {
-    const { m } = machine({ load: () => undefined, swap: async () => undefined, usage: async () => [] });
+    const { m } = machine({ load: () => undefined, ram: async () => ({ memory: { used: 8, total: 16 } }), table: async () => tableOf([]) });
     const v = await m.read();
     expect(v).not.toHaveProperty('load');
     expect(v).not.toHaveProperty('swap');

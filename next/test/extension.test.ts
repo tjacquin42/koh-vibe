@@ -85,7 +85,7 @@ const fakeProcs = { scans: 0 };
 const deps: ProcessDeps = {
   table: async () => {
     fakeProcs.scans++;
-    return tableOf([{ pid: 100, ppid: 1, elapsed: 60, rss: 2048, command: 'claude' }, { pid: 101, ppid: 100, elapsed: 50, rss: 4096, command: 'node mcp.js' }]);
+    return tableOf([{ pid: 100, ppid: 1, elapsed: 60, rss: 2048, cpu: 0, command: 'claude' }, { pid: 101, ppid: 100, elapsed: 50, rss: 4096, cpu: 0, command: 'node mcp.js' }]);
   },
   live: async () => new Map([['a', { pid: 100, sessionId: 'a', cwd: '/work/a', entrypoint: 'cli' }]]),
 };

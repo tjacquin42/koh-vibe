@@ -7,7 +7,7 @@ import { ProcessWatch, type ProcessReaders } from '../src/process/watch';
 
 const SHELL = "/bin/zsh -c source /Users/dev/.claude/shell-snapshots/snap.sh && eval 'pnpm dev' < /dev/null";
 // Conversation « a » (pid 100) runs a shell and the server it started; pid 900 belongs to nobody.
-const TABLE = tableOf(parsePs(['100   1  10 1000 /path/to/claude', `200 100  10 1000 ${SHELL}`, '201 200  10 1000 node vite', '900   1  10 1000 node server.js', '901 900  10 1000 node worker.js'].join('\n')));
+const TABLE = tableOf(parsePs(['100   1  10 1000 0.0 /path/to/claude', `200 100  10 1000 0.0 ${SHELL}`, '201 200  10 1000 0.0 node vite', '900   1  10 1000 0.0 node server.js', '901 900  10 1000 0.0 node worker.js'].join('\n')));
 const LIVE = new Map<string, LiveSession>([['a', { pid: 100, sessionId: 'a', cwd: '/work/a', entrypoint: 'cli' }]]);
 
 function watching(over: Partial<ProcessReaders> = {}) {

@@ -67,8 +67,8 @@ function deps(over: Partial<ActionDeps> = {}): ActionDeps {
   };
 }
 
-const proc: SessionProcess = { pid: 400, ppid: 1, elapsed: 60, rss: 1_000, command: 'node vite --port 5173', depth: 1, label: 'vite', kind: 'work' };
-const child: SessionProcess = { pid: 401, ppid: 400, elapsed: 60, rss: 1_000, command: 'esbuild --service', depth: 2, label: 'esbuild', kind: 'work' };
+const proc: SessionProcess = { pid: 400, ppid: 1, elapsed: 60, rss: 1_000, cpu: 0, command: 'node vite --port 5173', depth: 1, label: 'vite', kind: 'work' };
+const child: SessionProcess = { pid: 401, ppid: 400, elapsed: 60, rss: 1_000, cpu: 0, command: 'esbuild --service', depth: 2, label: 'esbuild', kind: 'work' };
 let killed: number[];
 let cloudLog: string[];
 let routine: Routine | undefined;

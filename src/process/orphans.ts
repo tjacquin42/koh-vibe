@@ -1,7 +1,7 @@
-import { execFile } from 'node:child_process';
 import { classifyDetached, type SessionProcess } from './classify';
 import { descendantsOf, type ProcRow, type ProcTable } from './scan';
 import { isValidSessionId } from '../events/parse';
+import { execText } from '../lib/exec';
 
 /**
  * A process no conversation carries any more: a development server whose
@@ -346,20 +346,14 @@ export function rememberingReader(now: () => number = Date.now): FilesReader {
   };
 }
 
-function readFiles(pids: readonly number[], timeoutMs: number): Promise<Map<number, ProcFiles>> {
-  return new Promise((resolve) => {
-    // Three descriptors in one reading: the working directory places the
-    // process in a project, and the standard output and error name the
-    // conversation that redirected it, if one did.
-    //
-    // `lsof` exits non-zero when it could not stat every process it was asked
-    // about, which is the normal case here — so the output is read whatever the
-    // status says, and only an empty one gives up.
-    execFile(
-      'lsof',
-      ['-a', '-d', 'cwd,1,2', '-p', pids.join(','), '-Fpn'],
-      { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 },
-      (_err, stdout) => resolve(parseLsofFiles(stdout)),
-    );
-  });
+async function readFiles(pids: readonly number[], timeoutMs: number): Promise<Map<number, ProcFiles>> {
+  // Three descriptors in one reading: the working directory places the
+  // process in a project, and the standard output and error name the
+  // conversation that redirected it, if one did.
+  //
+  // `lsof` exits non-zero when it could not stat every process it was asked
+  // about, which is the normal case here — so the output is read whatever the
+  // status says, and only an empty one gives up.
+  const { stdout } = await execText('lsof', ['-a', '-d', 'cwd,1,2', '-p', pids.join(','), '-Fpn'], { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 });
+  return parseLsofFiles(stdout);
 }

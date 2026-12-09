@@ -57,7 +57,7 @@ export function activate(context: vscode.ExtensionContext, overrides: Overrides 
   // The engine runs here, without its views (engine.ts); kept for what only it knows.
   const engineStarted = startEngine(context, (c) => (overrides.engine ?? realEngine)(c, output), (line) => output.appendLine(`${new Date().toISOString()} ${line}`));
   const procs = overrides.processes ?? systemProcessDeps(claudeSessionsDir(claudeHome()));
-  const machine = overrides.machine ?? new Machine(systemMachine(claudeSessionsDir(claudeHome())));
+  const machine = overrides.machine ?? new Machine(systemMachine(procs));
   const rulesFile = tidyRulesFile(home);
   void prefs.moveOldTidyRules(rulesFile, (line) => output.appendLine(line));
   // claude.ai, as the engine calls it: a failed call is written to the output channel

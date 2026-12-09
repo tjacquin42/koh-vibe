@@ -53,7 +53,7 @@ describe('readAccessToken', () => {
   });
 
   it('asks the keychain for the Claude Code credentials, over execFile rather than a shell', async () => {
-    execFileMock.mockImplementation((command: string, args: readonly string[], callback: ExecFileCallback) => {
+    execFileMock.mockImplementation((command: string, args: readonly string[], _options: unknown, callback: ExecFileCallback) => {
       expect(command).toBe('/usr/bin/security');
       expect(args).toEqual(['find-generic-password', '-s', 'Claude Code-credentials', '-w']);
       callback(null, JSON.stringify({ claudeAiOauth: { accessToken: 'le-jeton' } }), '');
@@ -63,7 +63,7 @@ describe('readAccessToken', () => {
   });
 
   it('resolves to undefined, never a rejection, when the keychain refuses (locked, denied)', async () => {
-    execFileMock.mockImplementation((_command: string, _args: readonly string[], callback: ExecFileCallback) => {
+    execFileMock.mockImplementation((_command: string, _args: readonly string[], _options: unknown, callback: ExecFileCallback) => {
       callback(new Error('User interaction is not allowed.'), '', '');
       return {} as ChildProcess;
     });
@@ -71,7 +71,7 @@ describe('readAccessToken', () => {
   });
 
   it('resolves to undefined when the keychain answers with something that is not JSON', async () => {
-    execFileMock.mockImplementation((_command: string, _args: readonly string[], callback: ExecFileCallback) => {
+    execFileMock.mockImplementation((_command: string, _args: readonly string[], _options: unknown, callback: ExecFileCallback) => {
       callback(null, 'not the expected JSON', '');
       return {} as ChildProcess;
     });

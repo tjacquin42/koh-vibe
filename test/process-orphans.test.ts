@@ -24,13 +24,13 @@ vi.mock('node:child_process', () => ({ execFile: execFileMock }));
 
 const ROWS = tableOf(parsePs(
   [
-    '100   1  10 1000 /path/to/claude',
-    '200 100  10 1000 node vite',
-    '300   1  10 1000 node /Users/dev/projet/node_modules/.bin/vite',
-    '400   1  10 1000 /opt/homebrew/bin/sqld --http-listen-addr 127.0.0.1:8080',
-    '500   1  10 1000 /usr/libexec/secinitd',
-    '600   1  10 1000 /System/Library/CoreServices/Dock.app/Contents/MacOS/Dock',
-    '700 600  10 1000 python3 manage.py runserver',
+    '100   1  10 1000 0.0 /path/to/claude',
+    '200 100  10 1000 0.0 node vite',
+    '300   1  10 1000 0.0 node /Users/dev/projet/node_modules/.bin/vite',
+    '400   1  10 1000 0.0 /opt/homebrew/bin/sqld --http-listen-addr 127.0.0.1:8080',
+    '500   1  10 1000 0.0 /usr/libexec/secinitd',
+    '600   1  10 1000 0.0 /System/Library/CoreServices/Dock.app/Contents/MacOS/Dock',
+    '700 600  10 1000 0.0 python3 manage.py runserver',
   ].join('\n'),
 ));
 
@@ -99,10 +99,10 @@ describe('orphansUnder — the subtree decides, not the adopted process alone', 
   // development runtime — and the server is not adopted at all.
   const SHELL_GHOST = tableOf(parsePs(
     [
-      '800   1  10 1000 /bin/zsh -c python3 -m http.server 8934 --bind 127.0.0.1; true',
-      '801 800  10 210000 /opt/homebrew/Cellar/python@3.14/bin/Python -m http.server 8934',
-      '900   1  10 1000 /bin/zsh -c tail -f /var/log/system.log',
-      '901 900  10 1000 tail -f /var/log/system.log',
+      '800   1  10 1000 0.0 /bin/zsh -c python3 -m http.server 8934 --bind 127.0.0.1; true',
+      '801 800  10 210000 0.0 /opt/homebrew/Cellar/python@3.14/bin/Python -m http.server 8934',
+      '900   1  10 1000 0.0 /bin/zsh -c tail -f /var/log/system.log',
+      '901 900  10 1000 0.0 tail -f /var/log/system.log',
     ].join('\n'),
   ));
   const cwds = at([
@@ -272,7 +272,7 @@ describe('reattachDetached', () => {
   // under it — see the SHELL_GHOST fixture above for why the root alone is
   // not enough.
   const DETACHED = tableOf(parsePs(
-    ['900   1  10 1000 /bin/zsh -c node server.js --port 4000', '901 900  10 1000 node server.js --port 4000'].join(
+    ['900   1  10 1000 0.0 /bin/zsh -c node server.js --port 4000', '901 900  10 1000 0.0 node server.js --port 4000'].join(
       '\n',
     ),
   ));
@@ -294,7 +294,7 @@ describe('reattachDetached', () => {
   });
 
   it('appends to whatever the session was already running, rather than replacing it', () => {
-    const existingTable = tableOf(parsePs(['200   1  10 1000 /path/to/claude', '201 200  10 1000 node vite'].join('\n')));
+    const existingTable = tableOf(parsePs(['200   1  10 1000 0.0 /path/to/claude', '201 200  10 1000 0.0 node vite'].join('\n')));
     const existing = new Map([[SESSION_ID, subtreeOf(existingTable, 200)]]);
     const orphan = detachedOrphan(SESSION_ID);
     const result = reattachDetached(existing, [orphan], () => true);
@@ -333,14 +333,14 @@ describe('findOrphans', () => {
   });
 
   it('never calls lsof when nothing adopted looks like a development runtime', async () => {
-    const NO_DEV_RUNTIME = tableOf(parsePs('500   1  10 1000 /usr/libexec/secinitd'));
+    const NO_DEV_RUNTIME = tableOf(parsePs('500   1  10 1000 0.0 /usr/libexec/secinitd'));
     expect(await findOrphans(NO_DEV_RUNTIME, ['/Users/jack/DEV'])).toEqual([]);
     expect(execFileMock).not.toHaveBeenCalled();
   });
 
   it('asks lsof only for the candidates the cheap filter kept, then reads their directory', async () => {
     const CANDIDATES = tableOf(parsePs(
-      ['700   1  10 1000 node server.js', '800   1  10 1000 /usr/libexec/secinitd'].join('\n'),
+      ['700   1  10 1000 0.0 node server.js', '800   1  10 1000 0.0 /usr/libexec/secinitd'].join('\n'),
     ));
     execFileMock.mockImplementation(
       (command: string, args: readonly string[], _options: unknown, callback: (err: Error | null, stdout: string, stderr: string) => void) => {
@@ -355,7 +355,7 @@ describe('findOrphans', () => {
   });
 
   it('passes the given timeout down to lsof, 3000 ms when none is given', async () => {
-    const CANDIDATES = tableOf(parsePs('700   1  10 1000 node server.js'));
+    const CANDIDATES = tableOf(parsePs('700   1  10 1000 0.0 node server.js'));
     execFileMock.mockImplementation(
       (_command: string, _args: readonly string[], options: { timeout: number }, callback: (err: Error | null, stdout: string, stderr: string) => void) => {
         expect(options.timeout).toBe(500);
@@ -382,7 +382,7 @@ describe('findOrphans — the subtree is what the cheap filter tests', () => {
   });
 
   it('keeps an adopted shell that holds a development runtime, and asks for the shell', async () => {
-    const SHELL_GHOST = tableOf(parsePs(['900   1  10 1000 /bin/zsh -c sleep 1000', '901 900  10 1000 node server.js'].join('\n')));
+    const SHELL_GHOST = tableOf(parsePs(['900   1  10 1000 0.0 /bin/zsh -c sleep 1000', '901 900  10 1000 0.0 node server.js'].join('\n')));
     execFileMock.mockImplementation(
       (_command: string, args: readonly string[], _options: unknown, callback: (err: Error | null, stdout: string, stderr: string) => void) => {
         expect(args).toEqual(['-a', '-d', 'cwd,1,2', '-p', '900', '-Fpn']);
@@ -406,7 +406,7 @@ describe('rememberingReader — what lsof said about a process is not asked agai
     );
   };
   const asked = (): string[] => execFileMock.mock.calls.map((call: unknown[]) => String(Array.isArray(call[1]) ? call[1][4] : ''));
-  const row = (pid: number, elapsed: number) => ({ pid, ppid: 1, elapsed, rss: 1000, command: 'node server.js' });
+  const row = (pid: number, elapsed: number) => ({ pid, ppid: 1, elapsed, rss: 1000, cpu: 0, command: 'node server.js' });
   afterEach(() => {
     execFileMock.mockReset();
   });

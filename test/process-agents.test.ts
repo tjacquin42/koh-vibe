@@ -164,10 +164,10 @@ describe('withAgents', () => {
       descendantsOf(
         tableOf(parsePs(
           [
-            '100   1  10 1000 /path/to/claude',
-            `200 100  10 1000 /bin/zsh -c source ${SNAPSHOT} && eval 'pnpm dev' < /dev/null`,
-            '201 200  10 1000 node vite',
-            `300 100  10 1000 /bin/zsh -c source ${SNAPSHOT} && eval 'pnpm build' < /dev/null`,
+            '100   1  10 1000 0.0 /path/to/claude',
+            `200 100  10 1000 0.0 /bin/zsh -c source ${SNAPSHOT} && eval 'pnpm dev' < /dev/null`,
+            '201 200  10 1000 0.0 node vite',
+            `300 100  10 1000 0.0 /bin/zsh -c source ${SNAPSHOT} && eval 'pnpm build' < /dev/null`,
           ].join('\n'),
         )),
         100,
