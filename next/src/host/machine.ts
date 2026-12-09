@@ -44,11 +44,9 @@ export interface MachineDeps {
   live(): Promise<readonly number[]>;
 }
 
-/** How many readings the curve keeps: two minutes of them. */
-const HISTORY = 60;
 /** How long the first reading waits between its two looks at the cores. */
 const SETTLE_MS = 300;
-/** Unread for this long, the curve starts over: the tab was away. */
+/** Unread for this long, a reading looks twice again: the tab was away, and one average over all that time would say nothing of now. */
 const STALE_MS = 10_000;
 /** How long a reading serves whoever else asks. */
 const KEPT_MS = 1_000;
@@ -166,7 +164,6 @@ export function claudeShare(rows: readonly UsageRow[], live: readonly number[], 
 
 export class Machine {
   private last: { at: number; cores: CoreTimes[] } | undefined;
-  private history: number[] = [];
   private reading: Promise<MachineView> | undefined;
   private latest: { at: number; view: MachineView } | undefined;
 
@@ -187,7 +184,6 @@ export class Machine {
     let from = this.last;
     // A processor is only busy between two looks: with none recent enough, look, wait a moment, look again.
     if (from === undefined || deps.now() - from.at > STALE_MS) {
-      this.history = [];
       from = { at: deps.now(), cores: deps.cores() };
       await deps.wait(SETTLE_MS);
     }
@@ -196,12 +192,10 @@ export class Machine {
     this.last = { at: deps.now(), cores: now };
     const cores = coreUsage(from.cores, now);
     const cpu = round(cores.reduce((sum, c) => sum + c, 0) / Math.max(1, cores.length));
-    this.history = [...this.history, cpu].slice(-HISTORY);
     const load = deps.load();
     const view: MachineView = {
       cores,
       cpu,
-      history: this.history,
       memory,
       ...(swap === undefined ? {} : { swap }),
       ...(load === undefined ? {} : { load: Math.round(load * 100) / 100 }),

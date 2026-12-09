@@ -216,6 +216,10 @@ export async function runMenu(command: string, arg: unknown, deps: MenuDeps): Pr
       case 'process.copyPid':
         if (pid !== undefined) await act({ kind: 'process.copy', pid, what: command.endsWith('Pid') ? 'pid' : 'command' });
         return;
+      case 'machine.rings':
+      case 'machine.bars':
+        await act({ kind: 'setting.machineLook', look: command === 'machine.rings' ? 'rings' : 'bars' });
+        return;
       case 'process.kill':
         // The action finds it again and asks, with the classic interface's wording (actions.ts).
         if (pid !== undefined) await act({ kind: 'process.kill', pid });

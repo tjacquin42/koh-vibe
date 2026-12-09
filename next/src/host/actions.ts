@@ -31,7 +31,7 @@ import { isSpent } from '../../../src/routines/schedule';
 import { writeSettings } from '../../../src/settings/store';
 import { readGroups } from '../../../src/groups/store';
 import { isFiled } from '../../../src/groups/model';
-import type { Action, ActionResult, ArtifactOpen, EditorTabs, LanguageChoice, SessionCommand } from '../shared/actions';
+import type { Action, ActionResult, ArtifactOpen, EditorTabs, LanguageChoice, MachineLook, SessionCommand } from '../shared/actions';
 import type { CloudActions } from './cloud';
 import type { Located } from './processes';
 
@@ -71,6 +71,7 @@ export interface ActionDeps {
   /** Keeps the colours where every view reads them. */
   setTheme(theme: ThemeState): Thenable<void>;
   setArtifactOpen(where: ArtifactOpen): Thenable<void>;
+  setMachineLook(look: MachineLook): Thenable<void>;
   ideTheme(mode: 'adapt' | 'restore'): Promise<void>;
 }
 
@@ -142,6 +143,9 @@ async function apply(a: Action, deps: ActionDeps): Promise<ActionResult> {
       return OK;
     case 'setting.artifactOpen':
       await deps.setArtifactOpen(a.where);
+      return OK;
+    case 'setting.machineLook':
+      await deps.setMachineLook(a.look);
       return OK;
 
     case 'artifact.rename':

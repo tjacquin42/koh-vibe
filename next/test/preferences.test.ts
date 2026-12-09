@@ -60,6 +60,14 @@ describe('the other settings', () => {
     expect(prefs.theme()).toEqual(mine);
   });
 
+  it('draws the machine’s meters as bars until rings are picked, and as bars again for anything else it finds kept', async () => {
+    expect(prefs.machineLook()).toBe('bars');
+    await prefs.setMachineLook('rings');
+    expect(prefs.machineLook()).toBe('rings');
+    await prefs.setMachineLook('dials' as unknown as 'bars');
+    expect(prefs.machineLook()).toBe('bars');
+  });
+
   it('keeps where artifacts open as the editor gives it back, unchecked: artifact-open.ts reads it as untrusted', async () => {
     await prefs.setArtifactOpen('editor');
     expect(prefs.artifactOpen()).toBe('editor');

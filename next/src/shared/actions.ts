@@ -60,6 +60,10 @@ const MAX_IDS = 200;
 export const ARTIFACT_OPENS = ['browser', 'editor'] as const;
 export type ArtifactOpen = (typeof ARTIFACT_OPENS)[number];
 
+/** How the machine's meters are drawn above the processes (09/12): htop's bars, a line per core, or four rings. */
+export const MACHINE_LOOKS = ['bars', 'rings'] as const;
+export type MachineLook = (typeof MACHINE_LOOKS)[number];
+
 export type Action =
   | { kind: 'folder.create'; name: string }
   | { kind: 'folder.rename'; id: string; name: string }
@@ -95,6 +99,7 @@ export type Action =
   | { kind: 'setting.language'; choice: LanguageChoice }
   /** Where artifacts open, for every view. */
   | { kind: 'setting.artifactOpen'; where: ArtifactOpen }
+  | { kind: 'setting.machineLook'; look: MachineLook }
   // ── claude.ai, through the engine's own API functions
   | { kind: 'artifact.rename'; slug: string; title: string }
   | { kind: 'artifact.pin'; slug: string; pinned: boolean }
@@ -254,6 +259,7 @@ const PARSERS: { [K in Action['kind']]: (raw: Raw) => Extract<Action, { kind: K 
   'setting.editorTabs': (raw) => (oneOf(EDITOR_TABS, raw['mode']) ? { kind: 'setting.editorTabs', mode: raw['mode'] } : undefined),
   'setting.language': (raw) => (oneOf(LANGUAGE_CHOICES, raw['choice']) ? { kind: 'setting.language', choice: raw['choice'] } : undefined),
   'setting.artifactOpen': (raw) => (oneOf(ARTIFACT_OPENS, raw['where']) ? { kind: 'setting.artifactOpen', where: raw['where'] } : undefined),
+  'setting.machineLook': (raw) => (oneOf(MACHINE_LOOKS, raw['look']) ? { kind: 'setting.machineLook', look: raw['look'] } : undefined),
   'artifact.rename': (raw) => {
     const title = typeof raw['title'] === 'string' ? raw['title'].trim() : '';
     return isSlug(raw['slug']) && title.length > 0 && title.length <= MAX_TITLE ? { kind: 'artifact.rename', slug: raw['slug'], title } : undefined;

@@ -45,12 +45,12 @@ describe('isHostMessage', () => {
     expect(isHostMessage({ type: 'acted', req: 7, result: { ok: false, error: 'boom' } })).toBe(false);
     expect(isHostMessage({ type: 'acted', req: '7', result: { ok: true } })).toBe(false);
     expect(isHostMessage({ type: 'acted', req: 7 })).toBe(false);
-    expect(isHostMessage({ type: 'machine', machine: { cores: [0.5], cpu: 0.5, history: [0.5], memory: { used: 1, total: 2 } } })).toBe(true);
-    expect(isHostMessage({ type: 'machine', machine: { cores: [0.5], cpu: 0.5, history: [0.5], memory: { used: 1, total: 2 }, swap: { used: 0, total: 0 } } })).toBe(true);
-    expect(isHostMessage({ type: 'machine', machine: { cores: [0.5], cpu: 0.5, history: [0.5], memory: { used: 1, total: 2 }, swap: 'none' } })).toBe(false);
+    expect(isHostMessage({ type: 'machine', machine: { cores: [0.5], cpu: 0.5, memory: { used: 1, total: 2 } } })).toBe(true);
+    expect(isHostMessage({ type: 'machine', machine: { cores: [0.5], cpu: 0.5, memory: { used: 1, total: 2 }, swap: { used: 0, total: 0 } } })).toBe(true);
+    expect(isHostMessage({ type: 'machine', machine: { cores: [0.5], cpu: 0.5, memory: { used: 1, total: 2 }, swap: 'none' } })).toBe(false);
     // A reading the meters could not draw is not one.
-    expect(isHostMessage({ type: 'machine', machine: { cores: 'x', cpu: 0.5, history: [], memory: { used: 1, total: 2 } } })).toBe(false);
-    expect(isHostMessage({ type: 'machine', machine: { cores: [], cpu: 0.5, history: [] } })).toBe(false);
+    expect(isHostMessage({ type: 'machine', machine: { cores: 'x', cpu: 0.5, memory: { used: 1, total: 2 } } })).toBe(false);
+    expect(isHostMessage({ type: 'machine', machine: { cores: [], cpu: 0.5 } })).toBe(false);
     expect(isHostMessage({ type: 'machine' })).toBe(false);
     expect(isHostMessage({ type: 'other' })).toBe(false);
   });

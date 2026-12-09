@@ -3,7 +3,7 @@
  * the keys and the way each is read in one place: the views all read the same
  * values, whichever one changed them.
  */
-import { LANGUAGE_CHOICES, type ArtifactOpen, type LanguageChoice } from '../shared/actions';
+import { LANGUAGE_CHOICES, MACHINE_LOOKS, type ArtifactOpen, type LanguageChoice, type MachineLook } from '../shared/actions';
 import { DEFAULT_THEME, readStoredTheme, storedTheme, type ThemeState } from '../shared/theme';
 import { isRecord } from '../shared/record';
 import { asCustomizations, type IdeBackup } from './ide-theme';
@@ -21,6 +21,8 @@ const LANGUAGE_KEY = 'kohVibeNext.language';
 const THEME_KEY = 'kohVibeNext.theme';
 /** Where artifacts open (shared/actions.ts ArtifactOpen), for every view. */
 const ARTIFACT_OPEN_KEY = 'kohVibeNext.artifactOpen';
+/** How the machine's meters are drawn above the processes (machine.ts). */
+const MACHINE_LOOK_KEY = 'kohVibeNext.machineLook';
 /** The editor's colour customizations as they were before « Adapt to the IDE » (ide-theme.ts). */
 const IDE_BACKUP_KEY = 'kohVibeNext.ideColorsBackup';
 /** Whether Tidy asks before running the agent (default yes). */
@@ -65,6 +67,16 @@ export class Preferences {
 
   setArtifactOpen(where: ArtifactOpen): Thenable<void> {
     return this.state.update(ARTIFACT_OPEN_KEY, where);
+  }
+
+  /** htop's bars unless rings were picked — and for anything else found kept. */
+  machineLook(): MachineLook {
+    const kept = this.state.get(MACHINE_LOOK_KEY);
+    return MACHINE_LOOKS.find((l) => l === kept) ?? 'bars';
+  }
+
+  setMachineLook(look: MachineLook): Thenable<void> {
+    return this.state.update(MACHINE_LOOK_KEY, look);
   }
 
   /** Tidy asks first unless the person said otherwise. */

@@ -11,7 +11,7 @@
 import { isActionResult, parseAction, type Action, type ActionResult, type EditorTabs, type LanguageChoice } from './actions';
 import type { ThemeState } from './theme';
 import { isMenuId } from './menus';
-import type { ArtifactOpen } from './actions';
+import type { ArtifactOpen, MachineLook } from './actions';
 import { isRecord } from './record';
 
 type SessionStatus = 'running' | 'waiting' | 'done_unseen' | 'idle';
@@ -166,8 +166,6 @@ export interface MachineView {
   cores: number[];
   /** The whole machine: the cores' mean. */
   cpu: number;
-  /** `cpu` at the last readings, oldest first, this one last — two minutes of them at most. */
-  history: number[];
   memory: { used: number; total: number };
   /** What the memory has pushed out to disk, of the room kept for it — macOS makes that room as it needs it, so both can be zero. Absent where the system does not say. */
   swap?: { used: number; total: number };
@@ -332,6 +330,8 @@ export interface Snapshot {
   theme?: ThemeState;
   /** Where an artifact opens (shared/actions.ts). */
   artifactOpen?: ArtifactOpen;
+  /** How the machine's meters are drawn above the processes: bars when absent. */
+  machineLook?: MachineLook;
   /**
    * The editor this runs in, by name, and whether it has an integrated
    * browser — the one place the claude.ai page can open inside it: claude.ai
@@ -497,7 +497,7 @@ const isShares = (v: unknown): v is number[] => Array.isArray(v) && v.every((n) 
 function isMachineView(v: unknown): v is MachineView {
   if (!isRecord(v)) return false;
   const amount = (x: unknown): boolean => isRecord(x) && typeof x['used'] === 'number' && typeof x['total'] === 'number';
-  return isShares(v['cores']) && isShares(v['history']) && typeof v['cpu'] === 'number' && amount(v['memory']) && (v['swap'] === undefined || amount(v['swap']));
+  return isShares(v['cores']) && typeof v['cpu'] === 'number' && amount(v['memory']) && (v['swap'] === undefined || amount(v['swap']));
 }
 
 /** Same rule the other way: the view drops what it does not recognise. */

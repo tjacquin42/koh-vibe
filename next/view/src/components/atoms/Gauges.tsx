@@ -1,12 +1,11 @@
-import type { CSSProperties } from 'react';
+import type { ReactNode } from 'react';
 import { cx } from '../../lib/cx';
 
 /**
  * The gauges of the machine's meters (organisms/MachineStrip.tsx, 09/12): a
- * bar per core, the memory in cells, and the curve of the last readings —
- * what `htop` draws with characters, drawn. None of them says anything to a
- * screen reader that the numbers beside them do not say: the bars and the
- * curve are hidden from it, and the memory is one meter.
+ * bar, whole or in parts, and a ring — what `htop` draws with characters,
+ * drawn. A gauge that is named is a meter for a screen reader; one that is
+ * not is for the eye only, beside a number that says the same.
  */
 
 export type Level = 'low' | 'mid' | 'high';
@@ -16,81 +15,55 @@ export function levelOf(share: number): Level {
   return share >= 0.85 ? 'high' : share >= 0.6 ? 'mid' : 'low';
 }
 
-/** The least a bar shows: an idle core is still there. */
-const FLOOR = 8;
+/** What a part of a gauge is, hence its colour: the processor by how busy it is, the memory, the swap, Claude Code's share. */
+export type GaugeKind = Level | 'ram' | 'swap' | 'claude';
 
-/** One bar per core, as high as the core is busy. */
-export function CoreBars({ cores, animate }: { cores: readonly number[]; animate: boolean }) {
+const clamp = (share: number): number => Math.min(1, Math.max(0, share));
+/** The least a part shows, in percent: a share too small to see is still there. */
+const SEEN = 2;
+
+/**
+ * A bar: its parts side by side, each as wide as its share (0 to 1) of the
+ * whole. A part of nothing is not drawn, and the parts never run past the
+ * end: the last ones give way.
+ */
+export function Gauge({ parts, label, animate }: { parts: readonly { share: number; kind: GaugeKind }[]; label?: string; animate: boolean }) {
+  let room = 100;
+  const drawn = parts.flatMap((p) => {
+    const width = p.share <= 0 ? 0 : Math.min(room, Math.max(SEEN, Math.round(p.share * 1_000) / 10));
+    if (width <= 0) return [];
+    room -= width;
+    return [{ kind: p.kind, width }];
+  });
+  const whole = Math.round(clamp(parts.reduce((sum, p) => sum + Math.max(0, p.share), 0)) * 100);
+  const a11y = label === undefined ? { 'aria-hidden': true as const } : { role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': whole, 'aria-label': label };
   return (
-    <span className={cx('cores', animate && 'moving')} aria-hidden>
-      {cores.map((share, i) => (
-        // Cores have no name but their place.
-        <i key={i} className="core" data-level={levelOf(share)} style={{ '--h': `${Math.max(FLOOR, Math.round(share * 100))}%` } as CSSProperties} />
+    <span className={cx('gauge', animate && 'moving')} {...a11y}>
+      {drawn.map((p) => (
+        <i key={p.kind} className="gpart" data-kind={p.kind} style={{ width: `${p.width}%` }} />
       ))}
     </span>
   );
 }
 
-export type Cell = 'claude' | 'used' | 'free';
+const RING_R = 21;
+/** The ring's whole way round, in its own units: an arc is that, less what is not used. */
+export const RING_LENGTH = 2 * Math.PI * RING_R;
 
 /**
- * The memory in `n` cells: Claude Code's first, then the rest in use, then
- * what is free. A share too small for a cell still gets one — it is there —
- * and the cells in use never outnumber the memory in use.
+ * A ring: an arc as long as the share (0 to 1), from the top, and in its
+ * middle whatever says it. No share yet draws the ring empty, and a share of
+ * nothing no arc at all — its round end would show as a dot.
  */
-export function cells(memory: { used: number; total: number }, claude: number, n: number): Cell[] {
-  const share = (bytes: number): number => (memory.total <= 0 ? 0 : Math.min(1, Math.max(0, bytes / memory.total)));
-  const used = Math.round(share(memory.used) * n);
-  const ours = Math.min(used, claude <= 0 ? 0 : Math.max(1, Math.round(share(claude) * n)));
-  return Array.from({ length: n }, (_, i) => (i < ours ? 'claude' : i < used ? 'used' : 'free'));
-}
-
-/** How many cells the memory is drawn in. */
-const CELLS = 24;
-
-export function MemoryCells({ memory, claude, label, animate }: { memory: { used: number; total: number }; claude: number; label: string; animate: boolean }) {
-  const percent = memory.total <= 0 ? 0 : Math.round(Math.min(1, memory.used / memory.total) * 100);
+export function Ring({ share, kind, label, animate, children }: { share: number | undefined; kind: GaugeKind; label: string; animate: boolean; children?: ReactNode }) {
+  const s = share === undefined ? undefined : clamp(share);
   return (
-    <span className={cx('mcells', animate && 'moving')} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={label}>
-      {cells(memory, claude, CELLS).map((kind, i) => (
-        <i key={i} className="mcell" data-kind={kind} />
-      ))}
+    <span className={cx('ring', animate && 'moving')} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={s === undefined ? undefined : Math.round(s * 100)} aria-label={label}>
+      <svg viewBox="0 0 52 52" aria-hidden>
+        <circle className="ring-track" cx="26" cy="26" r={RING_R} />
+        {s !== undefined && s > 0 && <circle className="ring-arc" data-kind={kind} cx="26" cy="26" r={RING_R} strokeDasharray={RING_LENGTH} strokeDashoffset={RING_LENGTH * (1 - s)} />}
+      </svg>
+      {children !== undefined && <b className="ring-v">{children}</b>}
     </span>
-  );
-}
-
-const point = (n: number): string => String(Number(n.toFixed(1)));
-
-/**
- * The outline of the curve under which the area is filled, in a box `w` by
- * `h`: the readings (0 to 1) over `slots` places, the last one at the right
- * edge. With fewer readings than places the curve comes in from the right —
- * it never stretches to fill the box — and with more, the last ones show.
- */
-export function sparkArea(points: readonly number[], w: number, h: number, slots: number): string {
-  const shown = points.slice(-slots);
-  if (shown.length === 0) return '';
-  const step = slots > 1 ? w / (slots - 1) : 0;
-  const at = shown.map((p, i) => `${point(w - (shown.length - 1 - i) * step)},${point(h - Math.min(1, Math.max(0, p)) * h)}`);
-  const left = point(w - (shown.length - 1) * step);
-  return `M${left},${point(h)} ${at.map((xy) => `L${xy}`).join(' ')} L${point(w)},${point(h)} Z`;
-}
-
-const SPARK_W = 100;
-const SPARK_H = 24;
-/** As many places as the host keeps readings (host machine.ts): two minutes. */
-const SPARK_SLOTS = 60;
-
-/** The curve of the last readings: an area, and its upper edge as a line. */
-export function Sparkline({ points }: { points: readonly number[] }) {
-  const area = sparkArea(points, SPARK_W, SPARK_H, SPARK_SLOTS);
-  if (area === '') return null;
-  // The same outline without its way down and back along the bottom.
-  const line = `M${area.slice(area.indexOf('L') + 1, area.lastIndexOf(' L'))}`;
-  return (
-    <svg className="spark" viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} preserveAspectRatio="none" aria-hidden>
-      <path className="spark-area" d={area} />
-      <path className="spark-line" d={line} />
-    </svg>
   );
 }

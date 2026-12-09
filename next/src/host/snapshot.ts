@@ -227,7 +227,7 @@ export interface SnapshotExtras {
    * What the extension reads from the editor and the machine — its settings, its tabs, its
    * focus — and the snapshot carries as it is, none of it a file of koh-vibe's.
    */
-  asIs?: Partial<Pick<Snapshot, 'editorTabs' | 'tidy' | 'theme' | 'artifactOpen' | 'editor' | 'activeTab' | 'focused' | 'spend' | 'hooksInstalled'>>;
+  asIs?: Partial<Pick<Snapshot, 'editorTabs' | 'tidy' | 'theme' | 'artifactOpen' | 'machineLook' | 'editor' | 'activeTab' | 'focused' | 'spend' | 'hooksInstalled'>>;
   /**
    * The conversations whose tab the editor restored in this window (15/11):
    * a reload stops every process, so the hooks mark them all ended, while

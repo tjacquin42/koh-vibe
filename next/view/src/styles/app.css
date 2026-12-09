@@ -250,38 +250,46 @@ html, body { scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent)
 .state.running { display: inline-flex; align-items: center; gap: 5px; color: var(--run); border-color: color-mix(in srgb, var(--run) 45%, transparent); }
 .state.running .spinner { width: 9px; height: 9px; margin: 0; border-width: 1.5px; border-color: color-mix(in srgb, var(--run) 25%, transparent); border-top-color: var(--run); }
 
-/* How the machine is doing, above the processes (09/12, organisms/MachineStrip.tsx): two tiles — the processor, a bar per core
-   over the curve of its last two minutes; the memory in cells — and under each what Claude Code takes of it. */
-.machine { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 6px; margin: 4px 4px 10px; }
-.mtile { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 5px; padding: 8px 10px 7px; border-radius: 11px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
-.mhead { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-height: 18px; }
-.mk { font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-.mv { font-family: var(--font-display); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); }
-.mv small { font-family: var(--font-body); font-size: 10.5px; font-weight: 400; color: var(--muted); }
-.mv[data-level="mid"] { color: var(--accent); }
-.mv[data-level="high"] { color: var(--danger); }
-.mgraph { position: relative; height: 26px; display: flex; align-items: flex-end; }
-.spark { position: absolute; inset: 0; width: 100%; height: 100%; }
-.spark-area { fill: color-mix(in srgb, var(--run) 13%, transparent); }
-.spark-line { fill: none; stroke: color-mix(in srgb, var(--run) 45%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.cores, .mcells { position: relative; width: 100%; height: 100%; display: flex; gap: 2px; }
-.cores { align-items: flex-end; }
-.core { flex: 1; min-width: 2px; height: var(--h); border-radius: 2.5px 2.5px 1px 1px; background: var(--run); }
-.core[data-level="mid"] { background: var(--accent); }
-.core[data-level="high"] { background: var(--danger); }
-.cores.moving .core { transition: height 0.9s cubic-bezier(.22, 1, .36, 1), background-color 0.4s ease-out; }
-.mcells { align-items: center; }
-.mcell { flex: 1; min-width: 1px; height: 14px; border-radius: 2px; background: color-mix(in srgb, var(--line) 70%, transparent); }
-.mcell[data-kind="used"] { background: var(--run); }
-.mcell[data-kind="claude"] { background: var(--accent); }
-.mcells.moving .mcell { transition: background-color 0.4s ease-out; }
-.mfoot { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--muted); white-space: nowrap; }
-.mfoot span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.mfoot b { margin-left: auto; font-weight: 600; color: var(--soft); font-variant-numeric: tabular-nums; }
-.mdot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-.mdot.load { background: var(--run); }
-.mdot.swap { background: var(--link); }
-@media (prefers-reduced-motion: reduce) { .cores.moving .core, .mcells.moving .mcell { transition: none; } }
+/* How the machine is doing, above the processes (09/12, organisms/MachineStrip.tsx) — htop's header, drawn. One colour per thing,
+   the same however it is drawn: the processor by how busy it is, the memory, the swap, and orange for what Claude Code takes. */
+.machine { margin: 4px 4px 10px; padding: 9px 11px; border-radius: 11px; background: var(--surface); border: 1px solid var(--line); --m-ram: var(--link); --m-swap: #f59ac8; }
+.mk { flex: none; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.mclaude .mk { color: var(--accent); }
+/* As bars (molecules/MachineBars.tsx): a numbered line per core in two columns, then the memory, the swap and Claude Code. */
+.machine.look-bars { display: flex; flex-direction: column; gap: 7px; }
+.mcores { display: grid; grid-auto-flow: column; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; row-gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.mcore { display: flex; align-items: center; gap: 6px; height: 13px; font-family: var(--font-mono); font-size: 10px; font-variant-numeric: tabular-nums; }
+.mnum { flex: none; width: 13px; text-align: right; color: var(--muted); }
+.mpct { flex: none; width: 30px; text-align: right; color: var(--soft); white-space: nowrap; }
+.gauge { flex: 1; min-width: 0; display: flex; height: 8px; border-radius: 4px; background: var(--raised); overflow: hidden; }
+.mcore .gauge { height: 6px; border-radius: 3px; }
+.gpart { flex: none; height: 100%; background: var(--run); }
+.gpart:last-child { border-radius: 0 99px 99px 0; }
+.gpart[data-kind="mid"], .gpart[data-kind="claude"] { background: var(--accent); }
+.gpart[data-kind="high"] { background: var(--danger); }
+.gpart[data-kind="ram"] { background: var(--m-ram); }
+.gpart[data-kind="swap"] { background: var(--m-swap); }
+.gauge.moving .gpart { transition: width 0.9s cubic-bezier(.22, 1, .36, 1), background-color 0.4s ease-out; }
+.mrow { display: flex; align-items: center; gap: 8px; min-height: 16px; }
+.mrow .mk { width: 44px; }
+.mval { flex: none; min-width: 82px; text-align: right; font-size: 11.5px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mval small { font-size: inherit; font-weight: 400; color: var(--muted); }
+/* As rings (molecules/MachineRings.tsx): the processor, the memory, the swap, Claude Code. */
+.machine.look-rings { display: flex; padding: 11px 6px 9px; }
+.mring { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.ring { position: relative; display: block; width: min(56px, 100%); aspect-ratio: 1; }
+.ring svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring-track, .ring-arc { fill: none; stroke-width: 5; }
+.ring-track { stroke: var(--raised); }
+.ring-arc { stroke: var(--run); stroke-linecap: round; }
+.ring-arc[data-kind="mid"], .ring-arc[data-kind="claude"] { stroke: var(--accent); }
+.ring-arc[data-kind="high"] { stroke: var(--danger); }
+.ring-arc[data-kind="ram"] { stroke: var(--m-ram); }
+.ring-arc[data-kind="swap"] { stroke: var(--m-swap); }
+.ring.moving .ring-arc { transition: stroke-dashoffset 0.9s cubic-bezier(.22, 1, .36, 1), stroke 0.4s ease-out; }
+.ring-v { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-size: 12.5px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.msub { min-height: 15px; margin-top: -2px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .gauge.moving .gpart, .ring.moving .ring-arc { transition: none; } }
 .proc { display: flex; gap: 8px; align-items: center; padding: 4px 8px; font-family: var(--font-mono); font-size: 11.5px; border-radius: 7px; }
 .proc:hover { background: var(--surface); }
 .proc .pk { display: flex; color: var(--muted); }

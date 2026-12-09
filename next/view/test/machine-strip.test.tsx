@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { MachineLook } from '../../src/shared/actions';
 import type { HostMessage, MachineView, ViewMessage } from '../../src/shared/protocol';
 import type { Bridge } from '../src/bridge';
-import { cells, CoreBars, levelOf, MemoryCells, Sparkline, sparkArea } from '../src/components/atoms/Gauges';
+import { Gauge, levelOf, Ring, RING_LENGTH } from '../src/components/atoms/Gauges';
 import { MachineStrip } from '../src/components/organisms/MachineStrip';
 import { formatGb } from '../src/format';
 import { MACHINE_EVERY_MS } from '../src/hooks/useMachine';
@@ -20,7 +21,6 @@ const GB = 2 ** 30;
 const READING: MachineView = {
   cores: [0.9, 0.7, 0.2, 0.04],
   cpu: 0.46,
-  history: [0.1, 0.3, 0.46],
   memory: { used: 12.94 * GB, total: 16 * GB },
   load: 4.27,
   swap: { used: 1.04 * GB, total: 2 * GB },
@@ -45,16 +45,21 @@ function host() {
 }
 
 /** The meters drawn against a host, in French or English. */
-function strip(language = 'en') {
+function strip(language = 'en', look?: MachineLook) {
   vi.useFakeTimers();
   const h = host();
   let bridge = h.bridge;
-  const m = new Mounted(() => <MachineStrip ctx={testCtx({ bridge, language })} />, { effects: true });
+  const snapshot = { ...testCtx().snapshot, ...(look === undefined ? {} : { machineLook: look }) };
+  const m = new Mounted(() => <MachineStrip ctx={testCtx({ bridge, language, snapshot })} />, { effects: true });
   return { ...h, m, t: translator(language), swap: (next: Bridge): void => void ((bridge = next), m.render()) };
 }
 const classed = (m: Mounted, name: string): HostNode[] => m.all((n) => String(n.props['className'] ?? '').split(' ').includes(name));
 
-describe('MachineStrip: how the machine is doing, above the processes', () => {
+/** The parts of a bar, as drawn: what each is and how wide. */
+const parts = (bar: HostNode): [unknown, unknown][] => bar.kids.filter((k): k is HostNode => typeof k !== 'string').map((k) => [k.props['data-kind'], (k.props['style'] as Record<string, string>)['width']]);
+const meter = (m: Mounted, label: string): HostNode => m.find((n) => n.props['role'] === 'meter' && n.props['aria-label'] === label);
+
+describe('MachineStrip: how the machine is doing, above the processes — htop’s header, drawn', () => {
   it('asks the host as soon as it shows, then every two seconds', () => {
     const { asked } = strip();
     expect(asked).toEqual([{ type: 'machine' }]);
@@ -79,21 +84,58 @@ describe('MachineStrip: how the machine is doing, above the processes', () => {
     expect(asked).toHaveLength(before);
   });
 
-  it('keeps its place before the first reading, with nothing made up', () => {
+  it('keeps its place before the first reading — a line per core of this machine, the memory’s — with nothing made up', () => {
+    vi.stubGlobal('navigator', { hardwareConcurrency: 4 });
     const { m, t } = strip();
-    expect(m.text()).toContain(t('machine.cpu'));
+    expect(classed(m, 'mcore')).toHaveLength(4);
     expect(m.text()).toContain(t('machine.memory'));
-    expect(m.text()).not.toMatch(/\d/);
+    expect(m.text()).not.toContain('%');
+    expect(m.text()).not.toContain('GB');
     expect(m.find((n) => n.tag === 'section').props['aria-busy']).toBe(true);
   });
 
-  it('says the processor and the memory, in the reader’s language', () => {
-    const { m, say } = strip('fr');
+  it('draws a line per core: its number from one, a bar as long as it is busy — calm, busy, full — and its percentage', () => {
+    const { m, say } = strip();
     say(READING);
     m.render();
-    expect(m.text()).toContain('46 %');
+    const lines = classed(m, 'mcore');
+    expect(lines.map((l) => textOf(l).trim().replace(/\s+/g, ' '))).toEqual(['1 90 %', '2 70 %', '3 20 %', '4 4 %']);
+    expect(lines.map((l) => parts(classed(m, 'gauge').find((g) => l.kids.includes(g)) as HostNode))).toEqual([[['high', '90%']], [['mid', '70%']], [['low', '20%']], [['low', '4%']]]);
+    // Drawn for the eye only: the percentage beside each says it.
+    expect(classed(m, 'mcore').every((l) => l.kids.some((k) => typeof k !== 'string' && k.props['aria-hidden'] === true))).toBe(true);
+  });
+
+  it('sets the cores in two columns, the first half down the left one', () => {
+    const { m, say } = strip();
+    say(READING);
+    m.render();
+    expect((classed(m, 'mcores')[0]?.props['style'] as Record<string, string>)['gridTemplateRows']).toBe('repeat(2, auto)');
+    say({ ...READING, cores: [0.1, 0.1, 0.1, 0.1, 0.1] });
+    m.render();
+    expect((classed(m, 'mcores')[0]?.props['style'] as Record<string, string>)['gridTemplateRows']).toBe('repeat(3, auto)');
+  });
+
+  it('says the whole processor, the cores and the load on hover — without the load where the system keeps none', () => {
+    const { m, say, t } = strip();
+    say(READING);
+    m.render();
+    expect(classed(m, 'mcores')[0]?.props['data-tip']).toBe(t('machine.cpuTip', { cpu: t('machine.percent', { n: 46 }), cores: 4, load: '4.27' }));
+    const { load: _none, ...windows } = READING;
+    say(windows);
+    m.render();
+    expect(classed(m, 'mcores')[0]?.props['data-tip']).toBe(t('machine.coresTip', { cpu: t('machine.percent', { n: 46 }), cores: 4 }));
+  });
+
+  it('says the memory in the reader’s language, Claude Code’s part of it first in the bar', () => {
+    const { m, say, t } = strip('fr');
+    say(READING);
+    m.render();
     expect(m.text()).toContain('12,9');
     expect(m.text()).toContain('/ 16 Go');
+    const bar = meter(m, t('machine.memoryLong'));
+    expect(bar.props['aria-valuenow']).toBe(81);
+    // 2.1 of 16 GB are Claude Code's; the rest of the 12.94 in use follows.
+    expect(parts(bar)).toEqual([['claude', '13.1%'], ['ram', '67.8%']]);
     const en = strip('en');
     en.say(READING);
     en.m.render();
@@ -101,69 +143,46 @@ describe('MachineStrip: how the machine is doing, above the processes', () => {
     expect(en.m.text()).toContain('/ 16 GB');
   });
 
-  it('says what Claude Code takes of each, and how many processes that is', () => {
+  it('says the swap under the memory, as htop does — zero when none is kept, and nothing where the system does not say', () => {
     const { m, say, t } = strip('fr');
     say(READING);
     m.render();
-    const feet = classed(m, 'mfoot').filter((n) => !String(n.props['className']).includes('mline'));
-    const shares = feet.map(textOf);
-    expect(shares[0]).toContain(t('machine.claude'));
-    expect(shares[0]).toContain('6 %');
-    expect(shares[1]).toContain('2,1 Go');
-    expect(feet[0]?.props['data-tip']).toBe(t('machine.claudeTip', { n: 14 }));
-  });
-
-  it('says the load under the processor and the swap under the memory, as htop does', () => {
-    const { m, say, t } = strip('fr');
-    say(READING);
-    m.render();
-    const lines = classed(m, 'mline').map(textOf);
-    expect(lines[0]).toContain(t('machine.load'));
-    expect(lines[0]).toContain('4,27');
-    expect(lines[1]).toContain(t('machine.swap'));
-    expect(lines[1]).toContain('1');
-    expect(lines[1]).toContain('/ 2 Go');
-  });
-
-  it('says a swap nothing is in as zero, and leaves out what the system does not say', () => {
-    const { m, say, t } = strip('fr');
+    expect(m.text()).toContain(t('machine.swap'));
+    expect(parts(meter(m, t('machine.swapLong')))).toEqual([['swap', '52%']]);
+    expect(textOf(classed(m, 'mval')[1] as HostNode).replace(/\s+/g, ' ')).toContain('1 / 2 Go');
     say({ ...READING, swap: { used: 0, total: 0 } });
     m.render();
-    expect(classed(m, 'mline').map(textOf)[1]).toContain(t('machine.gb', { n: '0' }));
-    const { swap: _s, load: _l, ...bare } = READING;
+    expect(textOf(classed(m, 'mval')[1] as HostNode)).toContain(t('machine.gb', { n: '0' }));
+    const { swap: _s, ...bare } = READING;
     say(bare);
     m.render();
-    expect(classed(m, 'mline')).toHaveLength(0);
+    expect(m.text()).not.toContain(t('machine.swap'));
   });
 
-  it('says nothing of Claude Code when the processes could not be listed', () => {
-    const { m, say } = strip();
+  it('says what Claude Code takes: its share of the processor as a bar, with its memory beside — and how many processes that is, on hover', () => {
+    const { m, say, t } = strip('fr');
+    say(READING);
+    m.render();
+    expect(parts(meter(m, t('machine.claudeLong')))).toEqual([['claude', '6.1%']]);
+    const value = classed(m, 'mval').at(-1) as HostNode;
+    expect(textOf(value).replace(/\s+/g, ' ')).toContain('6 % · 2,1 Go');
+    expect(classed(m, 'mclaude')[0]?.props['data-tip']).toBe(t('machine.claudeTip', { n: 14 }));
+  });
+
+  it('says nothing of Claude Code when the processes could not be listed: the memory is then all of one colour', () => {
+    const { m, say, t } = strip();
     const { claude: _none, ...bare } = READING;
     say(bare);
     m.render();
-    expect(classed(m, 'mfoot').filter((n) => !String(n.props['className']).includes('mline'))).toHaveLength(0);
+    expect(classed(m, 'mclaude')).toHaveLength(0);
+    expect(parts(meter(m, t('machine.memoryLong')))).toEqual([['ram', '80.9%']]);
   });
 
-  it('tells the cores and the load on hover — and the cores alone where the system keeps no load', () => {
-    const { m, say, t } = strip();
-    say(READING);
-    m.render();
-    expect(classed(m, 'mtile')[0]?.props['data-tip']).toBe(t('machine.cpuTip', { cores: 4, load: '4.27' }));
-    const { load: _none, ...windows } = READING;
-    say(windows);
-    m.render();
-    expect(classed(m, 'mtile')[0]?.props['data-tip']).toBe(t('machine.cores', { n: 4 }));
-  });
-
-  it('draws one bar per core, and marks the processor’s number as the bars are: calm, busy, full', () => {
-    const { m, say } = strip();
-    say(READING);
-    m.render();
-    expect(classed(m, 'core').map((n) => n.props['data-level'])).toEqual(['high', 'mid', 'low', 'low']);
-    expect(classed(m, 'mv')[0]?.props['data-level']).toBe('low');
-    say({ ...READING, cpu: 0.9 });
-    m.render();
-    expect(classed(m, 'mv')[0]?.props['data-level']).toBe('high');
+  it('says on a right-click what it is and how it is drawn, for the menu that offers the other way', () => {
+    const bars = strip();
+    expect(JSON.parse(String(bars.m.find((n) => n.tag === 'section').props['data-kv-menu']))).toMatchObject({ webviewSection: 'kvnMachine', kvnRings: false });
+    const rings = strip('en', 'rings');
+    expect(JSON.parse(String(rings.m.find((n) => n.tag === 'section').props['data-kv-menu']))).toMatchObject({ webviewSection: 'kvnMachine', kvnRings: true });
   });
 
   it('in the browser preview, where no host answers, shows sample readings', async () => {
@@ -176,47 +195,102 @@ describe('MachineStrip: how the machine is doing, above the processes', () => {
   });
 });
 
+describe('MachineStrip as rings: the same machine, four dials', () => {
+  const rings = (m: Mounted): HostNode[] => classed(m, 'mring');
+  const said = (m: Mounted): string[] => rings(m).map((r) => textOf(r).trim().replace(/\s+/g, ' '));
+
+  it('draws the processor, the memory, the swap, then Claude Code — each its share in the middle, what it is and how much under it', () => {
+    const { m, say, t } = strip('fr', 'rings');
+    say(READING);
+    m.render();
+    expect(said(m)).toEqual(['46 % CPU 4 cœurs', '81 % RAM 12,9 Go', '52 % Swp 1 Go', '6 % Claude 2,1 Go']);
+    expect(rings(m).map((r) => (r.kids.find((k) => typeof k !== 'string' && k.props['role'] === 'meter') as HostNode).props['aria-label'])).toEqual([
+      t('machine.cpuLong'),
+      t('machine.memoryLong'),
+      t('machine.swapLong'),
+      t('machine.claudeLong'),
+    ]);
+    // No line per core here.
+    expect(classed(m, 'mcore')).toHaveLength(0);
+  });
+
+  it('colours the processor’s ring as it is busy, and each other its own', () => {
+    const { m, say } = strip('en', 'rings');
+    say({ ...READING, cpu: 0.9 });
+    m.render();
+    expect(m.all((n) => String(n.props['className']) === 'ring-arc').map((n) => n.props['data-kind'])).toEqual(['high', 'ram', 'swap', 'claude']);
+  });
+
+  it('says the rest on hover: the cores and the load, the memory and the swap out of their whole, Claude Code’s processes', () => {
+    const { m, say, t } = strip('fr', 'rings');
+    say(READING);
+    m.render();
+    expect(rings(m).map((r) => r.props['data-tip'])).toEqual([
+      t('machine.cpuTip', { cpu: t('machine.percent', { n: 46 }), cores: 4, load: '4,27' }),
+      `12,9${t('machine.ofGb', { n: '16' })}`,
+      `1${t('machine.ofGb', { n: '2' })}`,
+      t('machine.claudeTip', { n: 14 }),
+    ]);
+  });
+
+  it('leaves out the ring of what the system does not say, and shows an empty swap as an empty ring', () => {
+    const { m, say } = strip('fr', 'rings');
+    const { swap: _s, claude: _c, ...bare } = READING;
+    say(bare);
+    m.render();
+    expect(said(m)).toEqual(['46 % CPU 4 cœurs', '81 % RAM 12,9 Go']);
+    say({ ...READING, swap: { used: 0, total: 0 } });
+    m.render();
+    expect(said(m)[2]).toBe('0 % Swp 0 Go');
+  });
+
+  it('keeps its place before the first reading: the rings, empty', () => {
+    const { m } = strip('en', 'rings');
+    expect(rings(m).length).toBeGreaterThanOrEqual(2);
+    expect(m.text()).not.toContain('%');
+    expect(m.all((n) => String(n.props['className']) === 'ring-arc')).toHaveLength(0);
+  });
+});
+
 describe('the gauges', () => {
+  it('Ring: an arc as long as the share, from the top — none for nothing yet — and a meter that says it', () => {
+    const quarter = new Mounted(() => <Ring share={0.25} kind="ram" label="Memory" animate />);
+    const arc = quarter.find((n) => String(n.props['className']) === 'ring-arc');
+    expect(arc.props['data-kind']).toBe('ram');
+    expect(Number(arc.props['strokeDashoffset'])).toBeCloseTo(RING_LENGTH * 0.75, 1);
+    expect(quarter.find((n) => n.props['role'] === 'meter').props['aria-valuenow']).toBe(25);
+    const over = new Mounted(() => <Ring share={1.4} kind="swap" label="Swap" animate />);
+    expect(Number(over.find((n) => String(n.props['className']) === 'ring-arc').props['strokeDashoffset'])).toBe(0);
+    const none = new Mounted(() => <Ring share={undefined} kind="ram" label="Memory" animate />);
+    expect(none.all((n) => String(n.props['className']) === 'ring-arc')).toHaveLength(0);
+    // A share of nothing draws no arc either: its round end would show as a dot.
+    const empty = new Mounted(() => <Ring share={0} kind="swap" label="Swap" animate />);
+    expect(empty.all((n) => String(n.props['className']) === 'ring-arc')).toHaveLength(0);
+    expect(empty.find((n) => n.props['role'] === 'meter').props['aria-valuenow']).toBe(0);
+  });
+
   it('levelOf: calm under six tenths, busy from there, full from eighty-five percent', () => {
     expect([0, 0.59, 0.6, 0.84, 0.85, 1].map(levelOf)).toEqual(['low', 'low', 'mid', 'mid', 'high', 'high']);
   });
 
-  it('CoreBars: each bar as high as its core is busy, never quite nothing — an idle core still shows it is there', () => {
-    const m = new Mounted(() => <CoreBars cores={[1, 0.5, 0]} animate />);
-    const bars = m.all((n) => String(n.props['className']).split(' ').includes('core'));
-    expect(bars.map((n) => (n.props['style'] as Record<string, string>)['--h'])).toEqual(['100%', '50%', '8%']);
-    expect(m.find((n) => String(n.props['className']).includes('cores')).props['aria-hidden']).toBe(true);
+  it('Gauge: its parts side by side, each as wide as its share', () => {
+    const m = new Mounted(() => <Gauge parts={[{ share: 0.25, kind: 'claude' }, { share: 0.5, kind: 'ram' }]} animate />);
+    expect(parts(m.find((n) => String(n.props['className']).includes('gauge')))).toEqual([['claude', '25%'], ['ram', '50%']]);
   });
 
-  it('cells: the memory in cells — Claude Code’s first, then the rest in use, then what is free', () => {
-    expect(cells({ used: 8, total: 16 }, 4, 10)).toEqual(['claude', 'claude', 'claude', 'used', 'used', 'free', 'free', 'free', 'free', 'free']);
-    // A share too small for a cell still gets one: it is there.
-    expect(cells({ used: 8, total: 16 }, 0.1, 10).filter((c) => c === 'claude')).toHaveLength(1);
-    expect(cells({ used: 8, total: 16 }, 0, 10)).not.toContain('claude');
-    // Never more cells than the memory in use, nor than there are.
-    expect(cells({ used: 2, total: 16 }, 9, 10).filter((c) => c !== 'free')).toHaveLength(1);
-    expect(cells({ used: 32, total: 16 }, 0, 10)).toHaveLength(10);
-    expect(cells({ used: 0, total: 0 }, 0, 4)).toEqual(['free', 'free', 'free', 'free']);
+  it('Gauge: a share too small to see still shows, one of nothing does not, and the parts never run past the end', () => {
+    const tiny = new Mounted(() => <Gauge parts={[{ share: 0.001, kind: 'claude' }, { share: 0, kind: 'ram' }]} animate />);
+    expect(parts(tiny.find((n) => String(n.props['className']).includes('gauge')))).toEqual([['claude', '2%']]);
+    const over = new Mounted(() => <Gauge parts={[{ share: 0.7, kind: 'claude' }, { share: 0.6, kind: 'ram' }]} animate />);
+    expect(parts(over.find((n) => String(n.props['className']).includes('gauge')))).toEqual([['claude', '70%'], ['ram', '30%']]);
   });
 
-  it('MemoryCells: a meter that says the share in use', () => {
-    const m = new Mounted(() => <MemoryCells memory={{ used: 4, total: 16 }} claude={0} label="Memory" animate={false} />);
-    const meter = m.find((n) => n.props['role'] === 'meter');
-    expect([meter.props['aria-label'], meter.props['aria-valuenow']]).toEqual(['Memory', 25]);
-  });
-
-  it('sparkArea: the curve’s outline over its slots — the last reading at the right edge, the older ones to its left, closed along the bottom', () => {
-    expect(sparkArea([0, 1, 0.5], 100, 20, 3)).toBe('M0,20 L0,20 L50,0 L100,10 L100,20 Z');
-    // Fewer readings than slots: the curve comes in from the right, and does not stretch.
-    expect(sparkArea([0, 1, 0.5], 100, 20, 5)).toBe('M50,20 L50,20 L75,0 L100,10 L100,20 Z');
-    // More: the last ones.
-    expect(sparkArea([0.9, 0, 1, 0.5], 100, 20, 3)).toBe('M0,20 L0,20 L50,0 L100,10 L100,20 Z');
-    expect(sparkArea([], 100, 20, 3)).toBe('');
-  });
-
-  it('Sparkline: draws nothing before there is a reading', () => {
-    expect(new Mounted(() => <Sparkline points={[]} />).tree).toEqual([]);
-    expect(new Mounted(() => <Sparkline points={[0.2, 0.4]} />).all((n) => n.tag === 'path')).toHaveLength(2);
+  it('Gauge: a meter when it is named — it says its whole — and for the eye only when not', () => {
+    const named = new Mounted(() => <Gauge parts={[{ share: 0.25, kind: 'claude' }, { share: 0.5, kind: 'ram' }]} label="Memory" animate={false} />);
+    const bar = named.find((n) => n.props['role'] === 'meter');
+    expect([bar.props['aria-label'], bar.props['aria-valuenow']]).toEqual(['Memory', 75]);
+    const bare = new Mounted(() => <Gauge parts={[{ share: 0.5, kind: 'low' }]} animate={false} />);
+    expect(bare.find((n) => String(n.props['className']).includes('gauge')).props['aria-hidden']).toBe(true);
   });
 
   it('formatGb: one decimal under ten, as the language writes it — and none for a round total', () => {

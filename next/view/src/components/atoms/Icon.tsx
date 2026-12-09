@@ -159,6 +159,12 @@ const PATHS = {
   ),
   list: <path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01" />,
   bars: <path d="M3 13V8M6.5 13V4M10 13V6.5M13.5 13V10" />,
+  ring: (
+    <>
+      <circle cx="8" cy="8" r="5.5" />
+      <circle cx="8" cy="8" r="2.2" />
+    </>
+  ),
   user: (
     <>
       <circle cx="8" cy="5.5" r="2.6" />

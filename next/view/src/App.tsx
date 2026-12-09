@@ -248,7 +248,13 @@ export function App({ bridge, preview }: { bridge: Bridge; preview?: Preview }) 
   /** A right-click item (components/organisms/ContextMenu.tsx): run by the host, resolved once done. */
   const menu = useCallback(
     (item: string, context: Record<string, unknown>): Promise<void> => {
-      if (!bridge.inEditor) return Promise.resolve();
+      if (!bridge.inEditor) {
+        // The one thing a right-click changes that the preview can show: how the machine's meters are drawn.
+        if (item === 'machine.rings' || item === 'machine.bars') {
+          setState((prev) => (prev === undefined ? prev : { ...prev, snapshot: { ...prev.snapshot, machineLook: item === 'machine.rings' ? 'rings' : 'bars' } }));
+        }
+        return Promise.resolve();
+      }
       const req = nextReq.current++;
       return new Promise<void>((resolve) => {
         pending.current.set(req, () => resolve());

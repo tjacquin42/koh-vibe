@@ -285,6 +285,16 @@ describe('what every right-click item sends, row by row', () => {
     ]);
   });
 
+  it('draws the machine’s meters as rings, or as bars again', async () => {
+    const { d, acts } = deps();
+    await runMenu('machine.rings', row('kvnMachine', {}), d);
+    await runMenu('machine.bars', row('kvnMachine', { kvnRings: true }), d);
+    expect(acts).toEqual([
+      { kind: 'setting.machineLook', look: 'rings' },
+      { kind: 'setting.machineLook', look: 'bars' },
+    ]);
+  });
+
   it('copies a process’s command or its pid', async () => {
     const { d, acts } = deps();
     await runMenu('process.copyCommand', row('kvnProcess', { kvnPid: 400 }), d);

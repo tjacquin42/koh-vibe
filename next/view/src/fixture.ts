@@ -211,12 +211,10 @@ const mean = (xs: readonly number[]): number => Math.round((xs.reduce((a, b) => 
 /** The machine at the reading `tick`, for the browser preview (hooks/useMachine.ts): the same at the same tick. */
 export function sampleMachine(tick: number): MachineView {
   const cores = sampleCores(tick);
-  const history = Array.from({ length: Math.min(tick + 1, 60) }, (_, k) => mean(sampleCores(tick - (Math.min(tick + 1, 60) - 1 - k))));
   const gb = 2 ** 30;
   return {
     cores,
     cpu: mean(cores),
-    history,
     memory: { used: (11.6 + 0.8 * Math.sin(tick * 0.07)) * gb, total: 16 * gb },
     swap: { used: (1.0 + 0.3 * Math.sin(tick * 0.04)) * gb, total: 2 * gb },
     load: Math.round((2.1 + 1.4 * Math.sin(tick * 0.05)) * 100) / 100,

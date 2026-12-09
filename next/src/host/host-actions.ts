@@ -180,6 +180,7 @@ export function hostActions(deps: HostActionsDeps): HostActions {
         );
       },
       setArtifactOpen: (where) => prefs.setArtifactOpen(where),
+      setMachineLook: (look) => prefs.setMachineLook(look),
       // The code editor wears Koh-Vibe's colours only once « Koh-Vibe's » was
       // picked for its background (15/11, organisms/ThemeEditor.tsx); from then on it follows
       // the tuning, until « The editor's » gives its own colours back.

@@ -77,7 +77,7 @@ async function nameC(): Promise<number> {
 const titleOfC = (m: HostMessage | undefined): string | undefined => (m?.type === 'init' ? m.snapshot.sessions.find((x) => x.id === 'c')?.title : undefined);
 
 /** Never the machine's own counters: one reading, and a count of the times it is asked for. */
-const READING: MachineView = { cores: [0.25, 0.75], cpu: 0.5, history: [0.5], memory: { used: 8, total: 16 } };
+const READING: MachineView = { cores: [0.25, 0.75], cpu: 0.5, memory: { used: 8, total: 16 } };
 let machineReads = 0;
 
 /** Never the machine's own `ps`: a fixed table, and a count of the times it is read. */

@@ -9,11 +9,11 @@
  */
 
 /** A row's kind, carried as `webviewSection`, the name it had under the native menus. */
-export const SECTIONS = ['kvnSession', 'kvnClosed', 'kvnFolder', 'kvnUnfiled', 'kvnArtifact', 'kvnArtProject', 'kvnRoutine', 'kvnProcess'] as const;
+export const SECTIONS = ['kvnSession', 'kvnClosed', 'kvnFolder', 'kvnUnfiled', 'kvnArtifact', 'kvnArtProject', 'kvnRoutine', 'kvnProcess', 'kvnMachine'] as const;
 export type Section = (typeof SECTIONS)[number];
 
 /** The icons a menu line may carry: all in the view's set (atoms/Icon.tsx) — the compiler checks it there. */
-type MenuIcon = 'chat' | 'sheet' | 'moon' | 'close' | 'unread' | 'copy' | 'resume' | 'plus' | 'doc' | 'edit' | 'palette' | 'trash' | 'external' | 'panel' | 'pin' | 'play' | 'pause' | 'term' | 'list';
+type MenuIcon = 'chat' | 'sheet' | 'moon' | 'close' | 'unread' | 'copy' | 'resume' | 'plus' | 'doc' | 'edit' | 'palette' | 'trash' | 'external' | 'panel' | 'pin' | 'play' | 'pause' | 'term' | 'list' | 'bars' | 'ring';
 
 export interface MenuItem {
   /** What the host runs (host/menus.ts `runMenu`). */
@@ -67,6 +67,9 @@ export const MENU_ITEMS: readonly MenuItem[] = [
   { id: 'process.copyCommand', section: 'kvnProcess', group: 8, icon: 'term', en: 'Copy the command', fr: 'Copier la commande' },
   { id: 'process.copyPid', section: 'kvnProcess', group: 8, icon: 'copy', en: 'Copy the pid', fr: 'Copier le pid' },
   { id: 'process.kill', section: 'kvnProcess', group: 9, icon: 'close', danger: true, en: 'Terminate…', fr: 'Terminer…' },
+  // The machine's meters, above the processes (09/12): htop's bars, or rings — the one not shown is offered.
+  { id: 'machine.rings', section: 'kvnMachine', when: ['!kvnRings'], group: 1, icon: 'ring', en: 'Show as rings', fr: 'Afficher en anneaux' },
+  { id: 'machine.bars', section: 'kvnMachine', when: ['kvnRings'], group: 1, icon: 'bars', en: 'Show as bars', fr: 'Afficher en barres' },
 ];
 
 const IDS: ReadonlySet<string> = new Set(MENU_ITEMS.map((m) => m.id));

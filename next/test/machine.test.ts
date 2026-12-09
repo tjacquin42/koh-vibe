@@ -145,10 +145,10 @@ describe('Machine: one reading of the machine, for the meters above the processe
     const { m, state } = machine();
     const v = await m.read();
     expect(state.waits).toHaveLength(1);
-    expect(v).toEqual({ cores: [0.5, 0.5], cpu: 0.5, history: [0.5], memory: { used: 8, total: 16 }, swap: { used: 1, total: 2 }, load: 1.5, claude: { cpu: 0.5, memory: 2048, processes: 1 } });
+    expect(v).toEqual({ cores: [0.5, 0.5], cpu: 0.5, memory: { used: 8, total: 16 }, swap: { used: 1, total: 2 }, load: 1.5, claude: { cpu: 0.5, memory: 2048, processes: 1 } });
   });
 
-  it('measures from one reading to the next after that, without waiting, and keeps the last ones for the curve', async () => {
+  it('measures from one reading to the next after that, without waiting', async () => {
     const { m, state, pass } = machine();
     await m.read();
     pass(2_000, [1, 0]);
@@ -156,28 +156,18 @@ describe('Machine: one reading of the machine, for the meters above the processe
     expect(state.waits).toHaveLength(1);
     expect(v.cores).toEqual([1, 0]);
     expect(v.cpu).toBe(0.5);
-    pass(2_000, [0.25, 0.25]);
-    expect((await m.read()).history).toEqual([0.5, 0.5, 0.25]);
   });
 
-  it('keeps sixty readings for the curve, no more', async () => {
-    const { m, pass } = machine();
-    for (let i = 0; i < 70; i += 1) {
-      await m.read();
-      pass(2_000, [0.1, 0.1]);
-    }
-    expect((await m.read()).history).toHaveLength(60);
-  });
-
-  it('starts the curve over after a long while unread: the tab was away, and a line across the gap would be made up', async () => {
+  it('looks twice again after a long while unread: the tab was away, and one average over all that time would say nothing of now', async () => {
     const { m, state, pass } = machine();
     await m.read();
     pass(2_000, [1, 1]);
     await m.read();
+    // A minute of an idle machine, then it is asked again.
     pass(60_000, [0, 0]);
     const v = await m.read();
     expect(state.waits).toHaveLength(2);
-    expect(v.history).toEqual([0.5]);
+    expect(v.cores).toEqual([0.5, 0.5]);
   });
 
   it('gives two who ask at once the same reading, and the one just made to who asks right after', async () => {

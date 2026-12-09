@@ -60,6 +60,9 @@ function deps(over: Partial<ActionDeps> = {}): ActionDeps {
     setArtifactOpen: async (where) => {
       calls.push(['artifactOpen', where]);
     },
+    setMachineLook: async (look) => {
+      calls.push(['machineLook', look]);
+    },
     ...over,
   };
 }
@@ -148,6 +151,11 @@ describe('settings, written through the engine’s store', () => {
     expect(s.volume).toBe(0.75);
     // Untouched fields survive: the animation was off to begin with.
     expect(s.animate).toBe(false);
+  });
+
+  it('keeps how the machine’s meters are drawn (09/12)', async () => {
+    await run({ kind: 'setting.machineLook', look: 'rings' });
+    expect(calls).toContainEqual(['machineLook', 'rings']);
   });
 
   it('keeps where artifacts open (15/11)', async () => {

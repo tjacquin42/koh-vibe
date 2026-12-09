@@ -95,6 +95,7 @@ export class SnapshotSource {
         tidy: { ask: deps.prefs.tidyAsk(), rules },
         theme: deps.prefs.theme(),
         artifactOpen: deps.artifacts.where(),
+        machineLook: deps.prefs.machineLook(),
         editor: { name: deps.editor.name, integratedBrowser },
         ...(tabs.active === undefined ? {} : { activeTab: tabs.active }),
         focused: deps.editor.focused(),

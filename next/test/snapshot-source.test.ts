@@ -54,7 +54,7 @@ afterEach(async () => {
 describe('what the editor says goes into the snapshot', () => {
   it('carries the editor’s name, tab bar and focus', async () => {
     const snap = await source({ editor: { name: 'Cursor', showTabs: () => 'none', focused: () => false } }).build();
-    expect(snap).toMatchObject({ editorTabs: 'none', focused: false, editor: { name: 'Cursor', integratedBrowser: false }, artifactOpen: 'browser', hooksInstalled: false });
+    expect(snap).toMatchObject({ editorTabs: 'none', focused: false, editor: { name: 'Cursor', integratedBrowser: false }, artifactOpen: 'browser', machineLook: 'bars', hooksInstalled: false });
   });
 });
 
