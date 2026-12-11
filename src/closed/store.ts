@@ -29,7 +29,7 @@ export async function readClosed(file: string): Promise<ClosedState> {
  */
 export function rememberClosed(file: string, entry: ClosedEntry): Promise<ClosedState> {
   return withFileQueue(file, () =>
-    commitMerged(file, 'closed', (latestRaw) => remember(toState(latestRaw), entry), serializeClosed),
+    commitMerged(file, (latestRaw) => remember(toState(latestRaw), entry), serializeClosed),
   );
 }
 

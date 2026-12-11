@@ -24,8 +24,11 @@ const { join } = require('node:path');
  *
  *   running     charts.blue    → editorInfo.foreground
  *   done_unseen charts.green
- *   idle        descriptionForeground   (the dark theme gets it at 70% of the text)
- *   stale       disabledForeground      (…and this one at 50%, hence the opacity)
+ *
+ * The two greys — `idle`, and the `ended` tone — are not the registry's: it
+ * dims its greys with an alpha channel (`#CCCCCC80`), and a dimmed grey on a
+ * near-black row reads as a dot that failed to render. They are fixed, opaque
+ * colours: see their entries below.
  *
  * One deliberate exception: `waiting` used to be `charts.yellow`, a dark gold
  * (#CCA700) that reads poorly as an alert — yet it is the only status that
@@ -35,20 +38,17 @@ const { join } = require('node:path');
  * solid dot. The two values below are opaque oranges, kept above 3:1 against
  * their respective background — the WCAG threshold for a graphical element
  * that carries meaning.
- *
- * The opacity is carried by the SVG because it is part of the color:
- * `#CCCCCC80` is an alpha channel in VSCode's registry, not a shade of grey.
  */
 const PALETTE = {
-  running: { dark: ['#59A4F9', 1], light: ['#0063D3', 1], glow: 0.56 },
-  waiting: { dark: ['#D18616', 1], light: ['#C4700E', 1], glow: 0.62 },
-  done_unseen: { dark: ['#89D185', 1], light: ['#388A34', 1], glow: 0.53 },
+  running: { dark: '#59A4F9', light: '#0063D3', glow: 0.56 },
+  waiting: { dark: '#D18616', light: '#C4700E', glow: 0.62 },
+  done_unseen: { dark: '#89D185', light: '#388A34', glow: 0.53 },
   // Full opacity, where the grey used to sit at 0.7 and 0.3. Muting a grey
   // against a near-black row is muting the only thing it had: the colours can
   // afford to be dimmed because their hue still separates them from the
   // background, and grey has no hue to fall back on. It reads as a quiet dot
   // now, rather than as one that failed to render.
-  idle: { dark: ['#B0B0B0', 1], light: ['#6B6B6B', 1], glow: 0.22 },
+  idle: { dark: '#B0B0B0', light: '#6B6B6B', glow: 0.22 },
   // Not a status but a tone: an ended conversation, or a tab nobody has woken.
   //
   // Far dimmer than `idle`, and the two must stay far apart — a closed row and
@@ -59,7 +59,7 @@ const PALETTE = {
   // Full opacity all the same, like `idle`. The dimming is carried by the
   // colour itself rather than by an alpha channel, so the dot never reads as
   // one that failed to render — the defect a 0.3 alpha produced.
-  ended: { dark: ['#5A5A5A', 1], light: ['#B6B6B6', 1], glow: 0.1 },
+  ended: { dark: '#5A5A5A', light: '#B6B6B6', glow: 0.1 },
 };
 
 /**
@@ -189,8 +189,7 @@ function ring(fill, spec, moving) {
  * added AROUND the disc, it is taken out of it. A status that does not glow
  * keeps the full 4.5 and looks exactly as it always did.
  */
-function disc([fill, opacity], glow, spec, moving) {
-  const alpha = opacity === 1 ? '' : ` fill-opacity="${opacity}"`;
+function disc(fill, glow, spec, moving) {
   // Three objects in 16 px: the core pulls in again once a ring surrounds it,
   // so each keeps some air around it.
   const radius = spec !== undefined ? 2.7 : glow > 0 ? CORE_RADIUS : RADIUS;
@@ -199,7 +198,7 @@ function disc([fill, opacity], glow, spec, moving) {
     `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}">` +
     halo(fill, glow) +
     around +
-    `<circle cx="${SIZE / 2}" cy="${SIZE / 2}" r="${radius}" fill="${fill}"${alpha}/>` +
+    `<circle cx="${SIZE / 2}" cy="${SIZE / 2}" r="${radius}" fill="${fill}"/>` +
     `</svg>\n`
   );
 }
@@ -227,6 +226,6 @@ for (const [status, themes] of Object.entries(PALETTE)) {
     const name = `${status.replace('_', '-')}-${theme}.svg`;
     writeFileSync(join(dir, name), disc(color, glow, RINGS[status], true), 'utf8');
     writeFileSync(join(stillDir, name), disc(color, glow, RINGS[status], false), 'utf8');
-    console.log(`écrit ${name} (animé et figé)`);
+    console.log(`wrote ${name} (moving and still)`);
   }
 }

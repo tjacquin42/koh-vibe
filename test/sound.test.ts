@@ -1,11 +1,14 @@
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { access } from 'node:fs/promises';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The player hands a file to `afplay`: replaced here so that no test ever
+// makes a sound, and so that what is handed over can be read.
+const { execFile } = vi.hoisted(() => ({ execFile: vi.fn() }));
+vi.mock('node:child_process', () => ({ execFile }));
+
 import { chimeFor, statusesOf } from '../src/sound/model';
-import { availableSounds, clampVolume, DEFAULT_VOLUME, NO_SOUND, playFile, playNamed, soundDirs } from '../src/sound/player';
-import { kohVibeHome } from '../src/paths';
-import { FooterTree, soundRowLabel, volumeRowLabel } from '../src/ui/footer-tree';
+import { chimePath, clampVolume, DEFAULT_VOLUME, playChime } from '../src/sound/player';
 import type { Session, Status } from '../src/events/types';
 
 const ROOT = join(__dirname, '..');
@@ -31,6 +34,14 @@ describe('chimeFor', () => {
     // step would become background noise, and so a dead signal.
     expect(chimeFor(at(['s1', 'running']), at(['s1', 'idle']))).toBeUndefined();
     expect(chimeFor(at(['s1', 'waiting']), at(['s1', 'running']))).toBeUndefined();
+  });
+
+  it('does not chime for a conversation marked unread by hand — nothing happened in it (19/11)', () => {
+    const marked = new Map([['s1', { ...session('s1', 'done_unseen'), markedUnread: true as const }]]);
+    expect(chimeFor(at(['s1', 'idle']), statusesOf(marked))).toBeUndefined();
+    // Then it really finishes: that one rings.
+    expect(chimeFor(statusesOf(marked), at(['s1', 'running']))).toBeUndefined();
+    expect(chimeFor(at(['s1', 'running']), at(['s1', 'done_unseen']))).toEqual({ event: 'done', sessionId: 's1' });
   });
 
   it('does not chime when nothing changes', () => {
@@ -59,49 +70,20 @@ describe('chimeFor', () => {
   });
 });
 
-describe('availableSounds', () => {
-  const seeded = (files: string[]): string => {
-    const dir = mkdtempSync(join(tmpdir(), 'koh-sons-'));
-    for (const f of files) writeFileSync(join(dir, f), '', 'utf8');
-    return dir;
-  };
-
-  it('lists the playable sounds, without extension and sorted', async () => {
-    const dir = seeded(['Ping.aiff', 'Basso.wav', 'Glass.m4a', 'notes.txt', 'doc.pdf']);
-    expect((await availableSounds([dir])).map((s) => s.name)).toEqual(['Basso', 'Glass', 'Ping']);
-    rmSync(dir, { recursive: true, force: true });
+describe('the two chimes, shipped with the extension', () => {
+  it('sit under the package, one per event', () => {
+    expect(chimePath('/ext', 'waiting')).toBe(join('/ext', 'resources', 'sounds', 'Attente.wav'));
+    expect(chimePath('/ext', 'done')).toBe(join('/ext', 'resources', 'sounds', 'Fin.wav'));
   });
 
-  it('merges several folders: the system one and the user\'s own', async () => {
-    const systeme = seeded(['Ping.aiff']);
-    const perso = seeded(['MonSon.wav']);
-    expect((await availableSounds([systeme, perso])).map((s) => s.name)).toEqual(['MonSon', 'Ping']);
-    rmSync(systeme, { recursive: true, force: true });
-    rmSync(perso, { recursive: true, force: true });
-  });
-
-  it('on a name clash, keeps the one from the first folder — the system one', async () => {
-    // A personal file must not silently replace a sound the user believes
-    // they know.
-    const systeme = seeded(['Ping.aiff']);
-    const perso = seeded(['Ping.wav']);
-    const found = await availableSounds([systeme, perso]);
-    expect(found).toHaveLength(1);
-    expect(found[0]?.path).toBe(join(systeme, 'Ping.aiff'));
-    rmSync(systeme, { recursive: true, force: true });
-    rmSync(perso, { recursive: true, force: true });
-  });
-
-  it('ignores an absent folder without losing the others', async () => {
-    const dir = seeded(['Ping.aiff']);
-    expect((await availableSounds(['/dossier/absent', dir])).map((s) => s.name)).toEqual(['Ping']);
-    rmSync(dir, { recursive: true, force: true });
-  });
-
-  it('finds real sounds on this machine', async () => {
-    // A real-world anchor: if macOS moved its sounds, a hardcoded list
-    // would not catch it.
-    expect((await availableSounds(soundDirs(kohVibeHome(), ROOT))).length).toBeGreaterThan(0);
+  // The test that really counts: a chime naming a file the package does not
+  // carry plays nothing, and the user would have no reason to suspect the
+  // package rather than their speakers.
+  it('name files the package really carries', async () => {
+    for (const event of ['waiting', 'done'] as const) {
+      const file = chimePath(ROOT, event);
+      await expect(access(file), file).resolves.toBeUndefined();
+    }
   });
 });
 
@@ -121,100 +103,35 @@ describe('clampVolume', () => {
   });
 });
 
-describe('playback', () => {
-  it('launches nothing when no sound is chosen', async () => {
-    await expect(playNamed(NO_SOUND, 0.5, [])).resolves.toBeUndefined();
+describe('playChime', () => {
+  // Braces on purpose: `mockReset()` returns the mock, and a function returned
+  // from `beforeEach` is taken for a cleanup hook — it would be called, with
+  // no argument, after each test.
+  beforeEach(() => {
+    execFile.mockReset();
   });
 
-  it('does not throw on an unknown sound', async () => {
-    await expect(playNamed('SonQuiNExistePas', 0.5, ['/dossier/absent'])).resolves.toBeUndefined();
+  it('hands the chime of the event to afplay, at the given volume and never through a shell', () => {
+    playChime('/ext', 'waiting', 0.4);
+    expect(execFile).toHaveBeenCalledTimes(1);
+    expect(execFile.mock.calls[0]?.slice(0, 2)).toEqual(['/usr/bin/afplay', ['-v', '0.4', chimePath('/ext', 'waiting')]]);
+    playChime('/ext', 'done', 1);
+    expect(execFile.mock.calls[1]?.[1]).toEqual(['-v', '1', chimePath('/ext', 'done')]);
   });
 
-  it('does not throw on a nonexistent file', () => {
-    expect(() => playFile('/dossier/absent/rien.aiff', 0.5)).not.toThrow();
-  });
-});
-
-describe('footer labels', () => {
-  it('state the current status rather than a vague invitation', () => {
-    expect(soundRowLabel('waiting', 'Ping')).toBe("Waiting sound: Ping");
-    expect(soundRowLabel('done', NO_SOUND)).toBe('Finished sound: none');
-    expect(volumeRowLabel(0.5)).toBe('Volume: 50 %');
-    expect(volumeRowLabel(0)).toBe('Volume: 0 %');
-  });
-});
-
-describe('FooterTree — the view pinned at the bottom', () => {
-  const footer = (): FooterTree => {
-    const f = new FooterTree();
-    f.setSound({ waiting: 'Ping', done: 'Glass', volume: 0.4 });
-    return f;
-  };
-
-  it('exposes the list settings and the sound ones, and nothing else — usage has its own view', () => {
-    expect(footer().getChildren().map((n) => n.kind)).toEqual([
-      'toggle', 'toggle', 'toggle', 'tabs', 'sound', 'sound', 'volume', 'library',
-    ]);
+  it('launches nothing at volume zero: silence needs no process', () => {
+    playChime('/ext', 'done', 0);
+    expect(execFile).not.toHaveBeenCalled();
   });
 
-  it('makes every row clickable, to its own command', () => {
-    const f = footer();
-    expect(f.getChildren().map((n) => f.getTreeItem(n).command?.command)).toEqual([
-      'kohVibe.toggleSetting',
-      'kohVibe.toggleSetting',
-      'kohVibe.toggleSetting',
-      'kohVibe.chooseTabs',
-      'kohVibe.chooseSound',
-      'kohVibe.chooseSound',
-      'kohVibe.chooseVolume',
-      'kohVibe.installSounds',
-    ]);
+  it('plays at the default volume when the setting is nonsense, rather than not at all', () => {
+    playChime('/ext', 'done', Number.NaN);
+    expect(execFile.mock.calls[0]?.[1]).toEqual(['-v', String(DEFAULT_VOLUME), chimePath('/ext', 'done')]);
   });
 
-  it('the library row toggles between installing and removing', () => {
-    // The same row states the status AND the action: offering « install »
-    // while the library is already there would send someone looking for a
-    // second copy.
-    const f = footer();
-    f.setLibrary(100);
-    const row = f.getChildren().find((n) => n.kind === 'library')!;
-    expect(f.getTreeItem(row).label).toBe('Sound library: 100 sounds');
-    expect(f.getTreeItem(row).command?.command).toBe('kohVibe.removeSounds');
-  });
-
-  it('tells the command which event it is about', () => {
-    const f = footer();
-    const [, , , , waiting, done] = f.getChildren();
-    expect(f.getTreeItem(waiting!).command?.arguments).toEqual(['waiting']);
-    expect(f.getTreeItem(done!).command?.arguments).toEqual(['done']);
-  });
-
-  it('gives an explicit color to every dot, as everywhere else', () => {
-    const f = footer();
-    for (const node of f.getChildren()) {
-      const icon = f.getTreeItem(node).iconPath as { color?: { id: string } };
-      expect(icon.color?.id).toBeTruthy();
-    }
-  });
-
-  it('has no children at all: it is a list, not a tree', () => {
-    const f = footer();
-    for (const node of f.getChildren()) expect(f.getChildren(node)).toEqual([]);
-  });
-
-  it('reports nothing when nothing has changed', () => {
-    // Same rule as the sessions tree: the render runs every two seconds,
-    // and reporting for nothing would sweep the tooltip out from under
-    // the mouse.
-    const f = new FooterTree();
-    f.setSound({ waiting: 'Ping', done: '', volume: 0.5 });
-    let heard = 0;
-    f.onDidChangeTreeData(() => {
-      heard += 1;
-    });
-    for (let i = 0; i < 5; i++) f.setSound({ waiting: 'Ping', done: '', volume: 0.5 });
-    expect(heard).toBe(0);
-    f.setSound({ waiting: 'Glass', done: '', volume: 0.5 });
-    expect(heard).toBe(1);
+  it('never throws when afplay fails: a missed chime is not worth an error', () => {
+    execFile.mockImplementation((_file: string, _args: string[], done: (err: Error | null) => void) => done(new Error('no audio device')));
+    expect(() => playChime('/ext', 'waiting', 0.5)).not.toThrow();
+    expect(execFile).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
-import { isRecord, nonEmptyString } from '../lib/json';
+import { isRecord, nonEmptyString, parseRecord } from '../lib/json';
 import { claudeConfigFile } from '../paths';
 import { readAccessToken } from '../usage/oauth';
-import { send, type Send } from './request';
+import type { Send } from './request';
 
 /**
  * Who Koh-Vibe talks to claude.ai as: the token Claude Code keeps in the
@@ -18,13 +18,8 @@ export interface Credentials {
 
 /** The organization in Claude Code's global configuration, or `undefined` for anything else. */
 export function organizationOf(raw: string): string | undefined {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-  if (!isRecord(parsed)) return undefined;
+  const parsed = parseRecord(raw);
+  if (parsed === undefined) return undefined;
   const account = parsed['oauthAccount'];
   return isRecord(account) ? nonEmptyString(account['organizationUuid']) : undefined;
 }
@@ -61,5 +56,3 @@ export interface CloudDeps {
   send: Send;
   credentials: () => Promise<Credentials | undefined>;
 }
-
-export const CLOUD: CloudDeps = { send, credentials: () => readCredentials() };

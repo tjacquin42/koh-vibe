@@ -1,8 +1,9 @@
-import { execFile } from 'node:child_process';
 import type { Session } from '../events/types';
 import { isValidSessionId } from '../events/parse';
+import { execText } from '../lib/exec';
 import { isRecord } from '../lib/json';
 import { blankSession } from '../store/blank';
+import { resumed } from '../store/open';
 import { CLAUDE_PANEL_VIEW_TYPE } from './panel';
 
 /** A Claude Code panel as the editor persisted it: which conversation, under which title. */
@@ -93,20 +94,12 @@ export function readEditorMemento(stateDb: string): Promise<string | undefined> 
  * extension's global state (`claude/listed.ts`). Keys come from this code,
  * never from the outside, and are checked all the same before they meet SQL.
  */
-export function readStateItem(stateDb: string, key: string): Promise<string | undefined> {
-  if (!/^[A-Za-z0-9./_-]+$/.test(key)) return Promise.resolve(undefined);
-  return new Promise((resolve) => {
-    execFile(
-      '/usr/bin/sqlite3',
-      ['-readonly', stateDb, `select value from ItemTable where key='${key}'`],
-      { maxBuffer: 64 * 1024 * 1024 },
-      (err, stdout) => {
-        if (err) return resolve(undefined);
-        const value = stdout.replace(/\n$/, '');
-        resolve(value.length > 0 ? value : undefined);
-      },
-    );
-  });
+export async function readStateItem(stateDb: string, key: string): Promise<string | undefined> {
+  if (!/^[A-Za-z0-9./_-]+$/.test(key)) return undefined;
+  const { ok, stdout } = await execText('/usr/bin/sqlite3', ['-readonly', stateDb, `select value from ItemTable where key='${key}'`], { maxBuffer: 64 * 1024 * 1024 });
+  if (!ok) return undefined;
+  const value = stdout.replace(/\n$/, '');
+  return value.length > 0 ? value : undefined;
 }
 
 /**
@@ -138,10 +131,28 @@ export function shownSession(onDisk: Session | undefined, restored: Session | un
   if (restored === undefined) return onDisk;
   if (onDisk === undefined) return restored;
   if (onDisk.endedAt === undefined) return onDisk;
-  const { endedAt: _over, ...rest } = onDisk;
-  const next: Session = { ...rest, status: 'idle', dormant: true };
+  const next: Session = { ...resumed(onDisk), dormant: true };
   if (next.title === undefined && restored.title !== undefined) next.title = restored.title;
   return next;
+}
+
+/**
+ * The conversation a gesture on its TAB acts on — the moon, the trash.
+ *
+ * The row's rule first, because it says whether the tab is still dormant: an
+ * open state file wins over this window's memory of a restored tab, which is
+ * only as fresh as the last stock taken — and nothing takes one when a tab
+ * merely starts working. Read first, that memory closed a conversation at
+ * work without the question asked of every other one.
+ *
+ * While the tab IS dormant, the restored tab itself answers, not the row.
+ * The row wears the status the file ended on, and nothing runs behind a tab
+ * nobody has woken: there is nothing to confirm. And the tab sits in this
+ * window, wherever the file says the conversation last worked.
+ */
+export function tabSession(onDisk: Session | undefined, restored: Session | undefined): Session | undefined {
+  const row = shownSession(onDisk, restored);
+  return row?.dormant === true ? restored : row;
 }
 
 /**

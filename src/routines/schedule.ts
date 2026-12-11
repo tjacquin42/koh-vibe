@@ -4,7 +4,7 @@ import type { Routine } from './model';
 /** Where a routine sits in the view: by when it runs next, then the ones that will not run on their own. */
 export type RoutineGroup = 'today' | 'tomorrow' | 'week' | 'later' | 'paused';
 
-export const ROUTINE_GROUPS: readonly RoutineGroup[] = ['today', 'tomorrow', 'week', 'later', 'paused'];
+const ROUTINE_GROUPS: readonly RoutineGroup[] = ['today', 'tomorrow', 'week', 'later', 'paused'];
 
 export function groupOf(r: Routine, now: number): RoutineGroup {
   // Before any date: the server keeps a `next_run_at` on a paused routine, a
@@ -41,7 +41,9 @@ export function sectionsOf(routines: readonly Routine[], now: number): RoutineSe
   const byGroup = new Map<RoutineGroup, Routine[]>();
   for (const r of routines) {
     const group = groupOf(r, now);
-    byGroup.set(group, [...(byGroup.get(group) ?? []), r]);
+    const held = byGroup.get(group);
+    if (held === undefined) byGroup.set(group, [r]);
+    else held.push(r);
   }
   const sections: RoutineSection[] = [];
   for (const group of ROUTINE_GROUPS) {

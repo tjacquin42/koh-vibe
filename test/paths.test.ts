@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { artifactsFile, claudeConfigFile, claudeHome, claudeSessionsDir, closedFile, groupsFile, kohVibeHome, routinesFile, spoolDirs, statusFile, usageFile } from '../src/paths';
+import { artifactsFile, claudeConfigFile, claudeHome, claudeSessionsDir, claudeSettingsFile, closedFile, groupsFile, kohVibeHome, routinesFile, spoolDirs, usageFile } from '../src/paths';
 
 describe('paths', () => {
   it('uses KOH_VIBE_HOME when it is set', () => {
@@ -26,13 +26,17 @@ describe('paths', () => {
     expect(closedFile('/home/x/.koh-vibe')).toBe('/home/x/.koh-vibe/closed.json');
   });
 
-  it('puts the statusline snapshot and the usage cache at the root too', () => {
-    expect(statusFile('/home/x/.koh-vibe')).toBe('/home/x/.koh-vibe/status.json');
+  it('puts the usage cache at the root too', () => {
     expect(usageFile('/home/x/.koh-vibe')).toBe('/home/x/.koh-vibe/usage.json');
   });
 });
 
 describe('claude paths', () => {
+  it('finds Claude Code’s settings where Claude Code reads them: under its configuration root, relocated or not', () => {
+    expect(claudeSettingsFile({ HOME: '/home/x' })).toBe('/home/x/.claude/settings.json');
+    expect(claudeSettingsFile({ HOME: '/home/x', CLAUDE_CONFIG_DIR: '/elsewhere' })).toBe('/elsewhere/settings.json');
+  });
+
   it('honours CLAUDE_CONFIG_DIR, the variable Claude Code itself reads', () => {
     expect(claudeHome({ CLAUDE_CONFIG_DIR: '/tmp/claude', HOME: '/Users/x' })).toBe('/tmp/claude');
   });

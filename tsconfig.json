@@ -1,19 +1,28 @@
 {
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // Type-checks the engine, the classic views and their tests — and emits
+  // nothing: what ships is bundled from these sources by esbuild
+  // (next/scripts/build.mjs), never compiled file by file.
+  //
+  // `test` is here on purpose. It used to live in a second configuration that
+  // "only" skipped the emit, and "not compiled" had turned into "not checked":
+  // a test fixture survived a type change without anything flagging it.
+  //
+  // `vitest.config.ts` stays out: it is an ES module, and this configuration
+  // resolves modules the CommonJS way, like the bundle the editor loads.
   "compilerOptions": {
     "target": "ES2022",
     "module": "CommonJS",
     "moduleResolution": "Node10",
     "lib": ["ES2022"],
-    "outDir": "out",
-    "rootDir": "src",
+    "noEmit": true,
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "sourceMap": true,
     "skipLibCheck": true
   },
-  "include": ["src"]
+  "include": ["src", "test"]
 }

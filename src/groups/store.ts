@@ -15,11 +15,10 @@ export async function readGroups(file: string): Promise<GroupsState> {
  * history (closed/store.ts):
  * 1. `withFileQueue`: two calls on the same file from THIS process never race against each
  *    other.
- * 2. `commitMerged` always re-reads right before renaming, on every merge round, with no
- *    exception; if the file has changed since the merge (ANOTHER window wrote in the
- *    meantime), the merge is replayed from the new content rather than overwriting that
- *    change — the last round merging and writing the freshest state without re-reading once
- *    more.
+ * 2. `commitMerged` re-reads right before renaming; if the file has changed since the merge
+ *    (ANOTHER window wrote in the meantime), the merge is replayed from the new content
+ *    rather than overwriting that change. It holds no lock, so a write landing between that
+ *    check and the rename is still lost — see `commitMerged` for the two interleavings.
  */
 export function updateGroups(
   file: string,
@@ -34,34 +33,35 @@ async function updateGroupsOnce(
 ): Promise<GroupsState> {
   const before = toState(await readRaw(file));
   const after = await fn(before);
-  return commitMerged(file, 'groups', (latestRaw) => merge(latestRaw, before, after), serializeGroups);
+  return commitMerged(file, (latestRaw) => merge(latestRaw, before, after), serializeGroups);
 }
 
 function merge(latestRaw: string | undefined, before: GroupsState, after: GroupsState): GroupsState {
   const latest = toState(latestRaw);
   const groups = mergeGroups(latest.groups, before.groups, after.groups);
+  // Its own order of artifacts is merged below, never taken as is.
+  const { artifactOrder: _ours, ...rest } = after;
   return {
-    ...after,
+    ...rest,
     groups,
-    assignments: mergeAssignments(latest.assignments, before.assignments, after.assignments),
-    sessionOrder: mergeSessionOrder(latest.sessionOrder, before.sessionOrder, after.sessionOrder),
-    // Same rule, same reason as the assignments, and once per event: setting
-    // the "done" sound of ONE conversation must not erase either its
-    // "waiting" sound, or the one another window has just set on a
-    // different one.
-    sessionSounds: {
-      waiting: mergeAssignments(latest.sessionSounds.waiting, before.sessionSounds.waiting, after.sessionSounds.waiting),
-      done: mergeAssignments(latest.sessionSounds.done, before.sessionSounds.done, after.sessionSounds.done),
-    },
+    assignments: mergeKeyed(latest.assignments, before.assignments, after.assignments, (was, groupId) => was === groupId),
+    sessionOrder: mergeKeyed(latest.sessionOrder, before.sessionOrder, after.sessionOrder, sameIds),
     artifacts: mergeArtifacts(latest.artifacts, before.artifacts, after.artifacts, groups),
+    ...artifactOrderOf(mergeKeyed(latest.artifactOrder ?? {}, before.artifactOrder ?? {}, after.artifactOrder ?? {}, sameIds), groups),
   };
 }
 
+/** The artifacts' orders, merged folder by folder like the sessions' (21/11): none for a folder gone, and no field at all when empty. */
+function artifactOrderOf(orders: Record<string, readonly string[]>, groups: readonly Group[]): { artifactOrder?: Record<string, readonly string[]> } {
+  const known = new Set(groups.map((g) => g.id));
+  const kept = Object.fromEntries(Object.entries(orders).filter(([id]) => known.has(id)));
+  return Object.keys(kept).length === 0 ? {} : { artifactOrder: kept };
+}
+
 /**
- * Same three-way rule as the assignments, slug by slug: what our edit changed
- * is ours, the rest comes from the freshest state. An artifact whose folder
- * another window has just deleted is dropped rather than left pointing at
- * nothing.
+ * Same three-way rule as the assignments, slug by slug. An artifact whose
+ * folder another window has just deleted is dropped rather than left pointing
+ * at nothing.
  */
 function mergeArtifacts(
   latest: GroupsState['artifacts'],
@@ -69,21 +69,38 @@ function mergeArtifacts(
   after: GroupsState['artifacts'],
   groups: readonly Group[],
 ): Record<string, FiledArtifact> {
-  const out: Record<string, FiledArtifact> = { ...latest };
-  for (const [slug, filed] of Object.entries(after)) {
-    const was = before[slug];
-    if (was === undefined || was.group !== filed.group || was.title !== filed.title) {
-      // Deleted and set again, so a move lands at the end of its folder.
-      delete out[slug];
-      out[slug] = filed;
-    }
-  }
-  for (const slug of Object.keys(before)) {
-    if (after[slug] === undefined) delete out[slug];
-  }
+  const out = mergeKeyed(latest, before, after, (was, filed) => was?.group === filed.group && was.title === filed.title);
   const known = new Set(groups.map((g) => g.id));
   for (const [slug, filed] of Object.entries(out)) {
     if (!known.has(filed.group)) delete out[slug];
+  }
+  return out;
+}
+
+/**
+ * The three-way rule every keyed record of the file follows, entry by entry
+ * and never in bulk — filing into one folder must not erase the order another
+ * window has just set in a different one: what our edit
+ * changed — `same` says whether an entry did not — is ours, what it did not
+ * comes from the freshest state `latest`, and what we removed stays removed.
+ * A changed entry is deleted and set again, so that it lands at the end of
+ * the record: the artifacts' order within a folder is the order of their keys.
+ */
+function mergeKeyed<V>(
+  latest: Readonly<Record<string, V>>,
+  before: Readonly<Record<string, V>>,
+  after: Readonly<Record<string, V>>,
+  same: (was: V | undefined, now: V) => boolean,
+): Record<string, V> {
+  const out: Record<string, V> = { ...latest };
+  for (const [key, value] of Object.entries(after)) {
+    if (!same(before[key], value)) {
+      delete out[key];
+      out[key] = value;
+    }
+  }
+  for (const key of Object.keys(before)) {
+    if (after[key] === undefined) delete out[key];
   }
   return out;
 }
@@ -92,18 +109,15 @@ function toState(raw: string | undefined): GroupsState {
   return raw === undefined ? emptyGroups() : parseGroups(raw);
 }
 
-/** Order is not part of it: it gets recalculated at the end of the merge. */
+/**
+ * What a folder carries and a window can modify. `order` is deliberately NOT
+ * here: it is positional, not an attribute — listing it would make every
+ * folder of a reorder count as edited, and `applyEdit` would then push OUR
+ * name over a rename another window had just made. Where the sequence goes is
+ * decided by `sequence()` below.
+ */
 function sameAttributes(a: Group, b: Group): boolean {
-  return (
-    a.name === b.name &&
-    // `order` is deliberately NOT here. It is positional, not an attribute:
-    // listing it would make every folder of a reorder count as edited, and
-    // `applyEdit` would then push OUR name over a rename another window had
-    // just made. Where the sequence goes is decided by `sequence()` below.
-    a.color === b.color &&
-    a.soundWaiting === b.soundWaiting &&
-    a.soundDone === b.soundDone
-  );
+  return a.name === b.name && a.color === b.color;
 }
 
 /**
@@ -113,11 +127,9 @@ function sameAttributes(a: Group, b: Group): boolean {
  * leave a dead key behind.
  */
 function applyEdit(target: Group, edit: Group): Group {
-  const { color: _color, soundWaiting: _waiting, soundDone: _done, ...rest } = target;
+  const { color: _color, ...rest } = target;
   const merged: Group = { ...rest, name: edit.name };
   if (edit.color !== undefined) merged.color = edit.color;
-  if (edit.soundWaiting !== undefined) merged.soundWaiting = edit.soundWaiting;
-  if (edit.soundDone !== undefined) merged.soundDone = edit.soundDone;
   return merged;
 }
 
@@ -166,47 +178,7 @@ function sequence(merged: readonly Group[], before: readonly Group[], after: rea
   return [...merged].sort((a, b) => at(a) - at(b));
 }
 
-/**
- * Merges orders folder by folder, never in bulk: filing into ONE'S OWN
- * folder must not erase the order another window has just set in a
- * DIFFERENT one. Taking `after.sessionOrder` as is, as the first version
- * did, overwrote everything else — the same defect as the color lost by
- * mergeGroups, one field over.
- *
- * An order we did not touch comes back from `latest` (the freshest state);
- * the one we changed is ours; the one we emptied disappears.
- */
-function mergeSessionOrder(
-  latest: Readonly<Record<string, readonly string[]>>,
-  before: Readonly<Record<string, readonly string[]>>,
-  after: Readonly<Record<string, readonly string[]>>,
-): Record<string, readonly string[]> {
-  const out: Record<string, readonly string[]> = { ...latest };
-  for (const [key, ids] of Object.entries(after)) {
-    if (!sameIds(before[key], ids)) out[key] = ids;
-  }
-  for (const key of Object.keys(before)) {
-    if (after[key] === undefined) delete out[key];
-  }
-  return out;
-}
-
 function sameIds(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
   if (a === undefined || b === undefined) return a === b;
   return a.length === b.length && a.every((id, i) => id === b[i]);
-}
-
-function mergeAssignments(
-  latest: Readonly<Record<string, string>>,
-  before: Readonly<Record<string, string>>,
-  after: Readonly<Record<string, string>>,
-): Record<string, string> {
-  const out: Record<string, string> = { ...latest };
-  for (const [sessionId, groupId] of Object.entries(after)) {
-    if (before[sessionId] !== groupId) out[sessionId] = groupId;
-  }
-  for (const sessionId of Object.keys(before)) {
-    if (after[sessionId] === undefined) delete out[sessionId];
-  }
-  return out;
 }

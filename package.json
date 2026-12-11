@@ -15,9 +15,21 @@
   "galleryBanner": { "color": "#0D1114", "theme": "dark" },
   "packageManager": "pnpm@10.25.0",
   "l10n": "./l10n",
-  "main": "./out/extension.js",
-  "activationEvents": ["onStartupFinished"],
+  "main": "./out/main.js",
+  "activationEvents": ["onStartupFinished", "onWebviewPanel:kohVibeNext.cockpit"],
   "contributes": {
+    "configuration": {
+      "title": "Koh-Vibe",
+      "properties": {
+        "kohVibe.interface": {
+          "type": "string",
+          "enum": ["new", "classic"],
+          "default": "new",
+          "enumDescriptions": ["%config.kohVibe.interface.new%", "%config.kohVibe.interface.classic%"],
+          "markdownDescription": "%config.kohVibe.interface.description%"
+        }
+      }
+    },
     "viewsContainers": {
       "activitybar": [
         { "id": "koh-vibe", "title": "Koh-Vibe", "icon": "resources/logo-mono.svg" }
@@ -25,19 +37,22 @@
     },
     "views": {
       "koh-vibe": [
-        { "id": "kohVibe.sessions", "name": "%view.kohVibe.sessions.name%", "icon": "resources/logo-mono.svg", "initialSize": 20 },
-        { "id": "kohVibe.usage", "name": "%view.kohVibe.usage.name%", "type": "webview", "icon": "resources/logo-mono.svg", "initialSize": 3 },
-        { "id": "kohVibe.artifacts", "name": "%view.kohVibe.artifacts.name%", "icon": "resources/logo-mono.svg", "initialSize": 5, "visibility": "collapsed" },
-        { "id": "kohVibe.routines", "name": "%view.kohVibe.routines.name%", "icon": "resources/logo-mono.svg", "initialSize": 5, "visibility": "collapsed" },
-        { "id": "kohVibe.processes", "name": "%view.kohVibe.processes.name%", "icon": "resources/logo-mono.svg", "initialSize": 5, "visibility": "collapsed" },
-        { "id": "kohVibe.closed", "name": "%view.kohVibe.closed.name%", "icon": "resources/logo-mono.svg", "initialSize": 5, "visibility": "collapsed" },
-        { "id": "kohVibe.settings", "name": "%view.kohVibe.settings.name%", "icon": "resources/logo-mono.svg", "initialSize": 4 }
+        { "id": "kohVibe.sessions", "name": "%view.kohVibe.sessions.name%", "icon": "resources/logo-mono.svg", "initialSize": 20, "when": "config.kohVibe.interface == 'classic'" },
+        { "id": "kohVibe.usage", "name": "%view.kohVibe.usage.name%", "type": "webview", "icon": "resources/logo-mono.svg", "initialSize": 3, "when": "config.kohVibe.interface == 'classic'" },
+        { "id": "kohVibe.artifacts", "name": "%view.kohVibe.artifacts.name%", "icon": "resources/logo-mono.svg", "initialSize": 5, "visibility": "collapsed", "when": "config.kohVibe.interface == 'classic'" },
+        { "id": "kohVibe.routines", "name": "%view.kohVibe.routines.name%", "icon": "resources/logo-mono.svg", "initialSize": 5, "visibility": "collapsed", "when": "config.kohVibe.interface == 'classic'" },
+        { "id": "kohVibe.processes", "name": "%view.kohVibe.processes.name%", "icon": "resources/logo-mono.svg", "initialSize": 5, "visibility": "collapsed", "when": "config.kohVibe.interface == 'classic'" },
+        { "id": "kohVibe.closed", "name": "%view.kohVibe.closed.name%", "icon": "resources/logo-mono.svg", "initialSize": 5, "visibility": "collapsed", "when": "config.kohVibe.interface == 'classic'" },
+        { "id": "kohVibe.settings", "name": "%view.kohVibe.settings.name%", "icon": "resources/logo-mono.svg", "initialSize": 4, "when": "config.kohVibe.interface == 'classic'" },
+        { "id": "kohVibeNext.sidebar", "name": "%view.kohVibeNext.sidebar.name%", "type": "webview", "icon": "resources/logo-mono.svg", "when": "config.kohVibe.interface != 'classic'" }
       ]
     },
     "commands": [
       { "command": "kohVibe.refresh", "title": "%command.kohVibe.refresh.title%", "category": "Koh-Vibe", "icon": "$(refresh)" },
       { "command": "kohVibe.rescanning", "title": "%command.kohVibe.rescanning.title%", "category": "Koh-Vibe", "icon": "$(sync~spin)", "enablement": "false" },
       { "command": "kohVibe.focusSession", "title": "%command.kohVibe.focusSession.title%", "category": "Koh-Vibe" },
+      { "command": "kohVibe.focusSessionById", "title": "%command.kohVibe.focusSessionById.title%", "category": "Koh-Vibe" },
+      { "command": "kohVibe.markUnread", "title": "%command.kohVibe.markUnread.title%", "category": "Koh-Vibe" },
       { "command": "kohVibe.reopenSession", "title": "%command.kohVibe.reopenSession.title%", "category": "Koh-Vibe" },
       { "command": "kohVibe.toggleSetting", "title": "%command.kohVibe.toggleSetting.title%", "category": "Koh-Vibe" },
       { "command": "kohVibe.installHooks", "title": "%command.kohVibe.installHooks.title%", "category": "Koh-Vibe" },
@@ -50,17 +65,8 @@
       { "command": "kohVibe.renameGroup", "title": "%command.kohVibe.renameGroup.title%", "category": "Koh-Vibe" },
       { "command": "kohVibe.colorGroup", "title": "%command.kohVibe.colorGroup.title%", "category": "Koh-Vibe" },
       { "command": "kohVibe.deleteGroup", "title": "%command.kohVibe.deleteGroup.title%", "category": "Koh-Vibe" },
-      { "command": "kohVibe.chooseSound", "title": "%command.kohVibe.chooseSound.title%", "category": "Koh-Vibe" },
       { "command": "kohVibe.chooseVolume", "title": "%command.kohVibe.chooseVolume.title%", "category": "Koh-Vibe" },
       { "command": "kohVibe.chooseTabs", "title": "%command.kohVibe.chooseTabs.title%", "category": "Koh-Vibe" },
-      { "command": "kohVibe.installSounds", "title": "%command.kohVibe.installSounds.title%", "category": "Koh-Vibe" },
-      { "command": "kohVibe.removeSounds", "title": "%command.kohVibe.removeSounds.title%", "category": "Koh-Vibe" },
-      { "command": "kohVibe.offerSounds", "title": "%command.kohVibe.offerSounds.title%", "category": "Koh-Vibe" },
-      { "command": "kohVibe.replaySound", "title": "%command.kohVibe.replaySound.title%", "category": "Koh-Vibe" },
-      { "command": "kohVibe.soundGroup.waiting", "title": "%command.kohVibe.soundGroup.waiting.title%", "category": "Koh-Vibe" },
-      { "command": "kohVibe.soundGroup.done", "title": "%command.kohVibe.soundGroup.done.title%", "category": "Koh-Vibe" },
-      { "command": "kohVibe.soundSession.waiting", "title": "%command.kohVibe.soundSession.waiting.title%", "category": "Koh-Vibe" },
-      { "command": "kohVibe.soundSession.done", "title": "%command.kohVibe.soundSession.done.title%", "category": "Koh-Vibe" },
       { "command": "kohVibe.copySessionId", "title": "%command.kohVibe.copySessionId.title%", "category": "Koh-Vibe" },
       { "command": "kohVibe.copyProcessPid", "title": "%command.kohVibe.copyProcessPid.title%", "category": "Koh-Vibe" },
       { "command": "kohVibe.copyProcessCommand", "title": "%command.kohVibe.copyProcessCommand.title%", "category": "Koh-Vibe" },
@@ -85,10 +91,10 @@
       { "command": "kohVibe.fileArtifactInFolder", "title": "%command.kohVibe.fileArtifactInFolder.title%", "category": "Koh-Vibe" },
       { "command": "kohVibe.unfileFolderArtifact", "title": "%command.kohVibe.unfileFolderArtifact.title%", "category": "Koh-Vibe", "icon": "$(close)" },
       { "command": "kohVibe.searchSessions", "title": "%command.kohVibe.searchSessions.title%", "category": "Koh-Vibe", "icon": "$(search)" },
-      { "command": "kohVibe.renameArtifactProject", "title": "%command.kohVibe.renameArtifactProject.title%", "category": "Koh-Vibe" }
-    ],
-    "keybindings": [
-      { "command": "kohVibe.replaySound", "key": "right", "when": "kohVibe.pickingSound && inQuickOpen" }
+      { "command": "kohVibe.renameArtifactProject", "title": "%command.kohVibe.renameArtifactProject.title%", "category": "Koh-Vibe" },
+      { "command": "kohVibe.switchInterface", "title": "%command.kohVibe.switchInterface.title%", "category": "Koh-Vibe" },
+      { "command": "kohVibeNext.openCockpit", "title": "%command.kohVibeNext.openCockpit.title%", "category": "Koh-Vibe" },
+      { "command": "kohVibeNext.reload", "title": "%command.kohVibeNext.reload.title%", "category": "Koh-Vibe" }
     ],
     "menus": {
       "view/title": [
@@ -107,8 +113,6 @@
         { "command": "kohVibe.openFolderRules", "when": "view == kohVibe.sessions && viewItem == group", "group": "rules@2" },
         { "command": "kohVibe.renameGroup", "when": "view == kohVibe.sessions && viewItem == group" },
         { "command": "kohVibe.colorGroup", "when": "view == kohVibe.sessions && viewItem == group" },
-        { "command": "kohVibe.soundGroup.waiting", "when": "view == kohVibe.sessions && viewItem == group", "group": "son@1" },
-        { "command": "kohVibe.soundGroup.done", "when": "view == kohVibe.sessions && viewItem == group", "group": "son@2" },
         { "command": "kohVibe.deleteGroup", "when": "view == kohVibe.sessions && viewItem == group", "group": "zzz@1" },
         { "command": "kohVibe.copyProcessCommand", "when": "(view == kohVibe.sessions || view == kohVibe.processes) && viewItem =~ /^(process|orphan)/", "group": "copy@1" },
         { "command": "kohVibe.copyProcessPid", "when": "(view == kohVibe.sessions || view == kohVibe.processes) && viewItem =~ /^(process|orphan)/", "group": "copy@2" },
@@ -116,8 +120,6 @@
         { "command": "kohVibe.killProcess", "when": "(view == kohVibe.sessions || view == kohVibe.processes) && viewItem =~ /^(process|orphan)/", "group": "process@1" },
         { "command": "kohVibe.copySessionId", "when": "view == kohVibe.sessions && viewItem =~ /^session/", "group": "copy@1" },
         { "command": "kohVibe.copySessionId", "when": "view == kohVibe.closed && viewItem == closedSession", "group": "copy@1" },
-        { "command": "kohVibe.soundSession.waiting", "when": "view == kohVibe.sessions && viewItem =~ /^session/", "group": "son@1" },
-        { "command": "kohVibe.soundSession.done", "when": "view == kohVibe.sessions && viewItem =~ /^session/", "group": "son@2" },
         { "command": "kohVibe.forgetSession", "when": "view == kohVibe.sessions && viewItem =~ /^session/", "group": "zzz@1" },
         { "command": "kohVibe.sleepSession", "when": "view == kohVibe.sessions && viewItem == session", "group": "inline@1" },
         { "command": "kohVibe.closeSession", "when": "view == kohVibe.sessions && viewItem =~ /^session/", "group": "inline@2" },
@@ -144,8 +146,14 @@
       "commandPalette": [
         { "command": "kohVibe.rescanning", "when": "false" },
         { "command": "kohVibe.focusSession", "when": "false" },
+        { "command": "kohVibe.focusSessionById", "when": "false" },
+        { "command": "kohVibe.markUnread", "when": "false" },
         { "command": "kohVibe.reopenSession", "when": "false" },
         { "command": "kohVibe.newSessionInGroup", "when": "false" },
+        { "command": "kohVibe.renameGroup", "when": "false" },
+        { "command": "kohVibe.colorGroup", "when": "false" },
+        { "command": "kohVibe.deleteGroup", "when": "false" },
+        { "command": "kohVibe.forgetSession", "when": "false" },
         { "command": "kohVibe.addFolderRule", "when": "false" },
         { "command": "kohVibe.openFolderRules", "when": "false" },
         { "command": "kohVibe.toggleSetting", "when": "false" },
@@ -168,18 +176,20 @@
         { "command": "kohVibe.fileArtifact", "when": "false" },
         { "command": "kohVibe.fileArtifactInFolder", "when": "false" },
         { "command": "kohVibe.unfileFolderArtifact", "when": "false" },
-        { "command": "kohVibe.renameArtifactProject", "when": "false" }
+        { "command": "kohVibe.renameArtifactProject", "when": "false" },
+        { "command": "kohVibeNext.openCockpit", "when": "config.kohVibe.interface != 'classic'" },
+        { "command": "kohVibeNext.reload", "when": "config.kohVibe.interface != 'classic'" }
       ]
     }
   },
   "scripts": {
     "vscode:prepublish": "pnpm build",
-    "build": "node scripts/stamp-build.cjs && tsc -p .",
-    "typecheck": "tsc -p tsconfig.test.json",
-    "watch": "tsc -w -p .",
-    "test": "pnpm build && vitest run",
+    "build": "node scripts/stamp-build.cjs && pnpm -C next install --frozen-lockfile && pnpm -C next build",
+    "dev": "pnpm -C next install --silent && pnpm -C next dev",
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
     "test:watch": "vitest",
-    "test:coverage": "pnpm build && vitest run --coverage",
+    "test:coverage": "vitest run --coverage",
     "package": "vsce package --no-dependencies"
   },
   "devDependencies": {

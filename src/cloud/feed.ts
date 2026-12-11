@@ -1,13 +1,11 @@
-import { rename, unlink, writeFile } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
-import { isRecord } from '../lib/json';
-import { readRaw } from '../lib/shared-file';
+import { parseRecord } from '../lib/json';
+import { readRaw, writeAtomic } from '../lib/shared-file';
 
 /**
  * A list read from claude.ai, cached in a file every window shares.
  *
  * The usage reading's contract (usage/reader.ts), generalised to the two cloud
- * views: ask at most every FEED_REFRESH_AFTER_MS; count the attempts rather
+ * views: ask at most every REFRESH_AFTER_MS; count the attempts rather
  * than the successes, so a failure costs as little as a success; let a window
  * reuse what another one just read; keep showing the last list — with its age
  * — when a later read fails.
@@ -40,7 +38,14 @@ export type FeedView<T> =
   | { kind: 'unavailable' }
   | { kind: 'ready'; snapshot: Snapshot<T> };
 
-export const FEED_REFRESH_AFTER_MS = 5 * 60_000;
+/**
+ * How long a reading from claude.ai stands before it is asked for again —
+ * the lists here, and the usage figures (usage/reader.ts). Below it the
+ * shared cache is enough: several windows render every two seconds, and each
+ * one querying the API to display the same thing would be as absurd as it
+ * would be rude.
+ */
+export const REFRESH_AFTER_MS = 5 * 60_000;
 
 /** Bumped whenever the shape of the items changes: an older file is then ignored, never misread. */
 const CACHE_VERSION = 1;
@@ -69,10 +74,12 @@ export class Feed<T> {
    * `force` — the refresh button, or the re-read after an action. Never
    * throws, and sends one request at a time per window: an ordinary refresh
    * has nothing to add to one already running; a forced one waits for it,
-   * then asks for its own answer.
+   * then asks for its own answer — after every other forced one that got
+   * there first, hence the loop: two of them woken by the same request must
+   * not both find the way clear.
    */
   async refresh(force: boolean): Promise<void> {
-    if (this.inFlight !== undefined) {
+    while (this.inFlight !== undefined) {
       if (!force) return this.inFlight;
       await this.inFlight;
     }
@@ -97,10 +104,15 @@ export class Feed<T> {
   private async attempt(force: boolean): Promise<void> {
     const now = this.deps.now();
     if (!force) {
-      if (this.lastAttempt !== undefined && now - this.lastAttempt < FEED_REFRESH_AFTER_MS) return;
+      if (this.lastAttempt !== undefined && now - this.lastAttempt < REFRESH_AFTER_MS) return;
       // Another window may have just read it for us: the file is shared.
+      // Its reading then counts as our own attempt — the next one is due
+      // after it, and the file is not read again for that until then.
       const known = this.newest(await this.cached());
-      if (known !== undefined && now - known.at < FEED_REFRESH_AFTER_MS) return;
+      if (known !== undefined && now - known.at < REFRESH_AFTER_MS) {
+        this.lastAttempt = known.at;
+        return;
+      }
     }
     this.lastAttempt = now;
     let fetched: Fetched<T>;
@@ -125,31 +137,30 @@ export class Feed<T> {
     return fromFile.at >= this.memory.at ? fromFile : this.memory;
   }
 
-  private async cached(): Promise<Snapshot<T> | undefined> {
-    const raw = await readRaw(this.file);
-    if (raw === undefined) return undefined;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      return undefined;
-    }
-    if (!isRecord(parsed) || parsed['version'] !== CACHE_VERSION) return undefined;
-    const at = parsed['at'];
-    const items = parsed['items'];
-    if (typeof at !== 'number' || !Number.isFinite(at) || !Array.isArray(items)) return undefined;
-    const list: unknown[] = items;
-    return { at, truncated: parsed['truncated'] === true, items: list.filter((v): v is T => this.isItem(v)) };
+  private cached(): Promise<Snapshot<T> | undefined> {
+    return readFeedCache(this.file, this.isItem);
   }
 
   /** Atomic, like every shared file here: another window may be reading while we write. */
   private async write(snapshot: Snapshot<T>): Promise<void> {
-    const tmp = join(dirname(this.file), `.tmp-${basename(this.file)}-${process.pid}`);
-    try {
-      await writeFile(tmp, JSON.stringify({ version: CACHE_VERSION, ...snapshot }), 'utf8');
-      await rename(tmp, this.file);
-    } catch {
-      await unlink(tmp).catch(() => undefined);
-    }
+    // A list that could not be kept is still shown by this window (`memory`).
+    await writeAtomic(this.file, JSON.stringify({ version: CACHE_VERSION, ...snapshot })).catch(() => undefined);
   }
+}
+
+/**
+ * A list as its cache file holds it — what any window last read from
+ * claude.ai — or nothing: no file, another version of it, a shape that is not
+ * ours. For whoever only shows the list and never asks for it again.
+ */
+export async function readFeedCache<T>(file: string, isItem: (v: unknown) => v is T): Promise<Snapshot<T> | undefined> {
+  const raw = await readRaw(file);
+  if (raw === undefined) return undefined;
+  const parsed = parseRecord(raw);
+  if (parsed === undefined || parsed['version'] !== CACHE_VERSION) return undefined;
+  const at = parsed['at'];
+  const items = parsed['items'];
+  if (typeof at !== 'number' || !Number.isFinite(at) || !Array.isArray(items)) return undefined;
+  const list: unknown[] = items;
+  return { at, truncated: parsed['truncated'] === true, items: list.filter(isItem) };
 }

@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execText } from '../lib/exec';
 
 /**
  * One line of `ps`, as the system reports it.
@@ -13,6 +13,8 @@ export interface ProcRow {
   elapsed: number;
   /** Resident memory, in kilobytes — the column `ps` calls `rss`. */
   rss: number;
+  /** The processor it takes, in percent of one core — the column `ps` calls `pcpu`: over a hundred on several cores. */
+  cpu: number;
   command: string;
 }
 
@@ -26,9 +28,9 @@ export interface ProcNode extends ProcRow {
  * The columns, in this order, with no headers — `=` after each name is what
  * suppresses them. `command` comes last on purpose: it is the only one that
  * can contain spaces, so everything before it splits unambiguously and
- * everything after the fourth field is the command, whatever it holds.
+ * everything after the fifth field is the command, whatever it holds.
  */
-const PS_ARGS = ['-axo', 'pid=,ppid=,etime=,rss=,command='];
+const PS_ARGS = ['-axo', 'pid=,ppid=,etime=,rss=,pcpu=,command='];
 
 /**
  * `ps` reports an age as `ss`, `mm:ss`, `hh:mm:ss` or `dd-hh:mm:ss`. Anything
@@ -73,18 +75,20 @@ const PS_ESCAPES: Record<string, string> = { '011': '\t', '012': '\n', '015': '\
 export function parsePs(stdout: string): ProcRow[] {
   const rows: ProcRow[] = [];
   for (const line of stdout.split('\n')) {
-    const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\d+)\s+(.+)$/.exec(line);
+    // The processor's decimals come with a comma under some locales.
+    const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\d+)\s+(\d+(?:[.,]\d+)?)\s+(.+)$/.exec(line);
     if (m === null) continue;
     rows.push({
       pid: Number.parseInt(m[1] ?? '', 10),
       ppid: Number.parseInt(m[2] ?? '', 10),
       elapsed: parseElapsed(m[3] ?? ''),
       rss: Number.parseInt(m[4] ?? '', 10),
+      cpu: Number.parseFloat((m[5] ?? '').replace(',', '.')),
       // Decoded HERE, after the line has been split into columns — never on the
       // whole output before splitting. A `\012` turned into a real newline
       // first would cut this command in two: its tail would be lost, or read as
       // another process entirely.
-      command: decodeEscapes((m[5] ?? '').trim()),
+      command: decodeEscapes((m[6] ?? '').trim()),
     });
   }
   return rows;
@@ -158,14 +162,10 @@ export function descendantsOf(table: ProcTable, rootPid: number): ProcNode[] {
  * The whole process table, or nothing.
  *
  * Never rejects: this is called from the render loop, and a `ps` that is
- * missing, slow or killed must cost the process list, never the dashboard.
- * The timeout is the reason the promise exists at all — a hung `ps` would
- * otherwise hold a tick open until the editor closes.
+ * missing, slow or killed must cost the process list, never the dashboard
+ * (lib/exec.ts). What it wrote before failing is read all the same.
  */
-export function snapshot(timeoutMs = 2_000): Promise<ProcTable> {
-  return new Promise((resolve) => {
-    execFile('ps', PS_ARGS, { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
-      resolve(tableOf(err !== null && stdout.length === 0 ? [] : parsePs(stdout)));
-    });
-  });
+export async function snapshot(timeoutMs = 2_000): Promise<ProcTable> {
+  const { stdout } = await execText('ps', PS_ARGS, { timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 });
+  return tableOf(parsePs(stdout));
 }

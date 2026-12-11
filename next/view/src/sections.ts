@@ -1,0 +1,270 @@
+/**
+ * How each tab cuts its list into sections — pure, so it is tested without
+ * rendering anything.
+ */
+import type {
+  ActivitySessionView,
+  ActivityView,
+  ArtifactView,
+  RoutineGroup,
+  RoutineView,
+  SessionView,
+  Snapshot,
+  TokenCount,
+  UsageView,
+  UsageWindowView,
+} from '../../src/shared/protocol';
+import { STATUS_RANK } from '../../src/shared/protocol';
+import { folderIndex, toneOf, UNFILED } from './format';
+import { clamp } from './lib/clamp';
+import { moveBefore } from './order';
+import type { Translate } from './i18n';
+
+/** How many unpinned artifacts « Recent » shows; the rest are under their project. */
+export const RECENT_COUNT = 8;
+
+interface ArtifactSections {
+  pinned: ArtifactView[];
+  recent: ArtifactView[];
+  /** In the order they were dragged into, then by name, A→Z; « Other » (`undefined`) last. */
+  projects: { project: string | undefined; items: ArtifactView[] }[];
+}
+
+/**
+ * The items arrive sorted by the host (pinned first, then most recent).
+ * `folders`: the folders made by hand, which show among the projects even
+ * while they hold nothing (16/11). `order`: the projects as they were dragged
+ * (21/11) — one it does not name comes after, by name.
+ */
+export function artifactSections(items: readonly ArtifactView[], folders: readonly string[] = [], order: readonly string[] = []): ArtifactSections {
+  const pinned = items.filter((a) => a.pinned);
+  const recent = items.filter((a) => !a.pinned).slice(0, RECENT_COUNT);
+  const byProject = new Map<string | undefined, ArtifactView[]>();
+  for (const a of items) {
+    const list = byProject.get(a.project);
+    if (list === undefined) byProject.set(a.project, [a]);
+    else list.push(a);
+  }
+  for (const folder of folders) if (!byProject.has(folder)) byProject.set(folder, []);
+  const named = [...byProject.entries()]
+    .filter((e): e is [string, ArtifactView[]] => e[0] !== undefined)
+    .sort(([a], [b]) => placeOf(order, a) - placeOf(order, b) || a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }))
+    .map(([project, list]) => ({ project, items: list }));
+  const other = byProject.get(undefined);
+  return { pinned, recent, projects: other === undefined ? named : [...named, { project: undefined, items: other }] };
+}
+
+/** Where a project stands in a dragged order: past the end when it is not in it. */
+function placeOf(order: readonly string[], project: string): number {
+  const i = order.indexOf(project);
+  return i < 0 ? order.length : i;
+}
+
+/**
+ * A list once `id` is dropped on `target`'s `after` side — or, with no
+ * `target`, at its end: the Artifacts tab's projects (« Other » takes them
+ * last), a folder's artifacts (21/11), the tabs of a bar (hooks/useReorder.ts).
+ */
+export function placeIn<T extends string>(list: readonly T[], id: T, target: T | undefined, after: boolean): T[] {
+  if (target === undefined) return moveBefore(list, id, undefined);
+  const rest = list.filter((x) => x !== id);
+  const before = after ? rest[rest.indexOf(target) + 1] : target;
+  return moveBefore(list, id, before);
+}
+
+const ORDER: readonly RoutineGroup[] = ['today', 'tomorrow', 'week', 'later', 'paused'];
+
+/** The classic list's order: by next run inside each group, by name among the paused. */
+export function routineSections(items: readonly RoutineView[]): { group: RoutineGroup; items: RoutineView[] }[] {
+  return ORDER.map((group) => {
+    const list = items.filter((r) => r.group === group);
+    list.sort(
+      group === 'paused'
+        ? (a, b) => a.name.localeCompare(b.name)
+        : (a, b) => (a.nextRunAt ?? Number.POSITIVE_INFINITY) - (b.nextRunAt ?? Number.POSITIVE_INFINITY),
+    );
+    return { group, items: list };
+  }).filter((s) => s.items.length > 0);
+}
+
+interface Line {
+  key: string;
+  label: string;
+  w: UsageWindowView;
+}
+
+/** How long each limit runs before it resets: five hours, else a week. */
+export const FIVE_HOURS_MS = 5 * 3_600_000;
+export const WEEK_MS = 7 * 24 * 3_600_000;
+
+/**
+ * Where the use should be at most by now, for a limit to last until it
+ * resets (15/11): the share of its window already gone. Reset in 2.5 hours
+ * on a 5-hour limit → 50 %. `undefined` without a reset to go by.
+ */
+export function pacePercent(resetsAt: number | undefined, span: number, now: number): number | undefined {
+  if (resetsAt === undefined || resetsAt <= now) return undefined;
+  return clamp((1 - (resetsAt - now) / span) * 100, 0, 100);
+}
+
+export function usageLines(u: UsageView, t: Translate): Line[] {
+  const lines: Line[] = [];
+  if (u.fiveHour !== undefined) lines.push({ key: '5h', label: t('usage.fiveHour'), w: u.fiveHour });
+  if (u.weekly !== undefined) lines.push({ key: '7d', label: t('usage.weekly'), w: u.weekly });
+  for (const m of u.models) lines.push({ key: `m:${m.name}`, label: t('usage.model', { name: m.name }), w: m });
+  return lines;
+}
+
+
+/** A limit as its bar shows it: the whole percentage, its colour, and when it resets if that is still ahead. */
+export function gaugeOf(w: UsageWindowView, now: number): { percent: number; tone: 'wait' | 'run'; resetsAt: number | undefined } {
+  const percent = clamp(Math.round(w.percent), 0, 100);
+  return { percent, tone: percent >= 85 ? 'wait' : 'run', resetsAt: w.resetsAt !== undefined && w.resetsAt > now ? w.resetsAt : undefined };
+}
+
+/* ---------- cockpit ---------- */
+
+export interface BoardColumns {
+  wait: SessionView[];
+  run: SessionView[];
+  done: SessionView[];
+  /** Idle, and ended last. */
+  rest: SessionView[];
+}
+
+/** A: one column per status, filtered to a folder when one is chosen. */
+export function boardColumns(snap: Snapshot, folder: string | undefined, where: ReadonlyMap<string, string> = folderIndex(snap)): BoardColumns {
+  const cols: BoardColumns = { wait: [], run: [], done: [], rest: [] };
+  for (const s of snap.sessions) {
+    if (folder !== undefined && where.get(s.id) !== folder) continue;
+    const tone = toneOf(s);
+    (tone === 'idle' || tone === 'ended' ? cols.rest : cols[tone]).push(s);
+  }
+  return cols;
+}
+
+/** What the three counts count, in the order they stand: waiting for you, working, finished. */
+export const COUNT_TONES = ['wait', 'run', 'done'] as const;
+export type CountTone = (typeof COUNT_TONES)[number];
+/**
+ * The open conversations a count counts — the closed ones count for nothing —
+ * the latest on top, as notifications are (21/11). The one rule for every
+ * count — how many it says is how many this lists — and the same as a
+ * conversation's dot and its column on the board (format.ts `toneOf`).
+ */
+export function inTone(sessions: readonly SessionView[], tone: CountTone): SessionView[] {
+  return sessions.filter((s) => toneOf(s) === tone).sort((a, b) => b.lastEventAt - a.lastEventAt);
+}
+
+type CountMode = 'fresh' | 'all';
+
+/**
+ * Two ways of counting tokens, as the sheet shows them:
+ *  - fresh: what the model processed for the first time — input, output and
+ *    what was written to the cache (new input, billed as such);
+ *  - all: fresh plus what was read back from the cache — the real volume.
+ */
+export function countTokens(t: TokenCount, mode: CountMode): number {
+  const fresh = t.input + t.output + t.cacheWrite;
+  return mode === 'fresh' ? fresh : fresh + t.cacheRead;
+}
+
+export const SPANS_H: readonly number[] = [4, 8, 24];
+
+interface Lane {
+  session: ActivitySessionView;
+  /** Stretches as fractions of the span, [left, width], 0–1. */
+  bars: [number, number][];
+}
+
+/** G: one lane per conversation active within the span, most recent first. */
+export function timelineLanes(activity: ActivityView, now: number, spanMs: number): Lane[] {
+  const from = now - spanMs;
+  const lanes: Lane[] = [];
+  for (const s of activity.sessions) {
+    const bars: [number, number][] = [];
+    for (const [a, b] of s.busy) {
+      const start = Math.max(a, from);
+      const end = Math.min(b, now);
+      if (end <= start) continue;
+      bars.push([(start - from) / spanMs, Math.max((end - start) / spanMs, 0.002)]);
+    }
+    if (bars.length > 0) lanes.push({ session: s, bars });
+  }
+  return lanes;
+}
+
+/** Whole hours inside the span, as [fraction, epoch ms] — the timeline's ticks. */
+export function hourTicks(now: number, spanMs: number, everyH: number): [number, number][] {
+  const from = now - spanMs;
+  const first = new Date(from);
+  first.setMinutes(0, 0, 0);
+  let t = first.getTime() + 3_600_000;
+  const out: [number, number][] = [];
+  for (; t < now; t += 3_600_000) {
+    if (new Date(t).getHours() % everyH !== 0) continue;
+    out.push([(t - from) / spanMs, t]);
+  }
+  return out;
+}
+
+/** How a folder's conversations are ordered (14/11 — the triage's open request). */
+export const SESSION_SORTS = ['manual', 'recent', 'status'] as const;
+export type SessionSort = (typeof SESSION_SORTS)[number];
+
+/**
+ * A folder's conversations in the order picked: `manual` keeps the order the
+ * list arrives in (dragged by hand, else the host's), `recent` puts the last
+ * active first, `status` what needs you first — the most recent first within
+ * a status, but the working ones, which keep their order. Stable, never in place.
+ */
+export function sortSessions(list: readonly SessionView[], sort: SessionSort): SessionView[] {
+  if (sort === 'manual') return [...list];
+  const byRecent = (a: SessionView, b: SessionView): number => b.lastEventAt - a.lastEventAt;
+  if (sort === 'recent') return [...list].sort(byRecent);
+  // The ones working keep their order among themselves (15/11): each new
+  // action of one made it climb over the others, and the list never stood still.
+  return [...list].sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || (a.status === 'running' ? 0 : byRecent(a, b)));
+}
+
+/** The title Claude Code gives a conversation that has none yet. */
+const UNTITLED_TAB = 'Claude Code';
+
+/**
+ * The conversation whose tab is in front (host active-tab.ts): the one the
+ * editor's memento names; else the one open conversation of that title; else,
+ * for a tab still untitled, the newest conversation with nothing written yet —
+ * the one just opened. Nothing when it cannot be told: marking the wrong row
+ * is worse than marking none.
+ */
+export function activeSessionId(snap: Snapshot): string | undefined {
+  const a = snap.activeTab;
+  if (a === undefined) return undefined;
+  const open = snap.sessions.filter((s) => s.endedAt === undefined);
+  if (a.sessionId !== undefined && snap.sessions.some((s) => s.id === a.sessionId)) return a.sessionId;
+  const titled = open.filter((s) => s.title === a.label);
+  if (titled.length === 1) return titled[0]?.id;
+  if (a.label !== UNTITLED_TAB) return undefined;
+  const fresh = open.filter((s) => s.fresh === true).sort((x, y) => y.lastEventAt - x.lastEventAt);
+  return fresh[0]?.id;
+}
+
+
+/**
+ * Whether the list brings the conversation in front into sight
+ * (views/Sessions.tsx), given the key of the last time it did (`prev`): once
+ * per conversation — and again when it leaves « no folder » for a folder. A
+ * new conversation asked for in a folder shows up first in none, at the
+ * bottom, then moves to its folder (21/11): while one is on its way
+ * (`newInFolder`), a conversation in no folder waits, and the list goes
+ * straight to the folder. One moved by hand from a folder to another stays
+ * where the hand put it.
+ */
+export function revealStep(prev: string | undefined, active: string, folder: string | undefined, newInFolder: boolean): { key: string; reveal: boolean } | undefined {
+  const unfiled = folder === undefined || folder === UNFILED;
+  if (unfiled && newInFolder) return undefined;
+  const key = `${active}\n${unfiled ? '' : folder}`;
+  if (key === prev) return undefined;
+  const wasFiled = prev !== undefined && prev.startsWith(`${active}\n`) && !prev.endsWith('\n');
+  return { key, reveal: !wasFiled };
+}

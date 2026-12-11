@@ -4,6 +4,7 @@ import type { SpoolDirs } from '../paths';
 import type { Session } from '../events/types';
 import { originOf } from '../events/origin';
 import { blankSession } from '../store/blank';
+import { resumed } from '../store/open';
 import { createSession, readSession, writeSession } from '../spool/persist';
 import type { LiveSession } from './registry';
 
@@ -73,8 +74,7 @@ export async function rescanLiveSessions(
     const known = await readSession(dirs, entry.sessionId);
     if (known !== undefined) {
       if (known.endedAt === undefined) continue;
-      const { endedAt: _over, ...revived } = known;
-      await writeSession(dirs, revived);
+      await writeSession(dirs, resumed(known));
       added.push(entry.sessionId);
       continue;
     }

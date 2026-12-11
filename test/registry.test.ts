@@ -52,6 +52,14 @@ describe('parseRegistryEntry', () => {
     expect(parseRegistryEntry(JSON.stringify({ ...OBSERVED, sessionId: 'a b' }))).toBeUndefined();
   });
 
+  it('ignores a process of another machine: its pid means nothing in this process table', () => {
+    // A container sharing ~/.claude registers there too, under its own pids.
+    expect(parseRegistryEntry(JSON.stringify({ ...OBSERVED, pidDomain: 'linux' }), 'darwin')).toBeUndefined();
+    expect(parseRegistryEntry(JSON.stringify({ ...OBSERVED, pidDomain: 'darwin' }), 'darwin')?.pid).toBe(18789);
+    // An older Claude Code names no domain: the entry is this machine's.
+    expect(parseRegistryEntry(JSON.stringify(OBSERVED), 'darwin')?.pid).toBe(18789);
+  });
+
   it('tolerates a missing entrypoint or start time rather than dropping the session', () => {
     const { entrypoint: _e, startedAt: _s, ...bare } = OBSERVED;
     const entry = parseRegistryEntry(JSON.stringify(bare));
