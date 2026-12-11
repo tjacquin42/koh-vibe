@@ -30,8 +30,8 @@ export function ProcessesTab({ ctx }: { ctx: ViewCtx }) {
         <p className="hint pad">{t('processes.none')}</p>
       ) : (
         <ListBar className="proc-bar">
-          <IconButton icon="unfoldAll" label={t('processes.unfoldAll')} onClick={() => ctx.setFolded(keys, false)} />
-          <IconButton icon="foldAll" label={t('processes.foldAll')} onClick={() => ctx.setFolded(keys, true)} />
+          <IconButton icon="unfoldAll" label={t('action.unfoldAll')} onClick={() => ctx.setFolded(keys, false)} />
+          <IconButton icon="foldAll" label={t('action.foldAll')} onClick={() => ctx.setFolded(keys, true)} />
         </ListBar>
       )}
       {sessions.map((s) => {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { ViewCtx } from '../../context';
 import { formatAge } from '../../format';
 import { Icon } from '../atoms/Icon';
@@ -10,8 +10,10 @@ import { TidyRules } from '../molecules/TidyRules';
 /**
  * How old the list from claude.ai is, and a button to ask again now. The list
  * is otherwise asked at most every five minutes, whichever window asks.
+ * `tools`: what the tab adds before its own — unfold all, fold all (11/12) —
+ * then come the tidying rules, then the main button.
  */
-export function CloudBar({ ctx, what, at }: { ctx: ViewCtx; what: 'artifacts' | 'routines'; at: number | undefined }) {
+export function CloudBar({ ctx, what, at, tools }: { ctx: ViewCtx; what: 'artifacts' | 'routines'; at: number | undefined; tools?: ReactNode }) {
   const { t, now, snapshot } = ctx;
   const [asking, setAsking] = useState(false);
   const [rules, setRules] = useState(false);
@@ -29,6 +31,9 @@ export function CloudBar({ ctx, what, at }: { ctx: ViewCtx; what: 'artifacts' | 
   const label = tidying ? t('tidy.running') : reading ? t('cloud.refreshing') : tidy !== undefined ? t('tidy.button') : t('cloud.refresh');
   return (
     <ListBar lead={at === undefined ? t('cloud.never') : t('cloud.age', { age: formatAge(now - at, t) })}>
+      {tools}
+      {/* The tidying rules, at hand where they serve (15/11) — no longer in the settings. */}
+      {tidy !== undefined && <IconButton icon="doc" label={t('tidy.rulesTitle')} expanded={rules} onClick={() => setRules((r) => !r)} />}
       <button
         type="button"
         className={`btn-ghost${working ? ' busy' : ''}`}
@@ -43,8 +48,6 @@ export function CloudBar({ ctx, what, at }: { ctx: ViewCtx; what: 'artifacts' | 
       >
         <Icon name={tidy !== undefined ? 'tidy' : 'resume'} /> {label}
       </button>
-      {/* The tidying rules, at hand where they serve (15/11) — no longer in the settings. */}
-      {tidy !== undefined && <IconButton icon="doc" label={t('tidy.rulesTitle')} expanded={rules} onClick={() => setRules((r) => !r)} />}
       {rules && tidy !== undefined && (
         <Popover label={t('tidy.rulesTitle')} onClose={() => setRules(false)}>
           <div className="pop-body">

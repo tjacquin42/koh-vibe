@@ -5,6 +5,7 @@ import { useDragScroll } from '../hooks/useDragScroll';
 import { LANDED_MS, useFlash } from '../hooks/useFlash';
 import { artifactSections, placeIn } from '../sections';
 import { Icon } from '../components/atoms/Icon';
+import { IconButton } from '../components/atoms/IconButton';
 import { SectionLabel } from '../components/atoms/SectionLabel';
 import { Section } from '../components/molecules/Section';
 import type { ArtifactDnd, ArtifactDrag } from '../components/organisms/artifact-dnd';
@@ -67,7 +68,21 @@ export function ArtifactsTab({ ctx, carry }: { ctx: ViewCtx; carry?: Carry }) {
     }),
     [drag, landed, flashLanded, moving, named.join('\n'), savedKey, ctx, carry, items],
   );
-  const bar = <CloudBar ctx={ctx} what="artifacts" at={snapshot.artifacts?.at} />;
+  // Unfold all, fold all (11/12). Pinned and Recent start open and are in the fold list once folded;
+  // the projects start folded and are in it once opened (ProjectSection): each set goes its own way.
+  const shelves = [...(s.pinned.length > 0 ? ['art:pinned'] : []), ...(items.length > 0 ? ['art:recent'] : [])];
+  const projectKeys = s.projects.map((p) => `proj:${p.project ?? ''}`);
+  const foldAll = (fold: boolean): void => {
+    ctx.setFolded(shelves, fold);
+    ctx.setFolded(projectKeys, !fold);
+  };
+  const folds = shelves.length + projectKeys.length > 0 && (
+    <>
+      <IconButton icon="unfoldAll" label={t('action.unfoldAll')} onClick={() => foldAll(false)} />
+      <IconButton icon="foldAll" label={t('action.foldAll')} onClick={() => foldAll(true)} />
+    </>
+  );
+  const bar = <CloudBar ctx={ctx} what="artifacts" at={snapshot.artifacts?.at} tools={folds} />;
   // « New folder » first, then the projects (16/11): at the top, it is seen without scrolling past every project.
   const projects = (
     <>
