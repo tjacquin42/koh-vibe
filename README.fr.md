@@ -254,14 +254,14 @@ entre le clic et l'apparition de la conversation, sans que rien d'autre ne bouge
 pas de second clic, qui ouvrirait un second onglet. Le spinner s'efface quand la conversation
 est de nouveau ouverte, ou après trente secondes sans elle.
 
-**Clavier.** Les nouvelles vues ont des raccourcis d'une touche, actifs quand la vue a le focus
-et qu'on n'écrit pas dans un champ ; chacun est indiqué entre parenthèses dans l'infobulle de
-ce qu'il fait. Dans la barre latérale : **N** une nouvelle session, **,** les réglages
-(**Échap** les ferme), **C** le cockpit, **/** la recherche, **1** à **5** les onglets dans
-l'ordre où ils sont. Sur les artifacts et les process, **-** replie toutes les sections et
-**+** les déplie ; **T** range les artifacts et **R** relit les routines. Dans le cockpit, les
-chiffres choisissent une vue et **Échap** ferme la fiche d'une session. Les chiffres marchent
-avec ou sans Maj : sur un clavier AZERTY, pas besoin de Maj.
+**Clavier.** Les nouvelles vues ont des raccourcis, tous avec **⌘** (**Ctrl** sous Windows et
+Linux), actifs seulement quand la vue a le focus — ailleurs, ⌘N, ⌘F et les autres gardent leur
+sens. Chacun est indiqué entre parenthèses dans l'infobulle de ce qu'il fait. Dans la barre
+latérale : **⌘N** une nouvelle session, **⌘,** les réglages, **⌘O** le cockpit, **⌘F** la
+recherche, **⌘1** à **⌘5** les onglets dans l'ordre où ils sont. Sur les artifacts et les process,
+**⌘-** replie toutes les sections et **⌘+** les déplie ; **⌘T** range les artifacts et **⌘R** relit
+les routines. Dans le cockpit, **⌘1** à **⌘5** choisissent une vue. **Échap**, seule, ferme les
+réglages ou la fiche d'une session.
 
 ## Réglages et commandes
 

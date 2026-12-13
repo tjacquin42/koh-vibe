@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import type { ViewCtx } from '../../context';
 import { formatAge } from '../../format';
 import { useShortcuts } from '../../hooks/useShortcuts';
-import { KEYS, withKey } from '../../lib/shortcuts';
+import { ariaKey, KEYS, withKey } from '../../lib/shortcuts';
 import { Icon } from '../atoms/Icon';
 import { IconButton } from '../atoms/IconButton';
 import { ListBar } from '../molecules/ListBar';
@@ -50,7 +50,7 @@ export function CloudBar({ ctx, what, at, tools, front = true }: { ctx: ViewCtx;
         disabled={working}
         aria-busy={working}
         aria-expanded={asking}
-        aria-keyshortcuts={key}
+        aria-keyshortcuts={ariaKey(key)}
         data-tip={withKey(label, key, t)}
         onClick={main}
       >

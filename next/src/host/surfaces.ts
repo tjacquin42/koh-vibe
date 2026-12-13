@@ -12,6 +12,7 @@ import { parseViewMessage, type HostMessage, type MachineView, type ReopenOutcom
 import type { Hub } from './hub';
 import { COCKPIT_PANEL, SIDEBAR_VIEW } from './ids';
 import type { Preferences } from './preferences';
+import { SHORTCUT_COMMAND, parseShortcut } from './shortcuts';
 import type { ViewState } from './view-state';
 import type { Disposable } from './watch';
 import { builtHtml, devHtml, makeNonce } from './webview-html';
@@ -182,10 +183,12 @@ export class Surfaces {
   /** One per open view: how to start its page again. */
   private readonly reloaders: (() => void)[] = [];
   private cockpit: vscode.WebviewPanel | undefined;
+  /** The sidebar's view while it is drawn: where its keyboard shortcuts are sent. */
+  private sidebar: vscode.WebviewView | undefined;
 
   constructor(private readonly deps: SurfacesDeps) {}
 
-  /** The sidebar's provider, the cockpit's serializer, and the two commands that reach the views. */
+  /** The sidebar's provider, the cockpit's serializer, and the commands that reach the views — the keyboard shortcuts' among them. */
   register(): vscode.Disposable[] {
     const { context, prefs, hub } = this.deps;
     return [
@@ -194,11 +197,13 @@ export class Surfaces {
         {
           resolveWebviewView: (view: vscode.WebviewView): void => {
             const link = connect(view.webview, 'sidebar', context, prefs, hub, this.deps.actions('sidebar'), () => view.visible);
+            this.sidebar = view;
             const reload = (): string => (view.webview.html = renderHtml(view.webview, context));
             this.reloaders.push(reload);
             view.onDidDispose(() => {
               link.dispose();
               this.forget(reload);
+              if (this.sidebar === view) this.sidebar = undefined;
             });
           },
         },
@@ -216,6 +221,13 @@ export class Surfaces {
       // Wrapped: a command handler receives whatever its caller passes, and only a string names a sheet.
       vscode.commands.registerCommand('kohVibeNext.openCockpit', () => this.openCockpit()),
       vscode.commands.registerCommand('kohVibeNext.reload', () => this.reload()),
+      // A keyboard shortcut (package.json keybindings): the key goes to the view that has the focus, which runs it.
+      vscode.commands.registerCommand(SHORTCUT_COMMAND, (arg: unknown) => {
+        const shortcut = parseShortcut(arg);
+        if (shortcut === undefined) return;
+        const webview = shortcut.surface === 'sidebar' ? this.sidebar?.webview : this.cockpit?.webview;
+        void webview?.postMessage({ type: 'shortcut', key: shortcut.key } satisfies HostMessage);
+      }),
     ];
   }
 

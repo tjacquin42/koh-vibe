@@ -1,24 +1,21 @@
 import { useEffect, useRef } from 'react';
-import { shortcutOf } from '../lib/shortcuts';
+import { onShortcut } from '../lib/shortcuts';
 
 /**
- * Listens for the keys of `map` on the page while `on` (lib/shortcuts.ts):
- * the one pressed runs, and does nothing else. The listener is set once; it
- * always runs the handlers of the last draw.
+ * Runs the handler of `map` for each key sent out (lib/shortcuts.ts) while
+ * `on`, and says the key was taken. The listener is set once; it always runs
+ * the handlers of the last draw.
  */
 export function useShortcuts(map: Readonly<Record<string, () => void>>, on = true): void {
   const latest = useRef(map);
   latest.current = map;
   useEffect(() => {
     if (!on) return;
-    const down = (e: KeyboardEvent): void => {
-      const key = shortcutOf(e);
-      const run = key === undefined ? undefined : latest.current[key];
-      if (run === undefined) return;
-      e.preventDefault();
+    return onShortcut((key) => {
+      const run = latest.current[key];
+      if (run === undefined) return false;
       run();
-    };
-    document.addEventListener('keydown', down);
-    return () => document.removeEventListener('keydown', down);
+      return true;
+    });
   }, [on]);
 }

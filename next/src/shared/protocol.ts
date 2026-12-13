@@ -13,6 +13,7 @@ import type { ThemeState } from './theme';
 import { isMenuId } from './menus';
 import type { ArtifactOpen, MachineLook } from './actions';
 import { isRecord } from './record';
+import { isShortcutKey, type ShortcutKey } from './shortcuts';
 
 type SessionStatus = 'running' | 'waiting' | 'done_unseen' | 'idle';
 
@@ -409,7 +410,9 @@ export type HostMessage =
   /** Opens a conversation's sheet in the cockpit (the sidebar's « sheet » button, or a click the engine could not take). */
   | { type: 'showSheet'; sessionId: string }
   /** The answer to the view's `machine`: how the machine is doing now. */
-  | { type: 'machine'; machine: MachineView };
+  | { type: 'machine'; machine: MachineView }
+  /** A keyboard shortcut the editor caught while this view had the focus (shared/shortcuts.ts). */
+  | { type: 'shortcut'; key: ShortcutKey };
 
 /** View → host. */
 export type ViewMessage =
@@ -511,6 +514,7 @@ export function isHostMessage(raw: unknown): raw is HostMessage {
   if (t === 'init') return isRecord(raw['snapshot']) && isRecord(raw['context']);
   if (t === 'showSheet') return typeof raw['sessionId'] === 'string';
   if (t === 'machine') return isMachineView(raw['machine']);
+  if (t === 'shortcut') return isShortcutKey(raw['key']);
   if (t === 'acted') return typeof raw['req'] === 'number' && isActionResult(raw['result']);
   if (t === 'reopen') return typeof raw['sessionId'] === 'string' && REOPEN_OUTCOMES.some((o) => o === raw['outcome']);
   return false;

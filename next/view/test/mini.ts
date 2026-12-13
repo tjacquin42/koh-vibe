@@ -37,9 +37,12 @@ interface Instance {
 }
 
 interface EffectCell {
+  effect: true;
   deps: readonly unknown[] | undefined;
   cleanup?: void | (() => void);
 }
+
+const isEffectCell = (c: unknown): c is EffectCell => typeof c === 'object' && c !== null && 'effect' in c;
 
 let current: Instance | undefined;
 let dirty = false;
@@ -55,7 +58,7 @@ function effect(run: () => void | (() => void), deps?: readonly unknown[]): void
   const i = inst();
   const at = i.next++;
   if (queue === undefined) return;
-  const cell = (i.cells[at] ??= { deps: undefined }) as EffectCell;
+  const cell = (i.cells[at] ??= { effect: true, deps: undefined }) as EffectCell;
   if (sameDeps(cell.deps, deps)) return;
   queue.push(() => {
     if (typeof cell.cleanup === 'function') cell.cleanup();
@@ -170,6 +173,15 @@ export class Mounted {
     } finally {
       current = before;
     }
+  }
+
+  /** Takes the tree down: every effect's cleanup runs, as when React unmounts it. */
+  unmount(): void {
+    for (const i of this.instances.values()) {
+      for (const c of i.cells) if (isEffectCell(c) && typeof c.cleanup === 'function') c.cleanup();
+    }
+    this.instances.clear();
+    this.tree = [];
   }
 
   /** Every host node for which `match` holds, in document order. */

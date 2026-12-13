@@ -128,7 +128,7 @@ describe('activate', () => {
     start(ExtensionMode.Production);
     expect([...recorded.providers.keys()]).toEqual([SIDEBAR_VIEW]);
     // Its two own: the right-click menus are drawn by the view, not the editor (21/11).
-    expect([...recorded.commands.keys()].sort()).toEqual(['kohVibeNext.openCockpit', 'kohVibeNext.reload']);
+    expect([...recorded.commands.keys()].sort()).toEqual(['kohVibeNext.openCockpit', 'kohVibeNext.reload', 'kohVibeNext.shortcut']);
   });
 
   it('keeps the sidebar alive while another view container is shown', () => {

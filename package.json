@@ -180,7 +180,27 @@
         { "command": "kohVibeNext.openCockpit", "when": "config.kohVibe.interface != 'classic'" },
         { "command": "kohVibeNext.reload", "when": "config.kohVibe.interface != 'classic'" }
       ]
-    }
+    },
+    "keybindings": [
+      { "command": "kohVibeNext.shortcut", "key": "ctrl+n", "mac": "cmd+n", "when": "focusedView == 'kohVibeNext.sidebar'", "args": { "surface": "sidebar", "key": "N" } },
+      { "command": "kohVibeNext.shortcut", "key": "ctrl+,", "mac": "cmd+,", "when": "focusedView == 'kohVibeNext.sidebar'", "args": { "surface": "sidebar", "key": "," } },
+      { "command": "kohVibeNext.shortcut", "key": "ctrl+o", "mac": "cmd+o", "when": "focusedView == 'kohVibeNext.sidebar'", "args": { "surface": "sidebar", "key": "O" } },
+      { "command": "kohVibeNext.shortcut", "key": "ctrl+f", "mac": "cmd+f", "when": "focusedView == 'kohVibeNext.sidebar'", "args": { "surface": "sidebar", "key": "F" } },
+      { "command": "kohVibeNext.shortcut", "key": "ctrl+-", "mac": "cmd+-", "when": "focusedView == 'kohVibeNext.sidebar'", "args": { "surface": "sidebar", "key": "-" } },
+      { "command": "kohVibeNext.shortcut", "key": "ctrl+=", "mac": "cmd+=", "when": "focusedView == 'kohVibeNext.sidebar'", "args": { "surface": "sidebar", "key": "+" } },
+      { "command": "kohVibeNext.shortcut", "key": "ctrl+t", "mac": "cmd+t", "when": "focusedView == 'kohVibeNext.sidebar'", "args": { "surface": "sidebar", "key": "T" } },
+      { "command": "kohVibeNext.shortcut", "key": "ctrl+r", "mac": "cmd+r", "when": "focusedView == 'kohVibeNext.sidebar'", "args": { "surface": "sidebar", "key": "R" } },
+      { "command": "kohVibeNext.shortcut", "key": "ctrl+1", "mac": "cmd+1", "when": "focusedView == 'kohVibeNext.sidebar'", "args": { "surface": "sidebar", "key": "1" } },
+      { "command": "kohVibeNext.shortcut", "key": "ctrl+2", "mac": "cmd+2", "when": "focusedView == 'kohVibeNext.sidebar'", "args": { "surface": "sidebar", "key": "2" } },
+      { "command": "kohVibeNext.shortcut", "key": "ctrl+3", "mac": "cmd+3", "when": "focusedView == 'kohVibeNext.sidebar'", "args": { "surface": "sidebar", "key": "3" } },
+      { "command": "kohVibeNext.shortcut", "key": "ctrl+4", "mac": "cmd+4", "when": "focusedView == 'kohVibeNext.sidebar'", "args": { "surface": "sidebar", "key": "4" } },
+      { "command": "kohVibeNext.shortcut", "key": "ctrl+5", "mac": "cmd+5", "when": "focusedView == 'kohVibeNext.sidebar'", "args": { "surface": "sidebar", "key": "5" } },
+      { "command": "kohVibeNext.shortcut", "key": "ctrl+1", "mac": "cmd+1", "when": "activeWebviewPanelId == 'kohVibeNext.cockpit' && !sideBarFocus && !auxiliaryBarFocus && !panelFocus", "args": { "surface": "cockpit", "key": "1" } },
+      { "command": "kohVibeNext.shortcut", "key": "ctrl+2", "mac": "cmd+2", "when": "activeWebviewPanelId == 'kohVibeNext.cockpit' && !sideBarFocus && !auxiliaryBarFocus && !panelFocus", "args": { "surface": "cockpit", "key": "2" } },
+      { "command": "kohVibeNext.shortcut", "key": "ctrl+3", "mac": "cmd+3", "when": "activeWebviewPanelId == 'kohVibeNext.cockpit' && !sideBarFocus && !auxiliaryBarFocus && !panelFocus", "args": { "surface": "cockpit", "key": "3" } },
+      { "command": "kohVibeNext.shortcut", "key": "ctrl+4", "mac": "cmd+4", "when": "activeWebviewPanelId == 'kohVibeNext.cockpit' && !sideBarFocus && !auxiliaryBarFocus && !panelFocus", "args": { "surface": "cockpit", "key": "4" } },
+      { "command": "kohVibeNext.shortcut", "key": "ctrl+5", "mac": "cmd+5", "when": "activeWebviewPanelId == 'kohVibeNext.cockpit' && !sideBarFocus && !auxiliaryBarFocus && !panelFocus", "args": { "surface": "cockpit", "key": "5" } }
+    ]
   },
   "scripts": {
     "vscode:prepublish": "pnpm build",

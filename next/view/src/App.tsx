@@ -9,6 +9,7 @@ import { useFlash } from './hooks/useFlash';
 import { useNotices } from './hooks/useNotices';
 import { useNow } from './hooks/useNow';
 import { translator } from './i18n';
+import { emitShortcut, fromKeydown, onMac } from './lib/shortcuts';
 import { showStoredTheme } from './lib/theme';
 import { REOPEN_WAIT_MS, settleReopening, startReopening, stopReopening, type Reopening, type WaitUntil } from './reopen';
 import { activeSessionId } from './sections';
@@ -104,6 +105,10 @@ export function App({ bridge, preview }: { bridge: Bridge; preview?: Preview }) 
         case 'showSheet':
           setSheet(m.sessionId);
           return;
+        case 'shortcut':
+          // A Cmd key the editor caught while this view had the focus (lib/shortcuts.ts).
+          emitShortcut(m.key);
+          return;
         case 'acted':
           pending.current.get(m.req)?.(m.result);
           pending.current.delete(m.req);
@@ -123,6 +128,17 @@ export function App({ bridge, preview }: { bridge: Bridge; preview?: Preview }) 
   }, [bridge, settle, showNotice]);
 
   const surface = state?.context.surface;
+
+  // The keys the page reads itself: Escape — and, in the preview, the Cmd keys the editor would send (lib/shortcuts.ts).
+  useEffect(() => {
+    const mac = onMac();
+    const down = (e: KeyboardEvent): void => {
+      const key = fromKeydown(e, bridge.inEditor, mac);
+      if (key !== undefined && emitShortcut(key)) e.preventDefault();
+    };
+    document.addEventListener('keydown', down);
+    return () => document.removeEventListener('keydown', down);
+  }, [bridge]);
 
   // The host builds the sheet of the conversation shown, and of no other.
   useEffect(() => {

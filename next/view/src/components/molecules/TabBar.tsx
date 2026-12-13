@@ -4,7 +4,7 @@ import { useFlip } from '../../hooks/useFlip';
 import { useIconsOnly } from '../../hooks/useIconsOnly';
 import { useReorder } from '../../hooks/useReorder';
 import { useSpringOpen } from '../../hooks/useSpringOpen';
-import { tabKey } from '../../lib/shortcuts';
+import { ariaKey, keyLabel, tabKey } from '../../lib/shortcuts';
 import { Icon, type IconName } from '../atoms/Icon';
 
 /**
@@ -76,8 +76,8 @@ export function TabBar<T extends string>({
             aria-selected={selected === id}
             aria-controls={controls}
             aria-label={iconsOnly ? name(id) : undefined}
-            data-tip={key !== undefined ? `${name(id)} (${key})` : iconsOnly ? name(id) : undefined}
-            aria-keyshortcuts={key}
+            data-tip={key !== undefined ? `${name(id)} (${keyLabel(key)})` : iconsOnly ? name(id) : undefined}
+            aria-keyshortcuts={key === undefined ? undefined : ariaKey(key)}
             onClick={() => onSelect(id)}
             {...item}
             {...(lit
