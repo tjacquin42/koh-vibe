@@ -3,6 +3,8 @@ import type { ViewCtx } from '../context';
 import type { Carry } from '../hooks/useCarry';
 import { useDragScroll } from '../hooks/useDragScroll';
 import { LANDED_MS, useFlash } from '../hooks/useFlash';
+import { useShortcuts } from '../hooks/useShortcuts';
+import { KEYS, shortcut } from '../lib/shortcuts';
 import { artifactSections, placeIn } from '../sections';
 import { Icon } from '../components/atoms/Icon';
 import { IconButton } from '../components/atoms/IconButton';
@@ -18,7 +20,7 @@ import { ProjectSection } from '../components/organisms/ProjectSection';
  * The artifacts of claude.ai. `carry`: what takes one picked up here to a
  * folder of conversations, on the Sessions tab (09/12, hooks/useCarry.ts).
  */
-export function ArtifactsTab({ ctx, carry }: { ctx: ViewCtx; carry?: Carry }) {
+export function ArtifactsTab({ ctx, carry, front = true }: { ctx: ViewCtx; carry?: Carry; front?: boolean }) {
   const { t, snapshot } = ctx;
   const items = snapshot.artifacts?.items ?? [];
   // Artifacts move between projects by being dragged there (16/11) — onto a
@@ -76,13 +78,16 @@ export function ArtifactsTab({ ctx, carry }: { ctx: ViewCtx; carry?: Carry }) {
     ctx.setFolded(shelves, fold);
     ctx.setFolded(projectKeys, !fold);
   };
-  const folds = shelves.length + projectKeys.length > 0 && (
+  const canFold = shelves.length + projectKeys.length > 0;
+  // Live only while the tab is in front (13/12).
+  useShortcuts({ [KEYS.foldAll]: () => foldAll(true), [KEYS.unfoldAll]: () => foldAll(false) }, front && canFold);
+  const folds = canFold && (
     <>
-      <IconButton icon="unfoldAll" label={t('action.unfoldAll')} onClick={() => foldAll(false)} />
-      <IconButton icon="foldAll" label={t('action.foldAll')} onClick={() => foldAll(true)} />
+      <IconButton icon="unfoldAll" label={t('action.unfoldAll')} onClick={() => foldAll(false)} shortcut={shortcut(KEYS.unfoldAll, t('action.unfoldAll'), t)} />
+      <IconButton icon="foldAll" label={t('action.foldAll')} onClick={() => foldAll(true)} shortcut={shortcut(KEYS.foldAll, t('action.foldAll'), t)} />
     </>
   );
-  const bar = <CloudBar ctx={ctx} what="artifacts" at={snapshot.artifacts?.at} tools={folds} />;
+  const bar = <CloudBar ctx={ctx} what="artifacts" at={snapshot.artifacts?.at} tools={folds} front={front} />;
   // « New folder » first, then the projects (16/11): at the top, it is seen without scrolling past every project.
   const projects = (
     <>

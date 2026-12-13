@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { Snapshot, Surface } from '../../../../src/shared/protocol';
 import type { Translate } from '../../i18n';
 import type { CountTone } from '../../sections';
+import { KEYS, shortcut } from '../../lib/shortcuts';
 import { IconButton } from '../atoms/IconButton';
 import { StatusCounts } from '../molecules/StatusCounts';
 import { BrandLogo, BrandName } from './Brand';
@@ -50,9 +51,9 @@ export function Header({
         {sidebar && /^\d/.test(version) && <span className="ver mono">v{version}</span>}
         {tools !== undefined && (
           <span className="head-tools">
-            <IconButton kind="head" icon="plus" size={16} label={t('action.newSession')} busy={tools.newBusy} onClick={tools.onNew} />
-            <IconButton kind="head" icon="gear" size={16} label={t('settings.title')} pressed={tools.settingsOpen} onClick={tools.onSettings} />
-            <IconButton kind="head" icon="panel" size={16} label={t('action.cockpit')} onClick={tools.onCockpit} />
+            <IconButton kind="head" icon="plus" size={16} label={t('action.newSession')} busy={tools.newBusy} onClick={tools.onNew} shortcut={shortcut(KEYS.newSession, t('action.newSession'), t)} />
+            <IconButton kind="head" icon="gear" size={16} label={t('settings.title')} pressed={tools.settingsOpen} onClick={tools.onSettings} shortcut={shortcut(KEYS.settings, t('settings.title'), t)} />
+            <IconButton kind="head" icon="panel" size={16} label={t('action.cockpit')} onClick={tools.onCockpit} shortcut={shortcut(KEYS.cockpit, t('action.cockpit'), t)} />
           </span>
         )}
       </div>

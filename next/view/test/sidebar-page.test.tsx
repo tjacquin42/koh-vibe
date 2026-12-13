@@ -258,6 +258,7 @@ describe('the sidebar page: an artifact carried to a folder of conversations (09
   it('keeps the list of folders still under the artifact: no folder opens by itself, as one does for the conversation in front', () => {
     vi.useFakeTimers();
     vi.stubGlobal('window', { requestAnimationFrame: () => 0 });
+    vi.stubGlobal('document', new EventTarget());
     // « Write the release notes » is in front, in the folder f1 — folded.
     const toggled: string[] = [];
     const folded = { isFolded: (k: string) => k === 'f1', toggle: (k: string) => void toggled.push(k) };
@@ -276,6 +277,7 @@ describe('the sidebar page: an artifact carried to a folder of conversations (09
   it('keeps the row in hand in the page while its tab is out of sight — the browser ends the drag on it', () => {
     vi.useFakeTimers();
     vi.stubGlobal('window', { requestAnimationFrame: () => 0 });
+    vi.stubGlobal('document', new EventTarget());
     const { m, open } = carrying('a3', {}, { effects: true });
     open();
     // The Artifacts tab has left and is hidden, yet still drawn: its row is there.

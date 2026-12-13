@@ -4,6 +4,7 @@ import { useFlip } from '../../hooks/useFlip';
 import { useIconsOnly } from '../../hooks/useIconsOnly';
 import { useReorder } from '../../hooks/useReorder';
 import { useSpringOpen } from '../../hooks/useSpringOpen';
+import { tabKey } from '../../lib/shortcuts';
 import { Icon, type IconName } from '../atoms/Icon';
 
 /**
@@ -31,6 +32,7 @@ export function TabBar<T extends string>({
   onSelect,
   onOrder,
   dropTarget,
+  numbered,
 }: {
   className: string;
   label: string;
@@ -49,6 +51,8 @@ export function TabBar<T extends string>({
   onOrder(order: T[]): void;
   /** The tab to carry what is in hand to, what the bubble says, and what opening it does. None once it is the tab in front. */
   dropTarget?: { id: T; hint: string; onOpen(): void } | undefined;
+  /** Its first nine tabs are reached by their number (lib/shortcuts.ts), said in brackets in their tooltip. */
+  numbered?: boolean;
 }) {
   const nav = useRef<HTMLElement>(null);
   useFlip(nav, animate);
@@ -58,8 +62,9 @@ export function TabBar<T extends string>({
   const target = dropTarget !== undefined && dropTarget.id !== selected && shown.includes(dropTarget.id) ? dropTarget : undefined;
   return (
     <nav ref={nav} className={cx('tabbar', className, iconsOnly && 'icons-only')} role="tablist" aria-label={label} {...barProps}>
-      {shown.map((id) => {
+      {shown.map((id, index) => {
         const item = itemProps(id);
+        const key = numbered === true ? tabKey(index) : undefined;
         const lit = target?.id === id;
         return (
           <button
@@ -71,7 +76,8 @@ export function TabBar<T extends string>({
             aria-selected={selected === id}
             aria-controls={controls}
             aria-label={iconsOnly ? name(id) : undefined}
-            data-tip={iconsOnly ? name(id) : undefined}
+            data-tip={key !== undefined ? `${name(id)} (${key})` : iconsOnly ? name(id) : undefined}
+            aria-keyshortcuts={key}
             onClick={() => onSelect(id)}
             {...item}
             {...(lit

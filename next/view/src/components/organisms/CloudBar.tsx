@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import type { ViewCtx } from '../../context';
 import { formatAge } from '../../format';
+import { useShortcuts } from '../../hooks/useShortcuts';
+import { KEYS, withKey } from '../../lib/shortcuts';
 import { Icon } from '../atoms/Icon';
 import { IconButton } from '../atoms/IconButton';
 import { ListBar } from '../molecules/ListBar';
@@ -13,7 +15,7 @@ import { TidyRules } from '../molecules/TidyRules';
  * `tools`: what the tab adds before its own — unfold all, fold all (11/12) —
  * then come the tidying rules, then the main button.
  */
-export function CloudBar({ ctx, what, at, tools }: { ctx: ViewCtx; what: 'artifacts' | 'routines'; at: number | undefined; tools?: ReactNode }) {
+export function CloudBar({ ctx, what, at, tools, front = true }: { ctx: ViewCtx; what: 'artifacts' | 'routines'; at: number | undefined; tools?: ReactNode; front?: boolean }) {
   const { t, now, snapshot } = ctx;
   const [asking, setAsking] = useState(false);
   const [rules, setRules] = useState(false);
@@ -29,6 +31,14 @@ export function CloudBar({ ctx, what, at, tools }: { ctx: ViewCtx; what: 'artifa
   const reading = ctx.isBusy(`cloud:${what}`);
   const working = reading || tidying;
   const label = tidying ? t('tidy.running') : reading ? t('cloud.refreshing') : tidy !== undefined ? t('tidy.button') : t('cloud.refresh');
+  const main = (): void => {
+    if (tidy === undefined) refresh();
+    else if (tidy.ask) setAsking(true);
+    else runTidy();
+  };
+  // The main button's key (13/12): Tidy (T) over the artifacts, Refresh (R) over the routines — live while its tab is in front, and not twice at once.
+  const key = tidy !== undefined ? KEYS.tidy : KEYS.refresh;
+  useShortcuts({ [key]: main }, front && !working);
   return (
     <ListBar lead={at === undefined ? t('cloud.never') : t('cloud.age', { age: formatAge(now - at, t) })}>
       {tools}
@@ -40,11 +50,9 @@ export function CloudBar({ ctx, what, at, tools }: { ctx: ViewCtx; what: 'artifa
         disabled={working}
         aria-busy={working}
         aria-expanded={asking}
-        onClick={() => {
-          if (tidy === undefined) refresh();
-          else if (tidy.ask) setAsking(true);
-          else runTidy();
-        }}
+        aria-keyshortcuts={key}
+        data-tip={withKey(label, key, t)}
+        onClick={main}
       >
         <Icon name={tidy !== undefined ? 'tidy' : 'resume'} /> {label}
       </button>

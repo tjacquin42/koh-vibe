@@ -3,6 +3,7 @@ import type { SessionSheetView, SheetAgentView } from '../../../../src/shared/pr
 import type { ViewCtx } from '../../context';
 import { formatAge, formatTokens, formatWhen, isQuietTool, projectLine, sessionDetail, sessionTitle, statusKey, toneOf, toolLabel } from '../../format';
 import { uniqueKeys } from '../../lib/keys';
+import { KEYS, withKey } from '../../lib/shortcuts';
 import { countTokens } from '../../sections';
 import { Dot, Icon } from '../atoms/Icon';
 import { SectionTitle } from '../atoms/SectionLabel';
@@ -38,7 +39,7 @@ export function SessionSheet({ ctx, id, onClose }: { ctx: ViewCtx; id: string; o
           conversation and where it lives in the middle, its tab on the right. In
           the flow, not over it: it hides nothing when the sheet opens. */}
       <div className="sheet-bar">
-        <button type="button" className="btn-ghost sheet-back" onClick={onClose}>
+        <button type="button" className="btn-ghost sheet-back" aria-keyshortcuts={KEYS.close} data-tip={withKey(t('sheet.back'), KEYS.close, t)} onClick={onClose}>
           <Icon name="chev" /> {t('sheet.back')}
         </button>
         <div className="sheet-t">

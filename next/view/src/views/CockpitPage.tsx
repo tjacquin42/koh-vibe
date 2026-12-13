@@ -2,6 +2,8 @@ import { useRef } from 'react';
 import type { ViewCtx } from '../context';
 import type { CockpitView, UiState } from '../ui-state';
 import { usePaneNav } from '../hooks/usePaneNav';
+import { useShortcuts } from '../hooks/useShortcuts';
+import { KEYS, tabKey } from '../lib/shortcuts';
 import type { IconName } from '../components/atoms/Icon';
 import { TabBar } from '../components/molecules/TabBar';
 import { MachineStrip } from '../components/organisms/MachineStrip';
@@ -49,6 +51,14 @@ export function CockpitPage({
     onSheet(undefined);
     set({ view });
   });
+  // The views by their number; Escape closes a conversation's sheet (13/12).
+  const keys: Record<string, () => void> = {};
+  ui.viewOrder.forEach((view, i) => {
+    const key = tabKey(i);
+    if (key !== undefined) keys[key] = () => select(view);
+  });
+  if (sheet !== undefined) keys[KEYS.close] = () => onSheet(undefined);
+  useShortcuts(keys);
   return (
     <>
       <Header t={t} snapshot={ctx.snapshot} surface="cockpit" version={version} />
@@ -63,6 +73,7 @@ export function CockpitPage({
         name={(v) => t(`cockpit.view.${v}`)}
         flipKey="view"
         animate={ctx.animate}
+        numbered
         onSelect={(view) => select(view)}
         onOrder={(viewOrder) => updateUi((prev) => ({ ...prev, viewOrder }))}
       />

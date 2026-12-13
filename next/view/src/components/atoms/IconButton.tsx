@@ -17,6 +17,7 @@ export function IconButton({
   pressed,
   expanded,
   busy,
+  shortcut,
 }: {
   icon: IconName;
   label: string;
@@ -29,6 +30,8 @@ export function IconButton({
   expanded?: boolean;
   /** Its action is under way: said to screen readers, and shown by the stylesheet. */
   busy?: boolean;
+  /** Its key (lib/shortcuts.ts), and the tooltip that names it in brackets after the label. */
+  shortcut?: { key: string; tip: string };
 }) {
   return (
     <button
@@ -38,6 +41,8 @@ export function IconButton({
       aria-pressed={pressed}
       aria-expanded={expanded}
       aria-busy={busy}
+      aria-keyshortcuts={shortcut?.key}
+      data-tip={shortcut?.tip}
       onClick={onClick}
     >
       {size === undefined ? <Icon name={icon} /> : <Icon name={icon} size={size} />}

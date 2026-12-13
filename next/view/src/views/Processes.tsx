@@ -1,5 +1,7 @@
 import type { ViewCtx } from '../context';
 import { toneOf } from '../format';
+import { useShortcuts } from '../hooks/useShortcuts';
+import { KEYS, shortcut } from '../lib/shortcuts';
 import { Dot } from '../components/atoms/Icon';
 import { IconButton } from '../components/atoms/IconButton';
 import { SessionName } from '../components/atoms/SessionName';
@@ -8,9 +10,12 @@ import { Section } from '../components/molecules/Section';
 import { MachineStrip } from '../components/organisms/MachineStrip';
 import { ProcessRow } from '../components/organisms/ProcessRow';
 
-export function ProcessesTab({ ctx }: { ctx: ViewCtx }) {
+export function ProcessesTab({ ctx, front = true }: { ctx: ViewCtx; front?: boolean }) {
   const { t, snapshot } = ctx;
   const procs = snapshot.processes;
+  const keys = procs === undefined ? [] : snapshot.sessions.filter((s) => (procs.bySession[s.id]?.length ?? 0) > 0).map((s) => `proc:${s.id}`);
+  // Live only while the tab is in front, and there is something to fold.
+  useShortcuts({ [KEYS.foldAll]: () => ctx.setFolded(keys, true), [KEYS.unfoldAll]: () => ctx.setFolded(keys, false) }, front && keys.length > 0);
   // How the machine is doing, above everything (09/12) — whether or not a conversation runs anything.
   if (procs === undefined) {
     return (
@@ -21,7 +26,6 @@ export function ProcessesTab({ ctx }: { ctx: ViewCtx }) {
     );
   }
   const sessions = snapshot.sessions.filter((s) => (procs.bySession[s.id]?.length ?? 0) > 0);
-  const keys = sessions.map((s) => `proc:${s.id}`);
   // Everything goes through a conversation (15/11): no section for the processes of none.
   return (
     <>
@@ -30,8 +34,8 @@ export function ProcessesTab({ ctx }: { ctx: ViewCtx }) {
         <p className="hint pad">{t('processes.none')}</p>
       ) : (
         <ListBar className="proc-bar">
-          <IconButton icon="unfoldAll" label={t('action.unfoldAll')} onClick={() => ctx.setFolded(keys, false)} />
-          <IconButton icon="foldAll" label={t('action.foldAll')} onClick={() => ctx.setFolded(keys, true)} />
+          <IconButton icon="unfoldAll" label={t('action.unfoldAll')} onClick={() => ctx.setFolded(keys, false)} shortcut={shortcut(KEYS.unfoldAll, t('action.unfoldAll'), t)} />
+          <IconButton icon="foldAll" label={t('action.foldAll')} onClick={() => ctx.setFolded(keys, true)} shortcut={shortcut(KEYS.foldAll, t('action.foldAll'), t)} />
         </ListBar>
       )}
       {sessions.map((s) => {

@@ -4,10 +4,10 @@ import { Section } from '../components/molecules/Section';
 import { CloudBar } from '../components/organisms/CloudBar';
 import { RoutineCard } from '../components/organisms/RoutineCard';
 
-export function RoutinesTab({ ctx }: { ctx: ViewCtx }) {
+export function RoutinesTab({ ctx, front = true }: { ctx: ViewCtx; front?: boolean }) {
   const { t, snapshot } = ctx;
   const items = snapshot.routines?.items ?? [];
-  const bar = <CloudBar ctx={ctx} what="routines" at={snapshot.routines?.at} />;
+  const bar = <CloudBar ctx={ctx} what="routines" at={snapshot.routines?.at} front={front} />;
   if (items.length === 0) {
     return (
       <>

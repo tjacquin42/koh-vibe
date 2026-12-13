@@ -5,6 +5,8 @@ import { useCarry, type Carry } from '../hooks/useCarry';
 import { usePaneNav } from '../hooks/usePaneNav';
 import { usePeekGroup } from '../hooks/usePeekGroup';
 import { useScrollKeep } from '../hooks/useScrollKeep';
+import { useShortcuts } from '../hooks/useShortcuts';
+import { KEYS, tabKey } from '../lib/shortcuts';
 import { search } from '../search';
 import type { UiState } from '../ui-state';
 import type { IconName } from '../components/atoms/Icon';
@@ -56,6 +58,24 @@ export function SidebarPage({ ctx, version, ui, updateUi }: { ctx: ViewCtx; vers
     },
   });
   const carrying = carry.artifact !== undefined;
+  const searchField = useRef<HTMLInputElement>(null);
+  const openCockpit = (): void => ctx.bridge.post({ type: 'openCockpit' });
+  const startNew = (): void => void ctx.track(NEW, ctx.act({ kind: 'session.new' }), 4_000);
+  // The sidebar's keys (lib/shortcuts.ts): the header's, the search, the tabs by their number — over the settings, only theirs.
+  const keys: Record<string, () => void> = {
+    [KEYS.newSession]: startNew,
+    [KEYS.cockpit]: openCockpit,
+    [KEYS.settings]: () => setSettingsOpen((v) => !v),
+  };
+  if (settingsOpen) keys[KEYS.close] = () => setSettingsOpen(false);
+  else keys[KEYS.search] = () => searchField.current?.focus();
+  if (!settingsOpen && results === undefined) {
+    ui.tabOrder.forEach((tab, i) => {
+      const key = tabKey(i);
+      if (key !== undefined) keys[key] = () => select(tab);
+    });
+  }
+  useShortcuts(keys);
   return (
     <>
       <Header
@@ -65,8 +85,8 @@ export function SidebarPage({ ctx, version, ui, updateUi }: { ctx: ViewCtx; vers
         version={version}
         peek={(tone) => <StatusPeek ctx={ctx} tone={tone} sessions={snapshot.sessions} group={peeks} />}
         tools={{
-          onCockpit: () => ctx.bridge.post({ type: 'openCockpit' }),
-          onNew: () => void ctx.track(NEW, ctx.act({ kind: 'session.new' }), 4_000),
+          onCockpit: openCockpit,
+          onNew: startNew,
           newBusy: ctx.isBusy(NEW),
           settingsOpen,
           onSettings: () => setSettingsOpen((v) => !v),
@@ -85,7 +105,7 @@ export function SidebarPage({ ctx, version, ui, updateUi }: { ctx: ViewCtx; vers
         </main>
       ) : (
         <>
-          <SearchBox t={t} query={query} onChange={setQuery} />
+          <SearchBox t={t} query={query} onChange={setQuery} inputRef={searchField} />
           {results === undefined && (
             <TabBar
               className="tabs"
@@ -97,6 +117,7 @@ export function SidebarPage({ ctx, version, ui, updateUi }: { ctx: ViewCtx; vers
               flipKey="tab"
               controls="panel"
               animate={ctx.animate}
+              numbered
               onSelect={(tab) => select(tab)}
               onOrder={(tabOrder) => updateUi((prev) => ({ ...prev, tabOrder }))}
               // Lit only when there is a folder to carry it to.
@@ -111,7 +132,7 @@ export function SidebarPage({ ctx, version, ui, updateUi }: { ctx: ViewCtx; vers
                 {panes.panes.map((p) => (
                   <div key={p.id} {...panes.props(p)}>
                     {/* The row in hand stays in the page though its tab is out of sight: the browser ends the drag on it, and tells nobody if it is gone. */}
-                    {(!panes.hidden(p) || (carrying && p.key === 'artifacts')) && <TabBody ctx={ctx} tab={p.key} carry={carry} />}
+                    {(!panes.hidden(p) || (carrying && p.key === 'artifacts')) && <TabBody ctx={ctx} tab={p.key} carry={carry} front={p.key === ui.tab} />}
                   </div>
                 ))}
               </div>
@@ -125,16 +146,16 @@ export function SidebarPage({ ctx, version, ui, updateUi }: { ctx: ViewCtx; vers
 }
 
 /** Drawn again only when what it shows changed — not at each key typed in the search, nor when a toast comes and goes. */
-const TabBody = memo(function TabBody({ ctx, tab, carry }: { ctx: ViewCtx; tab: SidebarTab; carry: Carry }) {
+const TabBody = memo(function TabBody({ ctx, tab, carry, front }: { ctx: ViewCtx; tab: SidebarTab; carry: Carry; front: boolean }) {
   switch (tab) {
     case 'sessions':
       return <SessionsTab ctx={ctx} carry={carry} />;
     case 'artifacts':
-      return <ArtifactsTab ctx={ctx} carry={carry} />;
+      return <ArtifactsTab ctx={ctx} carry={carry} front={front} />;
     case 'routines':
-      return <RoutinesTab ctx={ctx} />;
+      return <RoutinesTab ctx={ctx} front={front} />;
     case 'processes':
-      return <ProcessesTab ctx={ctx} />;
+      return <ProcessesTab ctx={ctx} front={front} />;
     case 'usage':
       return <UsageTab ctx={ctx} />;
   }

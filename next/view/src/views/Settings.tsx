@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ARTIFACT_OPENS, EDITOR_TABS, LANGUAGE_CHOICES, SETTING_TOGGLES } from '../../../src/shared/actions';
 import type { ViewCtx } from '../context';
+import { KEYS, shortcut } from '../lib/shortcuts';
 import { SESSION_SORTS, type SessionSort } from '../sections';
 import { ARCHIVE_COUNTS, type ArchiveCount } from '../ui-state';
 import { IconButton } from '../components/atoms/IconButton';
@@ -45,7 +46,7 @@ export function SettingsPanel({
     <div className="settings">
       <div className="settings-head">
         <h2>{t('settings.title')}</h2>
-        <IconButton icon="close" label={t('settings.close')} onClick={onClose} />
+        <IconButton icon="close" label={t('settings.close')} onClick={onClose} shortcut={shortcut(KEYS.close, t('settings.close'), t)} />
       </div>
 
       <section className="set-group">

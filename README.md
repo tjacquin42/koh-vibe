@@ -236,6 +236,14 @@ and the conversation showing up, during which nothing else moves — and takes n
 which would open a second tab. The spinner clears when the conversation is open again, or
 after thirty seconds without it.
 
+**Keyboard.** The new views have one-key shortcuts, live while the view has the focus and you
+are not typing in a field; each is shown in brackets in the tooltip of what it does. In the
+sidebar: **N** a new session, **,** the settings (**Esc** closes them), **C** the cockpit,
+**/** the search, **1**–**5** the tabs in the order they stand. Over the artifacts and the
+processes, **-** folds every section and **+** unfolds them; **T** tidies the artifacts and
+**R** reads the routines again. In the cockpit, the digits choose a view and **Esc** closes a
+session's sheet. The digits work with or without Shift, so an AZERTY keyboard needs no Shift.
+
 ## Settings and commands
 
 Koh-Vibe's settings live in its own **Settings** view, at the bottom of the panel, not in the
