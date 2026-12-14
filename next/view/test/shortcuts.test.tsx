@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { translator } from '../src/i18n';
-import { emitShortcut, fromKeydown, shortcutOf, tabKey, withKey, type KeyPress } from '../src/lib/shortcuts';
+import { emitShortcut, followFocus, fromKeydown, shortcutOf, tabKey, withKey, type KeyPress } from '../src/lib/shortcuts';
 import { useShortcuts } from '../src/hooks/useShortcuts';
 import { Mounted } from './mini';
 
@@ -109,5 +109,18 @@ describe('useShortcuts', () => {
     emitShortcut('N');
     expect(ran).toEqual(['second']);
     m.unmount();
+  });
+});
+
+describe('followFocus (14/12): the page says when it has the focus — the editor does not see a click in it', () => {
+  it('says where the focus is at once, then each time it comes or goes, until stopped', () => {
+    const page = new EventTarget();
+    const told: boolean[] = [];
+    const stop = followFocus(page, () => false, (focused) => told.push(focused));
+    page.dispatchEvent(new Event('focus'));
+    page.dispatchEvent(new Event('blur'));
+    stop();
+    page.dispatchEvent(new Event('focus'));
+    expect(told).toEqual([false, true, false]);
   });
 });

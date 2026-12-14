@@ -154,6 +154,8 @@ export const recorded = {
   clipboard: [] as string[],
   statusMessages: [] as string[],
   config: new Map<string, unknown>(),
+  /** The context keys set with `setContext`, by name. */
+  contexts: new Map<string, unknown>(),
   /** The boxes shown, and what the person answers next (one answer per box, in order; none means dismissed). */
   warnings: [] as { message: string; modal: boolean; detail: string | undefined; items: string[] }[],
   infos: [] as string[],
@@ -172,6 +174,7 @@ export const recorded = {
     window.state.focused = true;
     this.providerOptions.clear();
     this.config.clear();
+    this.contexts.clear();
     this.warnings.length = 0;
     this.infos.length = 0;
     this.documents.length = 0;
@@ -254,6 +257,10 @@ export const commands = {
     return Promise.resolve([...recorded.commands.keys()]);
   },
   executeCommand(id: string, ...args: unknown[]): Promise<unknown> {
+    if (id === 'setContext') {
+      recorded.contexts.set(String(args[0]), args[1]);
+      return Promise.resolve();
+    }
     const run = recorded.commands.get(id);
     return run === undefined ? Promise.reject(new Error(`command '${id}' not found`)) : Promise.resolve(run(...args));
   },

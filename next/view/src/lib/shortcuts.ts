@@ -70,6 +70,24 @@ export function fromKeydown(e: KeyPress, inEditor: boolean, mac: boolean): strin
   return inEditor && key !== 'Escape' ? undefined : key;
 }
 
+/**
+ * Says whether the page has the focus — at once, then each time it comes or
+ * goes (14/12). The editor never marks the sidebar focused when a click lands
+ * in its page, and its Cmd keys wait on that: the host sets it from this
+ * instead (host/shortcuts.ts). Returns how to stop.
+ */
+export function followFocus(page: EventTarget, has: () => boolean, tell: (focused: boolean) => void): () => void {
+  const on = (): void => tell(true);
+  const off = (): void => tell(false);
+  page.addEventListener('focus', on);
+  page.addEventListener('blur', off);
+  tell(has());
+  return () => {
+    page.removeEventListener('focus', on);
+    page.removeEventListener('blur', off);
+  };
+}
+
 type Listener = (key: string) => boolean;
 const listeners = new Set<Listener>();
 

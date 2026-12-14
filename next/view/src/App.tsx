@@ -9,7 +9,7 @@ import { useFlash } from './hooks/useFlash';
 import { useNotices } from './hooks/useNotices';
 import { useNow } from './hooks/useNow';
 import { translator } from './i18n';
-import { emitShortcut, fromKeydown, onMac } from './lib/shortcuts';
+import { emitShortcut, followFocus, fromKeydown, onMac } from './lib/shortcuts';
 import { showStoredTheme } from './lib/theme';
 import { REOPEN_WAIT_MS, settleReopening, startReopening, stopReopening, type Reopening, type WaitUntil } from './reopen';
 import { activeSessionId } from './sections';
@@ -139,6 +139,12 @@ export function App({ bridge, preview }: { bridge: Bridge; preview?: Preview }) 
     document.addEventListener('keydown', down);
     return () => document.removeEventListener('keydown', down);
   }, [bridge]);
+
+  // The sidebar's Cmd keys wait on the editor knowing its page has the focus, which only the page can tell (14/12).
+  useEffect(() => {
+    if (!bridge.inEditor || surface !== 'sidebar') return;
+    return followFocus(window, () => document.hasFocus(), (focused) => bridge.post({ type: 'focus', focused }));
+  }, [bridge, surface]);
 
   // The host builds the sheet of the conversation shown, and of no other.
   useEffect(() => {

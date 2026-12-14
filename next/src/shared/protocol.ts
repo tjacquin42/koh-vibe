@@ -417,6 +417,12 @@ export type HostMessage =
 /** View → host. */
 export type ViewMessage =
   | { type: 'ready' }
+  /**
+   * Whether the page has the focus (14/12): the editor never marks the
+   * sidebar focused when a click lands in its page, so the page says it, and
+   * the host turns it into the context key its Cmd keys wait on (host/shortcuts.ts).
+   */
+  | { type: 'focus'; focused: boolean }
   | { type: 'openCockpit'; sessionId?: string }
   /** The tab the view now shows: the host reads only behind it what only it shows — the processes, the spending, the cloud lists. */
   | { type: 'tab'; tab: SidebarTab }
@@ -455,6 +461,8 @@ export function parseViewMessage(raw: unknown): ViewMessage | undefined {
   switch (raw['type']) {
     case 'ready':
       return { type: 'ready' };
+    case 'focus':
+      return typeof raw['focused'] === 'boolean' ? { type: 'focus', focused: raw['focused'] } : undefined;
     case 'openSession': {
       const id = raw['sessionId'];
       return typeof id === 'string' && id.length > 0 ? { type: 'openSession', sessionId: id } : undefined;

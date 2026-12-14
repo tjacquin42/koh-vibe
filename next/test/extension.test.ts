@@ -163,6 +163,20 @@ describe('activate', () => {
     expect(first.snapshot.sessions).toHaveLength(4);
   });
 
+  // 14/12: a click in the sidebar's page never made it the editor's focused
+  // view, so its Cmd keys went to whatever had the focus before.
+  it('marks the sidebar focused while its page says it has the focus, for its keys (package.json)', async () => {
+    start(ExtensionMode.Production);
+    const view = sidebar();
+    await view.webview.receive({ type: 'focus', focused: true });
+    expect(recorded.contexts.get('kohVibeNext.sidebarFocused')).toBe(true);
+    await view.webview.receive({ type: 'focus', focused: false });
+    expect(recorded.contexts.get('kohVibeNext.sidebarFocused')).toBe(false);
+    await view.webview.receive({ type: 'focus', focused: true });
+    view.dispose();
+    expect(recorded.contexts.get('kohVibeNext.sidebarFocused')).toBe(false);
+  });
+
   it('follows a change on disk without writing anything itself', async () => {
     start(ExtensionMode.Production);
     const view = sidebar();

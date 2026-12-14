@@ -33,7 +33,8 @@ describe('the shortcuts the editor binds (13/12)', () => {
   });
 
   it('keeps the sidebar’s keys to the sidebar and the cockpit’s to the cockpit', () => {
-    expect(shortcutWhen('sidebar')).toBe("focusedView == 'kohVibeNext.sidebar'");
+    // 14/12: the editor never marks the sidebar focused when the click lands in its page — the page says it itself.
+    expect(shortcutWhen('sidebar')).toBe("kohVibeNext.sidebarFocused || focusedView == 'kohVibeNext.sidebar'");
     expect(shortcutWhen('cockpit')).toContain("activeWebviewPanelId == 'kohVibeNext.cockpit'");
     expect(shortcutWhen('cockpit')).toContain('!sideBarFocus');
   });

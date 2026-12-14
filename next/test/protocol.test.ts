@@ -3,6 +3,13 @@ import { isHostMessage, parseViewMessage } from '../src/shared/protocol';
 import { builtHtml, devHtml, makeNonce } from '../src/host/webview-html';
 
 describe('parseViewMessage', () => {
+  it('takes whether the page has the focus, as a yes or a no (14/12)', () => {
+    expect(parseViewMessage({ type: 'focus', focused: true })).toEqual({ type: 'focus', focused: true });
+    expect(parseViewMessage({ type: 'focus', focused: false })).toEqual({ type: 'focus', focused: false });
+    expect(parseViewMessage({ type: 'focus', focused: 'yes' })).toBeUndefined();
+    expect(parseViewMessage({ type: 'focus' })).toBeUndefined();
+  });
+
   it('takes a right-click item only by an id it lists, with a numbered request and a row (21/11)', () => {
     const context = { webviewSection: 'kvnSession', kvnSessionId: 'a' };
     expect(parseViewMessage({ type: 'menu', req: 2, item: 'session.close', context })).toEqual({ type: 'menu', req: 2, item: 'session.close', context });

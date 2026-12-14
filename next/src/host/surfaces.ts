@@ -12,7 +12,7 @@ import { parseViewMessage, type HostMessage, type MachineView, type ReopenOutcom
 import type { Hub } from './hub';
 import { COCKPIT_PANEL, SIDEBAR_VIEW } from './ids';
 import type { Preferences } from './preferences';
-import { SHORTCUT_COMMAND, parseShortcut } from './shortcuts';
+import { SHORTCUT_COMMAND, SIDEBAR_FOCUS_KEY, parseShortcut } from './shortcuts';
 import type { ViewState } from './view-state';
 import type { Disposable } from './watch';
 import { builtHtml, devHtml, makeNonce } from './webview-html';
@@ -81,6 +81,11 @@ export interface ViewActions {
 /** One per activation: see ViewContext.launch. */
 const launch = randomUUID();
 
+/** Tells the editor whether the sidebar's page has the focus: its Cmd keys wait on it (package.json). */
+function sidebarFocused(focused: boolean): void {
+  void vscode.commands.executeCommand('setContext', SIDEBAR_FOCUS_KEY, focused);
+}
+
 /**
  * Wires one web view to the hub: HTML, then a client once the page says it
  * is ready — never before, since a message posted to a page that has not
@@ -119,6 +124,9 @@ function connect(
         client?.dispose();
         client = await hub.attach({ context: viewContext(), post: (m) => void webview.postMessage(m) });
         actions.ready((m) => void webview.postMessage(m));
+        return;
+      case 'focus':
+        if (surface === 'sidebar') sidebarFocused(msg.focused);
         return;
       case 'sheet':
         actions.sheet(msg.sessionId);
@@ -163,6 +171,8 @@ function connect(
   });
   return {
     dispose(): void {
+      // A page gone has no focus to keep: its keys must not outlive it.
+      if (surface === 'sidebar') sidebarFocused(false);
       void actions.showTab(undefined);
       client?.dispose();
       sub.dispose();
