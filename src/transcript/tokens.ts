@@ -6,11 +6,12 @@ import { readTranscript, type TranscriptStats } from './reader';
  * A conversation the user stopped after its last hook rests (21/11). No hook
  * says so (see `TranscriptStats.interruptedAt`), so without this a question
  * closed with its × kept the row waiting, orange, until the next prompt.
- * Any hook after the interruption — the next prompt first — is newer and
- * wins: the state it set stands.
+ * Any hook after the interruption that sets the status — the next prompt
+ * first — is newer and wins: the state it set stands. The others do not
+ * (14/12): the `Ack` of a click on the row brought the orange back.
  */
 export function settleInterrupted(s: Session, interruptedAt: number | undefined): void {
-  if (interruptedAt === undefined || interruptedAt <= s.lastEventAt) return;
+  if (interruptedAt === undefined || interruptedAt <= (s.statusAt ?? s.lastEventAt)) return;
   if (s.endedAt !== undefined || (s.status !== 'waiting' && s.status !== 'running')) return;
   s.status = 'idle';
   delete s.pendingPermission;

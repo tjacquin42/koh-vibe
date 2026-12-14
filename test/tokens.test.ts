@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settleInterrupted, withTokens } from '../src/transcript/tokens';
-import type { Session } from '../src/events/types';
+import type { EventName, Session, SpoolEvent } from '../src/events/types';
+import { reduce } from '../src/store/reduce';
 import type { TranscriptStats } from '../src/transcript/reader';
 
 let dir: string;
@@ -132,6 +133,42 @@ describe('settleInterrupted (21/11)', () => {
     const unread = { ...waiting(), status: 'done_unseen' as const };
     settleInterrupted(unread, 2_000);
     expect(unread.status).toBe('done_unseen');
+  });
+
+  // 14/12: a question closed with its ×, then the row clicked — the click's
+  // `Ack` moved `lastEventAt` past the interruption, and the row went back to
+  // waiting, orange, « now ». Only a hook that sets the status outdates it.
+  describe('after events that set no status', () => {
+    const asked = (): Session => {
+      const at = (event: EventName, when: number, extra: Partial<SpoolEvent> = {}): SpoolEvent => ({ event, at: when, entrypoint: 'claude-vscode', termProgram: 'vscode', sessionId: 'q', cwd: '/x', ...extra });
+      let s: Session | undefined;
+      for (const e of [at('UserPromptSubmit', 100), at('PreToolUse', 900, { toolName: 'AskUserQuestion' }), at('PermissionRequest', 1_000, { toolName: 'AskUserQuestion' })]) s = reduce(s, e);
+      if (s === undefined) throw new Error('no session');
+      return s;
+    };
+    const then = (s: Session, e: Partial<SpoolEvent> & { event: EventName }): Session => {
+      const next = reduce(s, { at: 3_000, entrypoint: 'claude-vscode', termProgram: 'vscode', sessionId: 'q', cwd: '/x', ...e });
+      if (next === undefined) throw new Error('no session');
+      return next;
+    };
+
+    it('stays at rest once the row is clicked (Ack)', () => {
+      const s = then(asked(), { event: 'Ack' });
+      settleInterrupted(s, 2_000);
+      expect(s.status).toBe('idle');
+    });
+
+    it('stays at rest after Claude Code’s idle reminder', () => {
+      const s = then(asked(), { event: 'Notification', notification: 'idle_prompt' });
+      settleInterrupted(s, 2_000);
+      expect(s.status).toBe('idle');
+    });
+
+    it('gives way to the next prompt', () => {
+      const s = then(asked(), { event: 'UserPromptSubmit' });
+      settleInterrupted(s, 2_000);
+      expect(s.status).toBe('running');
+    });
   });
 
   it('is applied by withTokens from the transcript', async () => {

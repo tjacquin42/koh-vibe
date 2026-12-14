@@ -120,6 +120,15 @@ export interface Session {
   tokens?: { input: number; output: number };
   startedAt?: number;
   lastEventAt: number;
+  /**
+   * When a hook of the conversation last set `status` (14/12). Not
+   * `lastEventAt`: a click (`Ack`), a « mark as unread » or Claude Code's
+   * idle reminder move that one and say nothing of the status — and an
+   * interruption read from the transcript must still outdate it
+   * (transcript/tokens.ts `settleInterrupted`). Absent from a state file
+   * written before it.
+   */
+  statusAt?: number;
   transcriptPath?: string;
   /**
    * When the conversation ended — its tab closed, its process gone

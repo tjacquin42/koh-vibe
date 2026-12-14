@@ -1,6 +1,6 @@
 import { originOf } from '../events/origin';
 import { blankSession } from './blank';
-import { HOOK_EVENTS, type EventName, type HookEvent, type Session, type SpoolEvent } from '../events/types';
+import { HOOK_EVENTS, type EventName, type HookEvent, type Session, type SpoolEvent, type Status } from '../events/types';
 import { agentCallsAfter } from '../process/agents';
 
 /** Only a Claude Code hook event describes a session that exists: one of
@@ -30,12 +30,22 @@ const ASKING_NOTIFICATIONS: ReadonlySet<string> = new Set(['permission_prompt', 
  */
 function end(next: Session, base: Session, at: number): void {
   if (base.status === 'waiting' || base.status === 'done_unseen') next.endedStatus = base.status;
-  next.status = 'idle';
+  setStatus(next, 'idle', at);
   next.endedAt = at;
   delete next.inFlightSince;
   delete next.currentAction;
   delete next.pendingPermission;
   delete next.agentCalls;
+}
+
+/**
+ * The status a hook of the conversation sets, dated (`Session.statusAt`): an
+ * interruption read from the transcript is weighed against this date, not
+ * against events that say nothing of the status.
+ */
+function setStatus(next: Session, status: Status, at: number): void {
+  next.status = status;
+  next.statusAt = at;
 }
 
 /**
@@ -95,13 +105,13 @@ export function reduce(prev: Session | undefined, ev: SpoolEvent): Session | und
       break;
     case 'UserPromptSubmit':
       if (!late) {
-        next.status = 'running';
+        setStatus(next, 'running', ev.at);
         delete next.pendingPermission;
       }
       break;
     case 'PreToolUse':
       if (!late) {
-        next.status = 'running';
+        setStatus(next, 'running', ev.at);
         next.inFlightSince = ev.at;
         // English fallback, not a localised one: this value is WRITTEN into the
         // shared state file, which every window of every language reads —
@@ -121,7 +131,7 @@ export function reduce(prev: Session | undefined, ev: SpoolEvent): Session | und
         // card kept waiting until Claude's next tool, or the end of its turn.
         // Only that tool: another one finishing alongside answers nothing.
         if (base.status === 'waiting' && (base.pendingPermission === undefined || base.pendingPermission.tool === ev.toolName)) {
-          next.status = 'running';
+          setStatus(next, 'running', ev.at);
           delete next.pendingPermission;
         }
       }
@@ -135,18 +145,18 @@ export function reduce(prev: Session | undefined, ev: SpoolEvent): Session | und
           // Stopped by the user — a question closed with its ×, Escape (21/11):
           // the turn is over, under their eyes. At rest, and seen: no Stop
           // comes after an interruption to say so.
-          next.status = 'idle';
+          setStatus(next, 'idle', ev.at);
           delete next.pendingPermission;
         } else if (base.status === 'waiting' && (base.pendingPermission === undefined || base.pendingPermission.tool === ev.toolName)) {
           // Failed on its own — a permission refused among others: Claude goes on.
-          next.status = 'running';
+          setStatus(next, 'running', ev.at);
           delete next.pendingPermission;
         }
       }
       break;
     case 'PermissionRequest':
       if (!late) {
-        next.status = 'waiting';
+        setStatus(next, 'waiting', ev.at);
         next.pendingPermission = {
           // Same rule as `currentAction.tool` above: shared state, English fallback.
           tool: ev.toolName ?? 'tool',
@@ -157,11 +167,11 @@ export function reduce(prev: Session | undefined, ev: SpoolEvent): Session | und
     case 'Notification':
       // Only one that asks for something. A version that names no kind sent
       // none but those.
-      if (!late && (ev.notification === undefined || ASKING_NOTIFICATIONS.has(ev.notification))) next.status = 'waiting';
+      if (!late && (ev.notification === undefined || ASKING_NOTIFICATIONS.has(ev.notification))) setStatus(next, 'waiting', ev.at);
       break;
     case 'Stop':
       if (!late) {
-        next.status = 'done_unseen';
+        setStatus(next, 'done_unseen', ev.at);
         delete next.inFlightSince;
         delete next.currentAction;
       }
