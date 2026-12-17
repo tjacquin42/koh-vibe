@@ -9,7 +9,8 @@ import { opensDown } from '../../lib/place';
  *
  * Placed against the window, not the list: the list scrolls and would cut it.
  * It opens under the button, or above when there is more room there, never
- * past the window's edge (it scrolls inside if it must). A click elsewhere,
+ * past the window's edge (it scrolls inside if it must) — placed again when
+ * what it holds grows or shrinks. A click elsewhere,
  * Escape, or the list scrolling away from its row closes it.
  */
 const GAP = 4;
@@ -70,15 +71,27 @@ export function Popover({
   const [place, setPlace] = useState<CSSProperties>({ visibility: 'hidden' });
   useLayoutEffect(() => {
     const el = box.current;
-    if (el !== null && at !== undefined) {
-      setPlace(placeAt(at, el.offsetWidth, el.scrollHeight, { width: window.innerWidth, height: window.innerHeight }));
-      return;
-    }
-    const anchor = el?.parentElement?.getBoundingClientRect();
-    if (el === null || anchor === undefined) return;
-    // Its layout width: the opening animation scales it down a little, and a width read
-    // through it left the box a few pixels past the window's left edge (21/11).
-    setPlace(placeBeside(anchor, el.offsetWidth, el.scrollHeight, { width: window.innerWidth, height: window.innerHeight }));
+    if (el === null) return;
+    const placeIt = (): void => {
+      const win = { width: window.innerWidth, height: window.innerHeight };
+      if (at !== undefined) {
+        setPlace(placeAt(at, el.offsetWidth, el.scrollHeight, win));
+        return;
+      }
+      const anchor = el.parentElement?.getBoundingClientRect();
+      if (anchor === undefined) return;
+      // Its layout width: the opening animation scales it down a little, and a width read
+      // through it left the box a few pixels past the window's left edge (21/11).
+      setPlace(placeBeside(anchor, el.offsetWidth, el.scrollHeight, win));
+    };
+    placeIt();
+    // Placed again whenever what it holds changes size (17/12): a right-click menu
+    // that turns into a wider question was left where the narrow menu fitted, cut
+    // off by the window's edge. Never cut, whatever it comes to hold.
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(placeIt);
+    watch.observe(el);
+    return () => watch.disconnect();
   }, [at]);
   // The latest `onClose`, read when an event comes: callers pass a new function at each
   // render, and listening again at each snapshot would add and remove five listeners for nothing.
