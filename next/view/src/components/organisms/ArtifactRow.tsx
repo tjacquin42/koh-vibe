@@ -4,6 +4,7 @@ import type { ArtifactView } from '../../../../src/shared/protocol';
 import type { ViewCtx } from '../../context';
 import { formatAge } from '../../format';
 import { FILED_MS, useFlash } from '../../hooks/useFlash';
+import { useRenameFromMenu } from '../../hooks/useRenameFromMenu';
 import { cx } from '../../lib/cx';
 import { startDrag } from '../../lib/dnd';
 import { folderContext, menuContext } from '../../lib/menu-context';
@@ -27,6 +28,7 @@ type Panel = 'menu' | 'rename' | 'folder' | 'delete';
 export function ArtifactRow({ ctx, a, dnd, landed = false }: { ctx: ViewCtx; a: ArtifactView; dnd?: ArtifactDnd; landed?: boolean }) {
   const { t, now, snapshot } = ctx;
   const [panel, setPanel] = useState<Panel | undefined>();
+  const rowKey = useRenameFromMenu(() => setPanel('rename'));
   const name = a.title || t('artifacts.untitled');
   const close = (): void => setPanel(undefined);
   const busy = ctx.isBusy(a.slug);
@@ -47,7 +49,7 @@ export function ArtifactRow({ ctx, a, dnd, landed = false }: { ctx: ViewCtx; a: 
   return (
     <ArtifactFrame
       busy={busy}
-      menu={menuContext('kvnArtifact', { kvnSlug: a.slug, kvnTitle: a.title, kvnPinned: a.pinned, kvnBrowserHere: snapshot.editor?.integratedBrowser, ...folderContext(snapshot.folders, a.slug) })}
+      menu={menuContext('kvnArtifact', { kvnRow: rowKey, kvnSlug: a.slug, kvnTitle: a.title, kvnPinned: a.pinned, kvnBrowserHere: snapshot.editor?.integratedBrowser, ...folderContext(snapshot.folders, a.slug) })}
       className={cx(panel !== undefined && 'open', dnd?.drag?.slug === a.slug && 'dragging', landed && 'landed')}
       // Not while its name is being typed: the field's own selection must not start a drag.
       draggable={dnd !== undefined && panel !== 'rename' ? true : undefined}

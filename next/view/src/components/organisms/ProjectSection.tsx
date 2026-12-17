@@ -9,6 +9,7 @@ import { menuContext } from '../../lib/menu-context';
 import { NameInput } from '../molecules/Inline';
 import { Menu, MenuItem } from '../molecules/Menu';
 import { MoreMenu } from '../molecules/MoreMenu';
+import { useRenameFromMenu } from '../../hooks/useRenameFromMenu';
 import { Section } from '../molecules/Section';
 import type { ArtifactDnd } from './artifact-dnd';
 import { ArtifactRow } from './ArtifactRow';
@@ -37,6 +38,7 @@ export function ProjectSection({ ctx, project, items, dnd, made = false }: { ctx
   const folded = !ctx.isFolded(key);
   const [menu, setMenu] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const rowKey = useRenameFromMenu(() => setRenaming(true));
   const { drag, moving } = dnd;
   const [over, setOver] = useOver<true>(drag !== undefined);
   /** Where a dragged project would land against this one: before it, after it. */
@@ -131,7 +133,7 @@ export function ProjectSection({ ctx, project, items, dnd, made = false }: { ctx
         project === undefined
           ? undefined
           : {
-              'data-kv-menu': menuContext('kvnArtProject', { kvnName: project }),
+              'data-kv-menu': menuContext('kvnArtProject', { kvnName: project, kvnRow: rowKey }),
               ...(renaming
                 ? {}
                 : {

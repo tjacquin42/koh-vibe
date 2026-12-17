@@ -4,7 +4,7 @@ import { menuGroups, type MenuItem as Item } from '../../../../src/shared/menus'
 import type { ViewCtx } from '../../context';
 import { FOLDER_COLORS } from '../../lib/colors';
 import { menuBusyKey, readMenuContext } from '../../lib/menu-context';
-import { stepPlan, type StepPlan } from '../../lib/menu-step';
+import { renameInRow, stepPlan, type StepPlan } from '../../lib/menu-step';
 import { Icon } from '../atoms/Icon';
 import { Confirm, NameInput } from '../molecules/Inline';
 import { Menu, MenuItem, MenuSeparator } from '../molecules/Menu';
@@ -187,8 +187,14 @@ export function MenuBody({ ctx, context, groups, onClose, onRun }: { ctx: ViewCt
     }
     const step = m.step;
     const next = step === undefined ? undefined : stepPlan(step, context, ctx.snapshot, t);
+    const click = (): void => {
+      // A rename happens on the row's own title line when it has one (17/12); in the menu otherwise.
+      if (step === 'rename' && renameInRow(context)) onClose();
+      else if (next === undefined) onRun(m);
+      else setPlan(next);
+    };
     return (
-      <MenuItem key={m.id} icon={m.icon} danger={m.danger === true} role="menuitem" onClick={() => (next === undefined ? onRun(m) : setPlan(next))}>
+      <MenuItem key={m.id} icon={m.icon} danger={m.danger === true} role="menuitem" onClick={click}>
         {french ? m.fr : m.en}
       </MenuItem>
     );

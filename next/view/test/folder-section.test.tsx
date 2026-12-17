@@ -8,6 +8,7 @@ import { translator } from '../src/i18n';
 import { Mounted, type HostNode } from './mini';
 import { testCtx } from './ctx';
 import { FOLDER_COLORS } from '../src/lib/colors';
+import { renameInRow } from '../src/lib/menu-step';
 
 vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), ...(await import('./mini')).hooks }));
 
@@ -215,6 +216,25 @@ describe('FolderSection: renaming and the ⋯ menu', () => {
     f.m.click(f.m.button(t('folder.delete')));
     f.m.click(f.m.button(t('folder.delete')));
     expect(f.ctx.acted).toEqual([{ kind: 'folder.delete', id: 'f1' }]);
+  });
+});
+
+describe('FolderSection: renamed from its right-click, on its own title line (17/12)', () => {
+  it('turns its title into the field when the right-click asks it to', () => {
+    const ctx = testCtx();
+    const f = ctx.snapshot.folders.find((x) => x.id === 'f1');
+    if (f === undefined) throw new Error('no folder f1');
+    const dnd: Dnd = { drag: undefined, setDrag: () => undefined, landed: undefined, land: () => undefined };
+    const m = new Mounted(() => <FolderSection ctx={ctx} f={f} byId={new Map(ctx.snapshot.sessions.map((s) => [s.id, s]))} dnd={dnd} />, { effects: true });
+    const head = m.find((n) => typeof n.props['data-kv-menu'] === 'string' && String(n.props['data-kv-menu']).includes('kvnFolder'));
+    const context = JSON.parse(String(head.props['data-kv-menu'])) as Record<string, unknown>;
+    expect(typeof context['kvnRow']).toBe('string');
+    expect(renameInRow(context)).toBe(true);
+    m.render();
+    expect(m.find((n) => n.tag === 'input').props['value']).toBe('Shop');
+    m.unmount();
+    // Gone from the page, it no longer answers.
+    expect(renameInRow(context)).toBe(false);
   });
 });
 

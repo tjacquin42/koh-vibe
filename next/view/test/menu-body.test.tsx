@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { menuGroups } from '../../src/shared/menus';
 import { MenuBody } from '../src/components/organisms/ContextMenu';
 import { translator } from '../src/i18n';
+import { registerRenamer } from '../src/lib/menu-step';
 import { testCtx } from './ctx';
 import { Mounted } from './mini';
 
@@ -44,6 +45,18 @@ describe('the right-click menu does it all in Koh-Vibe: no box of the editor (17
     expect(ctx.acted).toEqual([{ kind: 'folder.rename', id: 'f1', name: 'Store' }]);
     expect(closed).toEqual(['close']);
     expect(posted).toEqual([]);
+  });
+
+  it('renames on the row itself when the row can: its title turns into the field, the menu closes', () => {
+    const started: string[] = [];
+    const stop = registerRenamer('row-7', () => started.push('rename'));
+    const { ctx, m, closed } = body({ webviewSection: 'kvnFolder', kvnFolderId: 'f1', kvnName: 'Shop', kvnRow: 'row-7' });
+    m.click(m.button('Rename…'));
+    expect(started).toEqual(['rename']);
+    expect(closed).toEqual(['close']);
+    expect(m.all((n) => n.tag === 'input')).toHaveLength(0);
+    expect(ctx.acted).toEqual([]);
+    stop();
   });
 
   it('asks before deleting, in the menu: no is nothing, yes deletes', () => {

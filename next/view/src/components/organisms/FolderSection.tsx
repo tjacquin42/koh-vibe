@@ -9,6 +9,7 @@ import { leftBox, startDrag } from '../../lib/dnd';
 import { menuContext } from '../../lib/menu-context';
 import { moveBefore } from '../../order';
 import { sortSessions } from '../../sections';
+import { useRenameFromMenu } from '../../hooks/useRenameFromMenu';
 import { Dot } from '../atoms/Icon';
 import { IconButton } from '../atoms/IconButton';
 import { Confirm, NameInput } from '../molecules/Inline';
@@ -38,6 +39,7 @@ export function FolderSection({ ctx, f, byId, dnd }: { ctx: ViewCtx; f: FolderVi
   const real = f.id !== UNFILED;
   const [menu, setMenu] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const rowKey = useRenameFromMenu(() => setRenaming(true));
   const closeMenu = useCallback((): void => setMenu(false), []);
   const [over, setOver] = useState<string | undefined>();
   const { drag, setDrag } = dnd;
@@ -192,7 +194,7 @@ export function FolderSection({ ctx, f, byId, dnd }: { ctx: ViewCtx; f: FolderVi
         'data-flip-anchor': f.id,
         'data-flip-folded': String(folded),
         // The list of no folder offers only a new conversation: it has no name, colour or rules of its own.
-        'data-kv-menu': real ? menuContext('kvnFolder', { kvnFolderId: f.id, kvnName: f.name, kvnColor: f.color }) : menuContext('kvnUnfiled'),
+        'data-kv-menu': real ? menuContext('kvnFolder', { kvnFolderId: f.id, kvnName: f.name, kvnColor: f.color, kvnRow: rowKey }) : menuContext('kvnUnfiled'),
         // Dragged by its heading — but while its name is being typed.
         ...(renaming
           ? {}

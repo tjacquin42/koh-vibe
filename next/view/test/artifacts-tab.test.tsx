@@ -3,6 +3,7 @@ import { translator } from '../src/i18n';
 import { ArtifactsTab } from '../src/views/Artifacts';
 import { Mounted, textOf, type HostNode } from './mini';
 import { testCtx } from './ctx';
+import { renameInRow } from '../src/lib/menu-step';
 
 vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), ...(await import('./mini')).hooks }));
 
@@ -49,5 +50,32 @@ describe('the bar over the artifacts (11/12)', () => {
     m.click(m.button(t('action.unfoldAll')));
     expect(calls.find(([, on]) => !on)?.[0].sort()).toEqual(['art:pinned', 'art:recent']);
     expect(calls.find(([, on]) => on)?.[0].sort()).toEqual(['proj:', 'proj:api', 'proj:shop-front', 'proj:Veille'].sort());
+  });
+});
+
+describe('renamed from the right-click on their own line (17/12)', () => {
+  const contexts = (m: Mounted, section: string): Record<string, unknown>[] =>
+    m
+      .all((n) => typeof n.props['data-kv-menu'] === 'string' && String(n.props['data-kv-menu']).includes(`"${section}"`))
+      .map((n) => JSON.parse(String(n.props['data-kv-menu'])) as Record<string, unknown>);
+
+  it('turns a project’s title into its field', () => {
+    const m = new Mounted(() => <ArtifactsTab ctx={testCtx()} />, { effects: true });
+    const [project] = contexts(m, 'kvnArtProject');
+    if (project === undefined) throw new Error('no project heading');
+    expect(renameInRow(project)).toBe(true);
+    m.render();
+    expect(m.find((n) => n.tag === 'input').props['value']).toBe(project['kvnName']);
+    m.unmount();
+  });
+
+  it('turns an artifact’s title into its field', () => {
+    const m = new Mounted(() => <ArtifactsTab ctx={testCtx()} />, { effects: true });
+    const [artifact] = contexts(m, 'kvnArtifact');
+    if (artifact === undefined) throw new Error('no artifact row');
+    expect(renameInRow(artifact)).toBe(true);
+    m.render();
+    expect(m.find((n) => n.tag === 'input').props['value']).toBe(artifact['kvnTitle']);
+    m.unmount();
   });
 });

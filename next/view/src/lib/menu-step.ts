@@ -91,3 +91,29 @@ export function stepPlan(step: MenuStep, context: Readonly<Record<string, unknow
 function wrap(name: string | undefined, make: (name: string) => Action): Action | undefined {
   return name === undefined ? undefined : make(name);
 }
+
+/**
+ * The rows that rename on their own line (17/12): a folder's title, a
+ * project's, an artifact of the Artifacts tab. Each says in its
+ * `data-kv-menu` which one it is (`kvnRow`); « Rename… » asks it to turn its
+ * title into the field, as its « ⋯ » does. A row with none — an artifact
+ * filed in a folder of conversations — is renamed in the menu instead.
+ */
+const renamers = new Map<string, () => void>();
+
+/** `start` answers for the row `key` until the returned function is called. */
+export function registerRenamer(key: string, start: () => void): () => void {
+  renamers.set(key, start);
+  return () => {
+    if (renamers.get(key) === start) renamers.delete(key);
+  };
+}
+
+/** Turns the right-clicked row's title into its field; false when that row cannot. */
+export function renameInRow(context: Readonly<Record<string, unknown>>): boolean {
+  const key = context['kvnRow'];
+  const start = typeof key === 'string' ? renamers.get(key) : undefined;
+  if (start === undefined) return false;
+  start();
+  return true;
+}
