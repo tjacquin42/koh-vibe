@@ -84,7 +84,7 @@ export class ReentrantGuard {
     if (result === 'timed-out') {
       this.running = false;
       signal.abandoned = true;
-      onError(new Error(`ReentrantGuard : délai de ${this.timeoutMs} ms dépassé sans résolution`));
+      onError(new Error(`ReentrantGuard: nothing settled after ${this.timeoutMs} ms`));
       void settled.then((late) => {
         if (late.failed) onError(late.err);
       });

@@ -90,9 +90,22 @@ describe('capEndedSessions', () => {
     await writeSession(dirs, ended('filed-old', 1));
     await writeSession(dirs, ended('old', 2));
     await writeSession(dirs, ended('new', 3));
-    const filed = async (id: string): Promise<boolean> => id === 'filed-old';
+    const filed = async () => (id: string): boolean => id === 'filed-old';
     expect(await capEndedSessions(dirs, 1, filed)).toEqual(['old']);
     expect([...(await readSessions(dirs)).keys()].sort()).toEqual(['filed-old', 'new']);
+  });
+
+  it('asks which conversations are filed once for the whole pass, not once per ended row', async () => {
+    // The answer comes from the shared folders file: asked per row, a cap
+    // over fifty ended conversations read and parsed it fifty times.
+    for (let i = 0; i < 6; i++) await writeSession(dirs, ended(`e${i}`, i));
+    let asked = 0;
+    const filed = async () => {
+      asked += 1;
+      return (): boolean => false;
+    };
+    expect(await capEndedSessions(dirs, 2, filed)).toHaveLength(4);
+    expect(asked).toBe(1);
   });
 });
 
@@ -118,9 +131,17 @@ describe('dropEndedWithoutTranscript', () => {
     await writeSession(dirs, ended('resumable'));
     await writeSession(dirs, { ...base, id: 'open' });
     const hasTranscript = async (s: Session): Promise<boolean> => s.id === 'resumable';
-    const filed = async (id: string): Promise<boolean> => id === 'empty-filed';
+    let asked = 0;
+    const filed = async () => {
+      asked += 1;
+      return (id: string): boolean => id === 'empty-filed';
+    };
     expect(await dropEndedWithoutTranscript(dirs, hasTranscript, filed)).toEqual(['empty']);
     expect([...(await readSessions(dirs)).keys()].sort()).toEqual(['empty-filed', 'open', 'resumable']);
+    // Once for the two rows with nothing to resume — and not at all when every row has a transcript.
+    expect(asked).toBe(1);
+    expect(await dropEndedWithoutTranscript(dirs, async () => true, filed)).toEqual([]);
+    expect(asked).toBe(1);
   });
 });
 
@@ -145,6 +166,17 @@ describe('rescanLiveSessions — an ended session whose process runs', () => {
     const back = await readSession(dirs, 's1');
     expect(back).not.toHaveProperty('endedAt');
     expect(back?.toolCount).toBe(7);
+  });
+
+  it('comes back as what it had not been seen as yet, and keeps nothing of its end', async () => {
+    // Its end made it idle and set aside what was unread (19/11): alive again,
+    // the row has to show that — a finished answer nobody read is still unread.
+    await writeSession(dirs, { ...base, status: 'idle', endedAt: 20, endedStatus: 'done_unseen' });
+    const live = new Map<string, LiveSession>([['s1', { pid: 1, sessionId: 's1', cwd: '/Users/dev/projet', entrypoint: 'claude-vscode', startedAt: 5 }]]);
+    await rescanLiveSessions(dirs, live, 100, join(home, 'claude'));
+    const back = await readSession(dirs, 's1');
+    expect(back?.status).toBe('done_unseen');
+    expect(back).not.toHaveProperty('endedStatus');
   });
 });
 

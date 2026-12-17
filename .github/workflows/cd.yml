@@ -105,10 +105,10 @@ jobs:
     # only one left manual: it got skipped three times out of three on 13
     # August.
     #
-    # This repository has no CI test suite: the delivery therefore has
-    # nothing to wait for before setting the version. The day a CI arrives
-    # here, this job takes a `needs` on it — a tag set on red would announce
-    # a version that is not shippable.
+    # It waits for nothing: the tests ran on the promotion pull request
+    # (ci.yml, next.yml), which is what was merged. A tag set on a commit
+    # those checks left red would announce a version that is not shippable —
+    # which is why that pull request is only merged green.
     # The CHANGELOG commit that this job pushes itself must not re-trigger
     # it. On the prefix, not on the whole message: the first version of this
     # guard looked for a marker anywhere, and skipped the very commit that
@@ -270,10 +270,10 @@ jobs:
       # "--no-dependencies" because the repository is on pnpm: without it,
       # vsce goes for an "npm ls" that fails. That is safe here, the
       # extension having no runtime dependency at all — everything it
-      # carries is in out/, and .vscodeignore is an allowlist.
+      # runs is bundled into out/ and dist/, and .vscodeignore is an allowlist.
       #
-      # vsce runs "vscode:prepublish", so it compiles: what gets packaged is
-      # the code of this commit, not an out/ left over from a previous run.
+      # vsce runs "vscode:prepublish", so it builds: what gets packaged is
+      # the code of this commit, not a bundle left over from a previous run.
       - name: Package, once for both registries
         id: paquet
         run: |

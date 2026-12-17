@@ -58,12 +58,22 @@ export class Uri {
     return new Uri('file', '', path, '');
   }
 
+  /** A link to open outside: kept as it was written, which is what a test compares. */
+  static parse(value: string): Uri {
+    const url = new URL(value);
+    const uri = new Uri(url.protocol.replace(/:$/, ''), url.host, url.pathname, url.search.replace(/^\?/, ''));
+    uri.written = value;
+    return uri;
+  }
+
+  private written: string | undefined;
+
   get fsPath(): string {
     return this.path;
   }
 
   toString(): string {
-    return `${this.scheme}://${this.authority}${this.path}?${this.query}`;
+    return this.written ?? `${this.scheme}://${this.authority}${this.path}?${this.query}`;
   }
 }
 
@@ -117,7 +127,24 @@ export class TreeItem {
  * English here, like `l10n` above: the tests assert the English rendering
  * through the same call the extension makes.
  */
-export const env = { language: 'en' };
+/** Everything written to the clipboard so far, newest last. */
+export const clipboardWrites: string[] = [];
+
+/** Every link handed to the system to open, newest last. */
+export const openedUrls: string[] = [];
+
+export const env = {
+  language: 'en',
+  clipboard: {
+    writeText: async (text: string): Promise<void> => {
+      clipboardWrites.push(text);
+    },
+  },
+  openExternal: async (uri: Uri): Promise<boolean> => {
+    openedUrls.push(uri.toString());
+    return true;
+  },
+};
 
 export const l10n = {
   t(message: string, ...args: Array<string | number>): string {
@@ -261,8 +288,57 @@ export const ProgressLocation = { SourceControl: 1, Window: 10, Notification: 15
  */
 export const quickPick: { choose: (items: readonly unknown[]) => unknown } = { choose: () => undefined };
 
-/** What an output channel was told, line by line, by channel name. */
-export const outputLines = new Map<string, string[]>();
+/**
+ * A quick pick built by hand (`createQuickPick`), driven by the test as the
+ * user would drive it: the entry under the cursor moves, then one is taken —
+ * or the list is closed without choosing.
+ */
+export class StubQuickPick {
+  items: Array<{ label: string }> = [];
+  activeItems: Array<{ label: string }> = [];
+  selectedItems: Array<{ label: string }> = [];
+  placeholder: string | undefined;
+  shown = false;
+  private readonly active = new EventEmitter<Array<{ label: string }>>();
+  private readonly accepted = new EventEmitter<void>();
+  private readonly hidden = new EventEmitter<void>();
+  readonly onDidChangeActive = this.active.event;
+  readonly onDidAccept = this.accepted.event;
+  readonly onDidHide = this.hidden.event;
+
+  show(): void {
+    this.shown = true;
+  }
+
+  hide(): void {
+    this.shown = false;
+    this.hidden.fire();
+  }
+
+  dispose(): void {
+    this.shown = false;
+  }
+
+  /** The cursor rests on an entry. */
+  highlight(label: string): void {
+    this.activeItems = this.items.filter((i) => i.label === label);
+    this.active.fire(this.activeItems);
+  }
+
+  /** Enter on an entry. */
+  accept(label: string): void {
+    this.selectedItems = this.items.filter((i) => i.label === label);
+    this.accepted.fire();
+  }
+
+  /** Escape, or a click elsewhere. */
+  escape(): void {
+    this.hide();
+  }
+}
+
+/** Every quick pick built so far, newest last. */
+export const quickPicks: StubQuickPick[] = [];
 
 export const window = {
   createStatusBarItem: (_alignment?: StatusBarAlignment, _priority?: number): StubStatusBarItem => {
@@ -284,13 +360,17 @@ export const window = {
   showErrorMessage: async (..._args: unknown[]): Promise<string | undefined> => undefined,
   setStatusBarMessage: (..._args: unknown[]): { dispose: () => void } => ({ dispose: () => undefined }),
   showInputBox: async (..._args: unknown[]): Promise<string | undefined> => undefined,
+  createQuickPick: (): StubQuickPick => {
+    const pick = new StubQuickPick();
+    quickPicks.push(pick);
+    return pick;
+  },
+  showTextDocument: async (..._args: unknown[]): Promise<undefined> => undefined,
   showQuickPick: async (items: readonly unknown[] | Promise<readonly unknown[]>, _options?: unknown): Promise<unknown> =>
     quickPick.choose(await items),
   createOutputChannel: (name: string) => ({
     name,
-    appendLine: (line: string): void => {
-      outputLines.set(name, [...(outputLines.get(name) ?? []), line]);
-    },
+    appendLine: (): void => undefined,
     append: (): void => undefined,
     show: (): void => undefined,
     clear: (): void => undefined,

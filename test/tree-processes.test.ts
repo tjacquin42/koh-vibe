@@ -28,10 +28,10 @@ const tree = (elapsed: string): SessionProcess[] =>
     descendantsOf(
       tableOf(parsePs(
         [
-          `100   1  ${elapsed} 1000 /path/to/claude`,
-          `200 100  ${elapsed} 1000 /opt/homebrew/bin/uv tool uvx alpaca-mcp-server`,
-          `300 100  ${elapsed} 1000 /bin/zsh -c source ${SNAPSHOT} && eval 'pnpm dev' < /dev/null`,
-          `400 300  ${elapsed} 1000 node vite`,
+          `100   1  ${elapsed} 1000 0.0 /path/to/claude`,
+          `200 100  ${elapsed} 1000 0.0 /opt/homebrew/bin/uv tool uvx alpaca-mcp-server`,
+          `300 100  ${elapsed} 1000 0.0 /bin/zsh -c source ${SNAPSHOT} && eval 'pnpm dev' < /dev/null`,
+          `400 300  ${elapsed} 1000 0.0 node vite`,
         ].join('\n'),
       )),
       100,

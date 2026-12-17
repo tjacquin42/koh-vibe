@@ -30,6 +30,10 @@ set -eu
 
 cd "$(dirname "$0")"
 
+# Removed whether the install worked or not: a failed one used to leave it in the repository.
+package="koh-vibe-dev.vsix"
+trap 'rm -f "$package"' EXIT
+
 die() { printf '%s\n' "$1" >&2; exit 1; }
 
 # Where the running editor is installed, from the environment only.
@@ -64,9 +68,8 @@ printf 'Version %s\n\n' "$version"
 
 npx --no-install vsce package "$version" \
   --no-update-package-json --no-git-tag-version --no-dependencies \
-  -o "koh-vibe-dev.vsix"
+  -o "$package"
 
-"$cli" --install-extension "koh-vibe-dev.vsix" --force
-rm -f "koh-vibe-dev.vsix"
+"$cli" --install-extension "$package" --force
 
 printf '\nDone. Reload the window: Developer: Reload Window.\n'

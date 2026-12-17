@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { foldedText, isEpochMs, isRecord, isoTimeOf, nonEmptyString } from '../src/lib/json';
+import { foldedText, isEpochMs, isRecord, isoTimeOf, nonEmptyString, parseRecord, trimmedText } from '../src/lib/json';
 
 describe('isRecord', () => {
   it('accepts an object and nothing else JSON can hold', () => {
@@ -13,6 +13,14 @@ describe('nonEmptyString', () => {
   it('reads an empty string as absent, like anything that is not a string', () => {
     expect(nonEmptyString('x')).toBe('x');
     for (const other of ['', 7, null, undefined, ['x']]) expect(nonEmptyString(other)).toBeUndefined();
+  });
+});
+
+describe('trimmedText', () => {
+  it('is the text without its ends, and nothing when nothing is left or it was no text', () => {
+    expect(trimmedText('  Mon dossier \n')).toBe('Mon dossier');
+    expect(trimmedText('a  b')).toBe('a  b');
+    for (const none of ['', '   ', '\n\t', 42, null, undefined, {}]) expect(trimmedText(none)).toBeUndefined();
   });
 });
 
@@ -46,5 +54,24 @@ describe('isEpochMs', () => {
     for (const v of [1e300, 8.64e15 + 1, Number.NaN, Number.POSITIVE_INFINITY, '5', undefined, null]) {
       expect(isEpochMs(v)).toBe(false);
     }
+  });
+});
+
+describe('parseRecord: what a file or an API wrote, as an object or nothing', () => {
+  it('gives the object', () => {
+    expect(parseRecord('{"a": 1, "b": [2]}')).toEqual({ a: 1, b: [2] });
+  });
+
+  it('gives nothing for what is not JSON, rather than throwing', () => {
+    expect(parseRecord('')).toBeUndefined();
+    expect(parseRecord('{"a": ')).toBeUndefined();
+    expect(parseRecord('not json')).toBeUndefined();
+  });
+
+  it('gives nothing for JSON that is not an object: a list, a number, null', () => {
+    expect(parseRecord('[1, 2]')).toBeUndefined();
+    expect(parseRecord('3')).toBeUndefined();
+    expect(parseRecord('null')).toBeUndefined();
+    expect(parseRecord('"text"')).toBeUndefined();
   });
 });

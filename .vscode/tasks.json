@@ -1,0 +1,23 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      // The extension's bundle in watch mode plus the Vite server
+      // (next/scripts/dev.mjs). Stays running in the terminal panel; the
+      // launch waits for its "ready" line.
+      "label": "dev",
+      "type": "shell",
+      "command": "pnpm install --silent && pnpm dev",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "koh-vibe",
+        "pattern": { "regexp": "^✘ \\[ERROR\\] (.*)$", "message": 1 },
+        "background": {
+          "activatesForBuild": true,
+          "beginsPattern": "koh-vibe: starting",
+          "endsPattern": "koh-vibe: ready"
+        }
+      }
+    }
+  ]
+}

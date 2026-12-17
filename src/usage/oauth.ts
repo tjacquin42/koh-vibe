@@ -1,14 +1,11 @@
-import { execFile } from 'node:child_process';
 import { send, type Send } from '../cloud/request';
-import { isRecord } from '../lib/json';
+import { execText } from '../lib/exec';
+import { isRecord, parseRecord } from '../lib/json';
 
 /**
- * Usage, requested directly from Anthropic.
- *
- * Why this path rather than the statusline bridge: Claude Code only passes
- * `rate_limits` to the statusline, and the statusline never fires in a
- * session hosted by the editor — measured, the file stayed empty. This path
- * depends on no other application.
+ * Usage, requested directly from Anthropic — the one source. A wrapper around
+ * Claude Code's status line used to capture the same limits; Claude Code
+ * stopped passing them there, and the wrapper was retired in 2.0.
  *
  * The token is the one Claude Code has already deposited in the session's
  * keychain: we don't authenticate on its behalf, we reuse its
@@ -24,15 +21,11 @@ const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
  * way, or simply another platform. None of these cases is an error: the
  * view shows « unknown » and carries on.
  *
- * `execFile`, never `exec`: none of this must ever go through a shell.
+ * `execFile`, never `exec` (lib/exec.ts): none of this must ever go through a shell.
  */
-export function readAccessToken(): Promise<string | undefined> {
-  return new Promise((resolve) => {
-    execFile('/usr/bin/security', ['find-generic-password', '-s', SERVICE, '-w'], (err, stdout) => {
-      if (err) return resolve(undefined);
-      resolve(accessTokenOf(stdout));
-    });
-  });
+export async function readAccessToken(): Promise<string | undefined> {
+  const { ok, stdout } = await execText('/usr/bin/security', ['find-generic-password', '-s', SERVICE, '-w']);
+  return ok ? accessTokenOf(stdout) : undefined;
 }
 
 /**
@@ -41,13 +34,8 @@ export function readAccessToken(): Promise<string | undefined> {
  * token.
  */
 export function accessTokenOf(raw: string): string | undefined {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-  if (!isRecord(parsed)) return undefined;
+  const parsed = parseRecord(raw);
+  if (parsed === undefined) return undefined;
   const oauth = parsed['claudeAiOauth'];
   if (!isRecord(oauth)) return undefined;
   const token = oauth['accessToken'];

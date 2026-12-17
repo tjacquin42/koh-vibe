@@ -1,0 +1,37 @@
+{
+  "event": "PermissionRequest",
+  "at": 1700000009060,
+  "entrypoint": "cli",
+  "termProgram": "",
+  "payload": {
+    "session_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "transcript_path": "/Users/dev/.claude/projects/-Users-dev-projet/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jsonl",
+    "cwd": "/Users/dev/projet",
+    "scratchpad_dir": "/private/tmp/claude-501/-Users-dev-projet/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/scratchpad",
+    "prompt_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "hook_event_name": "PermissionRequest",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "touch probe.txt",
+      "description": "Create empty file probe.txt"
+    },
+    "permission_suggestions": [
+      {
+        "type": "addDirectories",
+        "directories": [
+          "/Users/dev/projet"
+        ],
+        "destination": "session"
+      },
+      {
+        "type": "setMode",
+        "mode": "acceptEdits",
+        "destination": "session"
+      }
+    ]
+  }
+}

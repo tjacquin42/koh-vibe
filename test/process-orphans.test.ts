@@ -6,6 +6,7 @@ import {
   orphansUnder,
   parseLsofFiles,
   reattachDetached,
+  rememberingReader,
   sessionOfOutput,
   subtreeOf,
   unattached,
@@ -13,6 +14,7 @@ import {
   type ProcFiles,
 } from '../src/process/orphans';
 import { parsePs, tableOf } from '../src/process/scan';
+import { systemReaders } from '../src/process/watch';
 
 // Replaced outright, never a passthrough: `findOrphans` is the only thing
 // here that shells out (to `lsof`), and no test below wants the real
@@ -22,13 +24,13 @@ vi.mock('node:child_process', () => ({ execFile: execFileMock }));
 
 const ROWS = tableOf(parsePs(
   [
-    '100   1  10 1000 /path/to/claude',
-    '200 100  10 1000 node vite',
-    '300   1  10 1000 node /Users/dev/projet/node_modules/.bin/vite',
-    '400   1  10 1000 /opt/homebrew/bin/sqld --http-listen-addr 127.0.0.1:8080',
-    '500   1  10 1000 /usr/libexec/secinitd',
-    '600   1  10 1000 /System/Library/CoreServices/Dock.app/Contents/MacOS/Dock',
-    '700 600  10 1000 python3 manage.py runserver',
+    '100   1  10 1000 0.0 /path/to/claude',
+    '200 100  10 1000 0.0 node vite',
+    '300   1  10 1000 0.0 node /Users/dev/projet/node_modules/.bin/vite',
+    '400   1  10 1000 0.0 /opt/homebrew/bin/sqld --http-listen-addr 127.0.0.1:8080',
+    '500   1  10 1000 0.0 /usr/libexec/secinitd',
+    '600   1  10 1000 0.0 /System/Library/CoreServices/Dock.app/Contents/MacOS/Dock',
+    '700 600  10 1000 0.0 python3 manage.py runserver',
   ].join('\n'),
 ));
 
@@ -97,10 +99,10 @@ describe('orphansUnder — the subtree decides, not the adopted process alone', 
   // development runtime — and the server is not adopted at all.
   const SHELL_GHOST = tableOf(parsePs(
     [
-      '800   1  10 1000 /bin/zsh -c python3 -m http.server 8934 --bind 127.0.0.1; true',
-      '801 800  10 210000 /opt/homebrew/Cellar/python@3.14/bin/Python -m http.server 8934',
-      '900   1  10 1000 /bin/zsh -c tail -f /var/log/system.log',
-      '901 900  10 1000 tail -f /var/log/system.log',
+      '800   1  10 1000 0.0 /bin/zsh -c python3 -m http.server 8934 --bind 127.0.0.1; true',
+      '801 800  10 210000 0.0 /opt/homebrew/Cellar/python@3.14/bin/Python -m http.server 8934',
+      '900   1  10 1000 0.0 /bin/zsh -c tail -f /var/log/system.log',
+      '901 900  10 1000 0.0 tail -f /var/log/system.log',
     ].join('\n'),
   ));
   const cwds = at([
@@ -200,6 +202,15 @@ describe('parseLsofFiles', () => {
     expect(found.get(200)).toEqual({ cwd: '/Users/dev/deux', outputs: [] });
   });
 
+  it('reads nothing out of an empty or unreadable output', () => {
+    expect(parseLsofFiles('')).toEqual(new Map());
+    expect(parseLsofFiles('lsof: not found')).toEqual(new Map());
+  });
+
+  it('drops a process whose block carries no path at all', () => {
+    expect(parseLsofFiles('p1\np2\nfcwd\nn/tmp').get(1)).toBeUndefined();
+  });
+
   it('ignores a path with no pid in front of it', () => {
     // Nothing valid has been read yet: a stray `n` line before the first `p`
     // must not be filed under a pid that was never seen.
@@ -238,6 +249,16 @@ describe('sessionOfOutput', () => {
     expect(sessionOfOutput(`/tmp/claude-501/projet/${SESSION_ID}/out.log`)).toBeUndefined();
   });
 
+  it('ignores a uuid-shaped segment of a path outside the temporary root', () => {
+    // Claiming a process for a conversation on the strength of a uuid found
+    // anywhere would attribute other people's processes to it.
+    expect(sessionOfOutput(`/Users/dev/projet/${SESSION_ID}/build.log`)).toBeUndefined();
+  });
+
+  it('is not fooled by a temporary root that only looks like it', () => {
+    expect(sessionOfOutput(`/private/tmp/claudia-501/projet/${SESSION_ID}/scratchpad/x.log`)).toBeUndefined();
+  });
+
   it('never attributes a process from a uuid-shaped string that is not a valid session id', () => {
     // One character short of 36: the pattern itself requires the exact length.
     const short = SESSION_ID.slice(0, 35);
@@ -251,7 +272,7 @@ describe('reattachDetached', () => {
   // under it — see the SHELL_GHOST fixture above for why the root alone is
   // not enough.
   const DETACHED = tableOf(parsePs(
-    ['900   1  10 1000 /bin/zsh -c node server.js --port 4000', '901 900  10 1000 node server.js --port 4000'].join(
+    ['900   1  10 1000 0.0 /bin/zsh -c node server.js --port 4000', '901 900  10 1000 0.0 node server.js --port 4000'].join(
       '\n',
     ),
   ));
@@ -273,7 +294,7 @@ describe('reattachDetached', () => {
   });
 
   it('appends to whatever the session was already running, rather than replacing it', () => {
-    const existingTable = tableOf(parsePs(['200   1  10 1000 /path/to/claude', '201 200  10 1000 node vite'].join('\n')));
+    const existingTable = tableOf(parsePs(['200   1  10 1000 0.0 /path/to/claude', '201 200  10 1000 0.0 node vite'].join('\n')));
     const existing = new Map([[SESSION_ID, subtreeOf(existingTable, 200)]]);
     const orphan = detachedOrphan(SESSION_ID);
     const result = reattachDetached(existing, [orphan], () => true);
@@ -312,14 +333,14 @@ describe('findOrphans', () => {
   });
 
   it('never calls lsof when nothing adopted looks like a development runtime', async () => {
-    const NO_DEV_RUNTIME = tableOf(parsePs('500   1  10 1000 /usr/libexec/secinitd'));
+    const NO_DEV_RUNTIME = tableOf(parsePs('500   1  10 1000 0.0 /usr/libexec/secinitd'));
     expect(await findOrphans(NO_DEV_RUNTIME, ['/Users/jack/DEV'])).toEqual([]);
     expect(execFileMock).not.toHaveBeenCalled();
   });
 
   it('asks lsof only for the candidates the cheap filter kept, then reads their directory', async () => {
     const CANDIDATES = tableOf(parsePs(
-      ['700   1  10 1000 node server.js', '800   1  10 1000 /usr/libexec/secinitd'].join('\n'),
+      ['700   1  10 1000 0.0 node server.js', '800   1  10 1000 0.0 /usr/libexec/secinitd'].join('\n'),
     ));
     execFileMock.mockImplementation(
       (command: string, args: readonly string[], _options: unknown, callback: (err: Error | null, stdout: string, stderr: string) => void) => {
@@ -334,7 +355,7 @@ describe('findOrphans', () => {
   });
 
   it('passes the given timeout down to lsof, 3000 ms when none is given', async () => {
-    const CANDIDATES = tableOf(parsePs('700   1  10 1000 node server.js'));
+    const CANDIDATES = tableOf(parsePs('700   1  10 1000 0.0 node server.js'));
     execFileMock.mockImplementation(
       (_command: string, _args: readonly string[], options: { timeout: number }, callback: (err: Error | null, stdout: string, stderr: string) => void) => {
         expect(options.timeout).toBe(500);
@@ -352,5 +373,97 @@ describe('findOrphans', () => {
       },
     );
     await findOrphans(CANDIDATES, ['/Users/dev/projet']);
+  });
+});
+
+describe('findOrphans — the subtree is what the cheap filter tests', () => {
+  afterEach(() => {
+    execFileMock.mockReset();
+  });
+
+  it('keeps an adopted shell that holds a development runtime, and asks for the shell', async () => {
+    const SHELL_GHOST = tableOf(parsePs(['900   1  10 1000 0.0 /bin/zsh -c sleep 1000', '901 900  10 1000 0.0 node server.js'].join('\n')));
+    execFileMock.mockImplementation(
+      (_command: string, args: readonly string[], _options: unknown, callback: (err: Error | null, stdout: string, stderr: string) => void) => {
+        expect(args).toEqual(['-a', '-d', 'cwd,1,2', '-p', '900', '-Fpn']);
+        callback(null, 'p900\nfcwd\nn/Users/dev/projet\n', '');
+        return {} as ChildProcess;
+      },
+    );
+    const found = await findOrphans(SHELL_GHOST, ['/Users/dev/projet']);
+    expect(found.map((o) => o.root.pid)).toEqual([900]);
+  });
+});
+
+describe('rememberingReader — what lsof said about a process is not asked again', () => {
+  const NOW = 1_000_000_000_000;
+  const lsofSays = (answer: string): void => {
+    execFileMock.mockImplementation(
+      (_command: string, _args: readonly string[], _options: unknown, callback: (err: Error | null, stdout: string, stderr: string) => void) => {
+        callback(null, answer, '');
+        return {} as ChildProcess;
+      },
+    );
+  };
+  const asked = (): string[] => execFileMock.mock.calls.map((call: unknown[]) => String(Array.isArray(call[1]) ? call[1][4] : ''));
+  const row = (pid: number, elapsed: number) => ({ pid, ppid: 1, elapsed, rss: 1000, cpu: 0, command: 'node server.js' });
+  afterEach(() => {
+    execFileMock.mockReset();
+  });
+
+  it('asks once for a process that is still the same one at the next scan', async () => {
+    lsofSays('p700\nfcwd\nn/Users/dev/projet\n');
+    let now = NOW;
+    const read = rememberingReader(() => now);
+    expect((await read([row(700, 60)], 3_000)).get(700)?.cwd).toBe('/Users/dev/projet');
+    now += 2_000;
+    expect((await read([row(700, 62)], 3_000)).get(700)?.cwd).toBe('/Users/dev/projet');
+    expect(asked()).toEqual(['700']);
+  });
+
+  it('asks again when the pid now belongs to a process that started later', async () => {
+    lsofSays('p700\nfcwd\nn/Users/dev/projet\n');
+    let now = NOW;
+    const read = rememberingReader(() => now);
+    await read([row(700, 3_600)], 3_000);
+    // An hour on, pid 700 has been handed to a process a minute old.
+    now += 3_600_000;
+    await read([row(700, 60)], 3_000);
+    expect(asked()).toEqual(['700', '700']);
+  });
+
+  it('asks only for the processes it has not seen, and forgets those that left', async () => {
+    lsofSays('p700\nfcwd\nn/Users/dev/projet\n');
+    let now = NOW;
+    const read = rememberingReader(() => now);
+    await read([row(700, 60)], 3_000);
+    now += 2_000;
+    lsofSays('p800\nfcwd\nn/Users/dev/autre\n');
+    const both = await read([row(700, 62), row(800, 5)], 3_000);
+    expect([...both.keys()].sort()).toEqual([700, 800]);
+    // 700 leaves the scan, then comes back with the same start time: it is asked for afresh.
+    now += 2_000;
+    await read([row(800, 7)], 3_000);
+    now += 2_000;
+    lsofSays('p700\nfcwd\nn/Users/dev/projet\n');
+    await read([row(700, 66)], 3_000);
+    expect(asked()).toEqual(['700', '800', '700']);
+  });
+
+  it('does not remember a process lsof said nothing about', async () => {
+    lsofSays('');
+    const read = rememberingReader(() => NOW);
+    expect((await read([row(700, 60)], 3_000)).size).toBe(0);
+    await read([row(700, 60)], 3_000);
+    expect(asked()).toEqual(['700', '700']);
+  });
+
+  it('is what the system readers use, so the Processes view stops asking lsof every tick', async () => {
+    lsofSays('p700\nfcwd\nn/Users/dev/projet\n');
+    const table = tableOf([row(700, 60)]);
+    const readers = systemReaders('/nonexistent');
+    await readers.orphans(table, ['/Users/dev/projet']);
+    await readers.orphans(table, ['/Users/dev/projet']);
+    expect(asked()).toEqual(['700']);
   });
 });

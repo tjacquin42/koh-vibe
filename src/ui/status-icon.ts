@@ -1,15 +1,9 @@
-import { join } from 'node:path';
-import type { Status } from '../events/types';
-
-/** Subfolder of `resources/` where scripts/make-status-icons.cjs drops the dots. */
-export const STATUS_ICON_DIR = 'status';
-
 /**
- * The path to a status's two dots — one per theme family.
+ * The status dots of a row are IMAGES, one per theme family.
  *
- * Why an IMAGE, when a coloured `ThemeIcon` would adapt to every theme,
- * third-party ones included? Because VSCode turns it off the moment the row
- * is selected. The rule lives in its own CSS:
+ * Why, when a coloured `ThemeIcon` would adapt to every theme, third-party
+ * ones included? Because VSCode turns it off the moment the row is selected.
+ * The rule lives in its own CSS:
  *
  *   .customview-tree … .monaco-list-row.selected … .custom-view-tree-node-item-icon.codicon
  *     { color: currentColor !important }
@@ -28,6 +22,12 @@ export const STATUS_ICON_DIR = 'status';
  * scripts/make-status-icons.cjs, which says where each one comes from — and
  * why `waiting` is the only one that does not come from VSCode.
  */
+import { join } from 'node:path';
+import type { Status } from '../events/types';
+
+/** Subfolder of `resources/` where scripts/make-status-icons.cjs drops the dots. */
+export const STATUS_ICON_DIR = 'status';
+
 /**
  * The muted dot: an ended conversation, or a tab nobody has woken. Not a
  * status — the row's status is `idle` — but a tone, hence its own name.

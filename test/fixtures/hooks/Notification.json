@@ -1,0 +1,16 @@
+{
+  "event": "Notification",
+  "at": 1700000015060,
+  "entrypoint": "cli",
+  "termProgram": "",
+  "payload": {
+    "session_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "transcript_path": "/Users/dev/.claude/projects/-Users-dev-projet/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jsonl",
+    "cwd": "/Users/dev/projet",
+    "scratchpad_dir": "/private/tmp/claude-501/-Users-dev-projet/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/scratchpad",
+    "prompt_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "hook_event_name": "Notification",
+    "message": "Claude needs your permission",
+    "notification_type": "permission_prompt"
+  }
+}

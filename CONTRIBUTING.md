@@ -29,23 +29,33 @@ Before pushing:
 ```bash
 pnpm typecheck   # src and test alike
 pnpm test
-pnpm package     # proves the extension still packages
+pnpm package     # proves the extension still builds and packages
 ```
 
 CI runs those three on macOS, which is the only platform this extension supports. It reads no
 secret, so it runs on pull requests from forks like any other.
 
+The repository holds one extension in two packages. The root is the manifest, the engine
+(`src/`) and its tests. `next/` is the web views and their host, with a lockfile and tests of
+its own — the same three commands there:
+
+```bash
+pnpm -C next install
+pnpm -C next typecheck
+pnpm -C next test
+```
+
 The rest of the scripts:
 
 ```bash
-pnpm build       # compiles to out/, and stamps the build from package.json
-pnpm test:watch  # the same tests, without rebuilding on every run
-pnpm watch       # tsc in watch mode
+pnpm build       # stamps the build, then bundles: out/main.js, out/install-hooks.cjs, dist/view
+pnpm dev         # the same bundles in watch mode, and the view served by Vite — what F5 starts
+pnpm test:watch  # the tests again at every save
 ```
 
-`pnpm test` builds first because the end-to-end test runs `scripts/install-hooks.cjs`, which
-loads the compiled installer. That dependency used to be invisible: it held on a machine that
-had built once, and failed on a fresh clone.
+Nothing is compiled file by file: the type checker only checks, and what ships is bundled
+from the sources by `next/scripts/build.mjs`. The tests need no build at all — the installer
+that « Install hooks » runs is called in their own process, against a throwaway home.
 
 Tests do not start VSCode: `vscode` resolves to a stub (`test/stubs/vscode.ts`), which makes
 the tree, the commands and the bridge testable in milliseconds. The type checker, however,
@@ -53,6 +63,12 @@ works against the real API — a stub that drifted from its signatures would pro
 
 `scripts/make-icons.cjs` regenerates both icons from the point table it contains: that table
 is the source of the drawing.
+
+The hook payloads under `test/fixtures/hooks` are real ones. `python3 scripts/capture-fixtures.py`
+captures a fresh set: it drives one short Claude Code session through a pseudo-terminal, in a
+throwaway folder with a spool of its own — the permission prompt and the two notifications
+included, which a headless run never raises. Nothing of yours is loaded or written. What it
+leaves is raw: neutralise a payload by hand before it becomes a fixture.
 
 To try your build for real, from the integrated terminal of the editor you want it in:
 

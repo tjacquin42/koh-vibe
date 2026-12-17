@@ -29,7 +29,7 @@ describe('palette', () => {
     expect(new Set(GROUP_COLORS.map((c) => c.label)).size).toBe(GROUP_COLORS.length);
   });
 
-  it('does not use the « Aucune » label for a real color', () => {
+  it('does not use the « None » label for a real color', () => {
     expect(GROUP_COLORS.some((c) => c.label === NO_COLOR_LABEL)).toBe(false);
   });
 });
@@ -51,7 +51,7 @@ describe('colorChoice', () => {
     expect(colorChoice('Blue')).toEqual({ kind: 'set', color: 'blue' });
   });
 
-  it('removes the color on « Aucune » — that is a choice, not an absence', () => {
+  it('removes the color on « None » — that is a choice, not an absence', () => {
     expect(colorChoice(NO_COLOR_LABEL)).toEqual({ kind: 'set', color: undefined });
   });
 
@@ -84,14 +84,14 @@ describe('shownColor', () => {
     expect(shownColor(group, { groupId: 'g2', color: 'red' })).toBe('blue');
   });
 
-  it('knows how to show « aucune couleur » as a preview, without confusing it with the absence of a preview', () => {
-    // The distinction that matters: browsing over « Aucune » must actually
+  it('knows how to show « no color » as a preview, without confusing it with the absence of a preview', () => {
+    // The distinction that matters: browsing over « None » must actually
     // decolor the folder for real, otherwise you confirm without having seen the result.
     expect(shownColor(group, { groupId: 'g1', color: undefined })).toBeUndefined();
     expect(shownColor(group, undefined)).toBe('blue');
   });
 
-  it('does not color « Sans dossier », which carries no choice', () => {
+  it('does not color « Unfiled », which carries no choice', () => {
     expect(shownColor(undefined, { groupId: 'g1', color: 'red' })).toBeUndefined();
     expect(shownColor(undefined, undefined)).toBeUndefined();
   });

@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { UsageReading, UsageSource } from '../usage/reader';
+import type { UsageReading } from '../usage/reader';
 import type { Usage, UsageWindow } from '../usage/model';
 
 /**
@@ -76,11 +76,6 @@ export function resetExact(
       : { weekday: 'short', day: 'numeric', month: 'short' },
   ).format(new Date(at));
 }
-
-const SOURCE: Record<UsageSource, () => string> = {
-  api: () => 'Anthropic',
-  statusline: () => vscode.l10n.t('Claude Code status line'),
-};
 
 /**
  * Escapes everything the view interpolates, with no exception for its own
@@ -174,7 +169,8 @@ function rowsOf(u: Usage, now: number, locale: string): string {
 function footer(reading: UsageReading, now: number): string {
   const age = Math.max(0, Math.floor((now - reading.at) / 60_000));
   const when = age < 1 ? vscode.l10n.t('just now') : vscode.l10n.t('{0} min ago', age);
-  return `<span class="src">${escape(SOURCE[reading.source]())} · ${escape(when)}</span>`;
+  // Where the figures come from — a name, hence untranslated — and how old they are.
+  return `<span class="src">Anthropic · ${escape(when)}</span>`;
 }
 
 export class UsageView implements vscode.WebviewViewProvider {

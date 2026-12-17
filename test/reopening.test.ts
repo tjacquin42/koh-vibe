@@ -13,7 +13,6 @@ describe('the conversations being brought back', () => {
     const changes: string[][] = [];
     const reopening = new Reopening((ids) => changes.push([...ids].sort()));
     reopening.start('a');
-    expect(reopening.has('a')).toBe(true);
     expect(changes).toEqual([['a']]);
   });
 
@@ -26,8 +25,6 @@ describe('the conversations being brought back', () => {
     reopening.settle(['x', 'y']);
     expect(changes).toHaveLength(2);
     reopening.settle(['a', 'x']);
-    expect(reopening.has('a')).toBe(false);
-    expect(reopening.has('b')).toBe(true);
     expect(changes.at(-1)).toEqual(['b']);
   });
 
@@ -38,7 +35,6 @@ describe('the conversations being brought back', () => {
     expect(changes).toEqual([]);
     reopening.start('a');
     reopening.stop('a');
-    expect(reopening.has('a')).toBe(false);
     expect(changes).toEqual([['a'], []]);
   });
 
@@ -47,21 +43,21 @@ describe('the conversations being brought back', () => {
     const reopening = new Reopening((ids) => changes.push([...ids]));
     reopening.start('a');
     vi.advanceTimersByTime(REOPEN_WAIT_MS - 1);
-    expect(reopening.has('a')).toBe(true);
+    expect(changes).toEqual([['a']]);
     vi.advanceTimersByTime(1);
-    expect(reopening.has('a')).toBe(false);
-    expect(changes.at(-1)).toEqual([]);
+    expect(changes).toEqual([['a'], []]);
   });
 
   it('restarts the clock when the same conversation is asked for again', () => {
-    const reopening = new Reopening(() => undefined, 1_000);
+    const changes: string[][] = [];
+    const reopening = new Reopening((ids) => changes.push([...ids]), 1_000);
     reopening.start('a');
     vi.advanceTimersByTime(800);
     reopening.start('a');
     vi.advanceTimersByTime(800);
-    expect(reopening.has('a')).toBe(true);
+    expect(changes.at(-1)).toEqual(['a']);
     vi.advanceTimersByTime(200);
-    expect(reopening.has('a')).toBe(false);
+    expect(changes.at(-1)).toEqual([]);
   });
 
   it('drops every wait on dispose, without a redraw the window will never paint', () => {
@@ -69,7 +65,6 @@ describe('the conversations being brought back', () => {
     const reopening = new Reopening((ids) => changes.push([...ids]));
     reopening.start('a');
     reopening.dispose();
-    expect(reopening.has('a')).toBe(false);
     expect(changes).toEqual([['a']]);
     vi.runAllTimers();
     expect(changes).toEqual([['a']]);

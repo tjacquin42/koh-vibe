@@ -1,83 +1,30 @@
 import { execFile } from 'node:child_process';
-import { homedir } from 'node:os';
-import { basename, extname, join } from 'node:path';
-import { readdir } from 'node:fs/promises';
-import { bundledSoundsDir } from './bundled';
-import { librarySoundsDir } from './library';
+import { join } from 'node:path';
+import type { ChimeEvent } from './model';
 
 /**
- * Where sounds are looked for.
+ * The two chimes, shipped inside the package: one when a conversation starts
+ * waiting for the user, one when it finishes.
  *
- * Four locations, in this order: the system's own, the ones the user has
- * dropped into `~/Library/Sounds` (the place macOS provides for this), the
- * library Koh-Vibe offers to install for them, and the two sounds the
- * package bundles — the only two, see `bundled.ts`.
+ * They are the only two, and they are not a setting. There used to be a
+ * library to download, a picker over the system's sounds, and a sound of its
+ * own for each folder and each conversation; what was kept is what was
+ * actually used — these two, and how loud (decided when 2.0 was scoped).
  *
- * The order follows a single rule: on identical names, the first one found
- * wins, and what the user has placed there themselves must never be
- * supplanted by what we put there. Our two sounds therefore come AFTER the
- * library, which they at least chose to install.
- *
- * The folders are given, not guessed: the package path comes from the
- * extension host. Without a default value, no call can forget the bundled
- * sounds — an omission that would silence the default setting without
- * showing anything abnormal.
+ * Named after WHAT THEY ANNOUNCE, with no accent on purpose: a file name
+ * travels across git, macOS and whatever unpacks the package, and a name that
+ * is NFC on one side and NFD on the other looks identical while resolving to
+ * nothing. Both are CC0, see resources/sounds/CREDITS.md.
  */
-export function soundDirs(kohHome: string, extensionPath: string): string[] {
-  // `kohHome` is koh-vibe's own root, the one a test can redirect; the user's
-  // `~/Library/Sounds` deliberately is not, and comes from the real home.
-  return [
-    '/System/Library/Sounds',
-    join(homedir(), 'Library', 'Sounds'),
-    librarySoundsDir(kohHome),
-    bundledSoundsDir(extensionPath),
-  ];
+const CHIME_FILE: Readonly<Record<ChimeEvent, string>> = { waiting: 'Attente.wav', done: 'Fin.wav' };
+
+/** Where a chime sits. The package's path is given, never guessed: it only exists in the extension host. */
+export function chimePath(extensionPath: string, event: ChimeEvent): string {
+  return join(extensionPath, 'resources', 'sounds', CHIME_FILE[event]);
 }
-
-/** What `afplay` knows how to read, and that makes sense as a notification. */
-const PLAYABLE = new Set(['.aiff', '.aif', '.wav', '.m4a', '.m4r', '.mp3', '.caf']);
-
-/** What « no sound » means in a setting: an empty string, not an absence. */
-export const NO_SOUND = '';
 
 /** Default volume: audible without startling. */
 export const DEFAULT_VOLUME = 0.5;
-
-export interface SoundEntry {
-  name: string;
-  path: string;
-}
-
-/**
- * The available sounds, read from the machine rather than hard-coded: the
- * list varies from one macOS version to the next, and the user can add
- * their own.
- *
- * A missing or unreadable folder is never an error — on another system,
- * both are, and the list is simply empty.
- *
- * Name collisions are resolved in favor of the FIRST folder found, hence
- * the system one: a personal file with the same name does not silently
- * replace a sound the user believes they know.
- */
-export async function availableSounds(dirs: readonly string[]): Promise<SoundEntry[]> {
-  const seen = new Map<string, SoundEntry>();
-  for (const dir of dirs) {
-    let files: string[];
-    try {
-      files = await readdir(dir);
-    } catch {
-      continue;
-    }
-    for (const file of files) {
-      const ext = extname(file).toLowerCase();
-      if (!PLAYABLE.has(ext)) continue;
-      const name = basename(file, extname(file));
-      if (!seen.has(name)) seen.set(name, { name, path: join(dir, file) });
-    }
-  }
-  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-}
 
 /**
  * Clamps a volume to what `afplay` accepts. A missing or nonsensical value
@@ -91,23 +38,14 @@ export function clampVolume(value: unknown): number {
 }
 
 /**
- * Plays a file, and never fails loudly: a missed chime must not bubble up
- * an error — the dashboard stays usable without sound.
+ * Plays the chime of an event, and never fails loudly: a missed chime must
+ * not bubble up an error — the dashboard stays usable without sound. At
+ * volume zero nothing is launched at all.
  *
- * `execFile`, not `exec`: the path comes from a setting, hence from the
- * outside, and must never go through a shell.
+ * `execFile`, not `exec`: nothing here must ever go through a shell.
  */
-export function playFile(path: string, volume: number): void {
-  execFile('/usr/bin/afplay', ['-v', String(clampVolume(volume)), path], () => undefined);
-}
-
-/** Plays a sound by its name, resolving it within the known folders. */
-export async function playNamed(
-  name: string,
-  volume: number,
-  dirs: readonly string[],
-): Promise<void> {
-  if (name === NO_SOUND) return;
-  const found = (await availableSounds(dirs)).find((s) => s.name === name);
-  if (found !== undefined) playFile(found.path, volume);
+export function playChime(extensionPath: string, event: ChimeEvent, volume: number): void {
+  const level = clampVolume(volume);
+  if (level === 0) return;
+  execFile('/usr/bin/afplay', ['-v', String(level), chimePath(extensionPath, event)], () => undefined);
 }

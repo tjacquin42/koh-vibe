@@ -1,4 +1,5 @@
-import { isRecord } from '../lib/json';
+import { foldedText, isRecord } from '../lib/json';
+import { cutShort } from '../lib/text';
 import type { CloudRequest, CloudResponse, Send } from './request';
 
 /**
@@ -47,13 +48,8 @@ function reasonOf(body: unknown): string {
   if (!isRecord(body)) return '';
   const error = body['error'];
   if (!isRecord(error)) return '';
-  const parts = [error['type'], error['message']]
-    .filter((p): p is string => typeof p === 'string')
-    .map((p) => p.replace(/\s+/g, ' ').trim())
-    .filter((p) => p.length > 0);
-  if (parts.length === 0) return '';
-  const reason = parts.join(': ');
-  return ` (${reason.length > REASON_MAX ? `${reason.slice(0, REASON_MAX - 1)}…` : reason})`;
+  const parts = [error['type'], error['message']].map(foldedText).filter((p) => p.length > 0);
+  return parts.length === 0 ? '' : ` (${cutShort(parts.join(': '), REASON_MAX)})`;
 }
 
 function pathOf(url: string): string {

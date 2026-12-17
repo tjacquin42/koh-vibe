@@ -31,6 +31,12 @@ export interface ClaudeTabs<T> {
    * focus, and a dormant tab stays dormant to the end.
    */
   locate?(sessionId: string): T | undefined;
+  /**
+   * Whether the conversation is only a restored tab nobody has woken. Such a
+   * tab is closed where `locate` finds it, or not at all: `reveal` would open
+   * a second one for it, or a blank one.
+   */
+  dormant?(sessionId: string): Promise<boolean>;
   /** How many Claude Code tabs this window currently holds, all groups included. */
   count(): number;
   /** The active tab of the active group, but ONLY if it is a Claude Code tab. */
@@ -65,6 +71,7 @@ export interface ClaudeTabs<T> {
 export async function closeSessionTab<T>(sessionId: string, tabs: ClaudeTabs<T>): Promise<CloseOutcome> {
   const located = tabs.locate?.(sessionId);
   if (located !== undefined) return (await tabs.close(located)) ? 'closed' : 'notFound';
+  if ((await tabs.dormant?.(sessionId)) === true) return 'notFound';
   const before = tabs.count();
   try {
     await tabs.reveal(sessionId);

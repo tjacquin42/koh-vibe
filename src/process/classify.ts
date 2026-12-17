@@ -1,4 +1,5 @@
 import type { ProcNode } from './scan';
+import { cutShort } from '../lib/text';
 import type { AgentMark } from './agents';
 
 /**
@@ -96,7 +97,7 @@ export function displayCommand(command: string): string {
   if (trimmed.length === 0) return '?';
   // Flattened and cut, because a tree row is one line and eighty columns.
   const shown = trimmed.includes(TOOL_SHELL) ? insideEval(trimmed) : basename(trimmed);
-  return shorten(shown.replace(/\s*\n\s*/g, ' '));
+  return cutShort(shown.replace(/\s*\n\s*/g, ' '), MAX_LABEL);
 }
 
 /**
@@ -144,6 +145,3 @@ function basename(command: string): string {
   return `${head.slice(head.lastIndexOf('/') + 1)}${rest}`;
 }
 
-function shorten(label: string): string {
-  return label.length <= MAX_LABEL ? label : `${label.slice(0, MAX_LABEL - 1)}…`;
-}

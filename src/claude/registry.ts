@@ -2,19 +2,22 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isValidSessionId } from '../events/parse';
 import { isErrnoException } from '../lib/errno';
-import { isRecord, nonEmptyString } from '../lib/json';
+import { nonEmptyString, parseRecord } from '../lib/json';
 
 /**
  * A Claude Code process that is running right now, as its own registry
  * describes it.
  *
- * Claude Code 2.1.x writes `~/.claude/sessions/<pid>.json` for every
- * interactive session — pid, session id, working directory, entrypoint, start
- * time and a few fields of no use here — and removes it on a clean exit. The
- * file is undocumented, so it is read defensively: anything malformed is
- * ignored, and a process that is gone (a `kill -9` leaves the file behind) is
- * ignored too. What is left is the one thing the hooks cannot tell us: that a
- * conversation is still alive even though it has been silent for a day.
+ * Claude Code 2.1.x writes `~/.claude/sessions/<pid>.json` for the sessions
+ * an editor hosts and for headless runs (`claude -p`, the SDKs) — pid, session
+ * id, working directory, entrypoint, start time and a few fields of no use
+ * here — and removes it on a clean exit. A session started in a terminal is
+ * NOT listed (checked on 2.1.325): its absence says nothing. The file is
+ * undocumented, so it is read defensively: anything malformed is ignored, and
+ * a process that is gone (a `kill -9` leaves the file behind) is ignored too.
+ * What is left is the one thing the hooks cannot tell us: that a conversation
+ * is still alive even though it has been silent for a day — or, for the kinds
+ * that register, that it no longer is (lost.ts).
  */
 export interface LiveSession {
   pid: number;
@@ -34,17 +37,18 @@ export interface LiveSession {
  * The session id goes through the very rule the spool applies
  * (`isValidSessionId`): it ends up in a file name (`sessions/<id>.json`) and,
  * for a terminal conversation, on a command line.
+ *
+ * An entry that names another `pidDomain` than this machine's is not ours to
+ * read: a container sharing `~/.claude` registers there too, and its pid
+ * means nothing in this process table.
  */
-export function parseRegistryEntry(raw: string): LiveSession | undefined {
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-  if (!isRecord(json)) return undefined;
+export function parseRegistryEntry(raw: string, platform: string = process.platform): LiveSession | undefined {
+  const json = parseRecord(raw);
+  if (json === undefined) return undefined;
   const pid = json['pid'];
   if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return undefined;
+  const domain = nonEmptyString(json['pidDomain']);
+  if (domain !== undefined && domain !== platform) return undefined;
   const sessionId = nonEmptyString(json['sessionId']);
   const cwd = nonEmptyString(json['cwd']);
   if (sessionId === undefined || !isValidSessionId(sessionId) || cwd === undefined) return undefined;

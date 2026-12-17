@@ -1,4 +1,4 @@
-import { CLOUD, type CloudDeps, type Credentials } from '../cloud/account';
+import type { CloudDeps, Credentials } from '../cloud/account';
 import type { Fetched } from '../cloud/feed';
 import { API_ORIGIN, type Method } from '../cloud/request';
 import { ARTIFACTS_PAGE, isFramesListing, parseArtifacts, type Artifact } from './model';
@@ -30,7 +30,7 @@ function headers(c: Credentials): Record<string, string> {
   };
 }
 
-export async function listArtifacts(deps: CloudDeps = CLOUD): Promise<Fetched<Artifact>> {
+export async function listArtifacts(deps: CloudDeps): Promise<Fetched<Artifact>> {
   const c = await deps.credentials();
   if (c === undefined) return { kind: 'signed-out' };
   const res = await deps.send({
@@ -45,7 +45,7 @@ export async function listArtifacts(deps: CloudDeps = CLOUD): Promise<Fetched<Ar
 }
 
 /** Renames an artifact: its title on claude.ai, for everyone who can see it. */
-export function renameArtifact(slug: string, title: string, deps: CloudDeps = CLOUD): Promise<boolean> {
+export function renameArtifact(slug: string, title: string, deps: CloudDeps): Promise<boolean> {
   return change(deps, 'POST', `${FRAME}/retitle/${encodeURIComponent(slug)}`, { title });
 }
 
@@ -54,8 +54,19 @@ export function renameArtifact(slug: string, title: string, deps: CloudDeps = CL
  * through its cloud relay only; whether the direct call is accepted was
  * checked when this shipped — see the spec.
  */
-export function setArtifactPinned(slug: string, pinned: boolean, deps: CloudDeps = CLOUD): Promise<boolean> {
+export function setArtifactPinned(slug: string, pinned: boolean, deps: CloudDeps): Promise<boolean> {
   return change(deps, pinned ? 'POST' : 'DELETE', `${FRAME}/favorite/${encodeURIComponent(slug)}`);
+}
+
+/**
+ * Deletes a page on claude.ai, for good. The endpoint is the one Claude
+ * Code's Artifact tool calls (`DELETE /api/frame/<slug>`, read in its 2.1.3xx
+ * bundle). Claude Code sends it through its relay; the direct call was
+ * checked on a throwaway page on 14/11 — 204, and the page gone from the
+ * listing.
+ */
+export function deleteArtifact(slug: string, deps: CloudDeps): Promise<boolean> {
+  return change(deps, 'DELETE', `${FRAME}/${encodeURIComponent(slug)}`);
 }
 
 async function change(deps: CloudDeps, method: Method, url: string, body?: unknown): Promise<boolean> {

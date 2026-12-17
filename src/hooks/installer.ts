@@ -1,4 +1,4 @@
-import { HOOK_EVENTS } from '../events/types';
+import { HOOK_EVENTS, type HookEvent } from '../events/types';
 import { isRecord } from '../lib/json';
 
 /** Marker that makes our entries recognizable: our bridge's file name. */
@@ -24,7 +24,7 @@ const KOH_LEGACY_MARKER = 'koh-claude-bridge';
  * context. Kept apart from the bridge for that reason: the bridge never
  * writes anything, and that invariant is not bent for one event.
  */
-export const KOH_RULES_MARKER = 'koh-vibe-rules';
+const KOH_RULES_MARKER = 'koh-vibe-rules';
 
 /** The one event it runs on: a prompt submitted, when the context can still take it. */
 const RULES_EVENT = 'UserPromptSubmit';
@@ -56,14 +56,19 @@ function isMatcher(v: unknown): v is HookMatcher {
   return isRecord(v) && Array.isArray(v['hooks']);
 }
 
-// The exact shape, and strictly that one, that `installHooks` writes for a
-// given `bridgePath` and `event` — see the construction of `command` below.
+// The exact shape, and strictly that one, that `bridgeCommand` writes for a
+// given `bridgePath` and `event`.
 // Capturing the path once and finding it again through a backreference
 // (`\1`) guarantees that both occurrences are identical, as in the
 // original template.
 const OUR_COMMAND_RE = new RegExp(
   `^/bin/sh -c '\\[ -x "([^"]+)" \\] && "\\1" (?:${HOOK_EVENTS.join('|')}); exit 0'$`,
 );
+
+/** The command of ours an event runs: the template `OUR_COMMAND_RE` recognizes, written in one place. */
+function bridgeCommand(bridgePath: string, event: HookEvent): string {
+  return `/bin/sh -c '[ -x "${bridgePath}" ] && "${bridgePath}" ${event}; exit 0'`;
+}
 
 /**
  * A command is ours only if it matches, character for character, the
@@ -123,8 +128,7 @@ export function installHooks(settings: unknown, bridgePath: string, rulesPath?: 
     if (value !== undefined && !Array.isArray(value)) continue;
 
     const list = Array.isArray(value) ? value : [];
-    const command = `/bin/sh -c '[ -x "${bridgePath}" ] && "${bridgePath}" ${event}; exit 0'`;
-    const ours: HookCommand[] = [{ type: 'command', command }];
+    const ours: HookCommand[] = [{ type: 'command', command: bridgeCommand(bridgePath, event) }];
     // The folder rules ride in the same entry, after the bridge: one entry of
     // ours per event, whatever it holds.
     if (rulesPath !== undefined && event === RULES_EVENT) ours.push({ type: 'command', command: rulesCommand(rulesPath) });
@@ -259,12 +263,21 @@ export function foreignFingerprint(settings: unknown): string[] {
   return out.sort();
 }
 
-/** Marker that makes our statusline entry recognizable, like KOH_MARKER for hooks. */
+/**
+ * The status-line wrapper, retired in 2.0.
+ *
+ * Up to 1.5, « Install hooks » also took Claude Code's one status-line spot:
+ * a bridge of ours captured the usage limits passed there, then handed over
+ * to the command it had found. Claude Code stopped passing those limits, the
+ * usage now comes from Anthropic alone (usage/oauth.ts), and nothing installs
+ * the wrapper any more. What is left here recognises an entry an older
+ * version wrote, so that the spot can be given back.
+ */
 const KOH_STATUSLINE_MARKER = 'koh-vibe-statusline';
 
-// The exact template we write, and only that one. The bridge's path is
-// captured once and found again through a backreference: the two
-// occurrences cannot diverge. The second group is the previous command,
+// The exact template those versions wrote, and only that one. The bridge's
+// path is captured once and found again through a backreference: the two
+// occurrences cannot diverge. The second group is the command it wrapped,
 // base64-encoded — empty if the spot was free.
 const OUR_STATUSLINE_RE = new RegExp(
   `^/bin/sh -c '\\[ -x "([^"]+)" \\] && exec "\\1" "([A-Za-z0-9+/=]*)"; exec /bin/sh -c "\\$\\(printf %s "\\2" \\| /usr/bin/base64 -d\\)"'$`,
@@ -279,12 +292,13 @@ function statusLineCommandOf(settings: unknown): string | undefined {
 }
 
 /**
- * What our statusline entry wraps: the command that occupied the spot
- * before us, or `undefined` if the entry is not ours.
+ * What our status-line entry wraps: the command that occupied the spot
+ * before it, `''` if the spot was free, or `undefined` if the entry is not
+ * ours.
  *
  * Recognition by exact template, never by substring — same reason as
- * `isOurs`: a foreign command that MENTIONED our bridge would otherwise
- * be classified as ours, then removed on uninstall.
+ * `isOurs`: a foreign command that MENTIONED our bridge would otherwise be
+ * classified as ours, then removed.
  */
 export function wrappedStatusLine(settings: unknown): string | undefined {
   const command = statusLineCommandOf(settings);
@@ -292,49 +306,17 @@ export function wrappedStatusLine(settings: unknown): string | undefined {
   const match = OUR_STATUSLINE_RE.exec(command);
   if (!match) return undefined;
   const bridge = match[1];
-  if (bridge === undefined || !(bridge === KOH_STATUSLINE_MARKER || bridge.endsWith(`/${KOH_STATUSLINE_MARKER}`))) {
-    return undefined;
-  }
+  if (bridge === undefined || !isMarker(bridge, KOH_STATUSLINE_MARKER)) return undefined;
   const encoded = match[2] ?? '';
   return encoded.length === 0 ? '' : Buffer.from(encoded, 'base64').toString('utf8');
 }
 
 /**
- * Installs our statusline bridge by DELEGATING to whatever was there.
- *
- * Claude Code offers only one statusline slot. Taking it without handing
- * back control would cut off the tool that occupied it — Vibe Island reads
- * its usage limits there, and that is where the data we display comes
- * from. The previous command is therefore base64-encoded and passed as an
- * argument: the encoding avoids any extra level of quoting in a string
- * that already crosses JSON and then two shells.
- *
- * The second half of the command is a fallback: if our bridge has
- * disappeared (package uninstalled, state folder erased), the previous
- * command still runs. Losing our measurement is acceptable; silently
- * breaking someone else's statusline is not.
- *
- * Reinstalling over our own entry does not nest it: the wrapped command
- * is the one we were already wrapping.
+ * Gives the status-line spot back to whoever occupied it before our wrapper.
+ * An entry that is not ours is not touched. If the wrapper stood alone, the
+ * key disappears entirely rather than leaving an empty status line behind.
  */
-export function installStatusLine(settings: unknown, bridgePath: string): unknown {
-  const root = isRecord(settings) ? { ...settings } : {};
-  const already = wrappedStatusLine(root);
-  const previous = already ?? statusLineCommandOf(root) ?? '';
-  const encoded = Buffer.from(previous, 'utf8').toString('base64');
-  const command =
-    `/bin/sh -c '[ -x "${bridgePath}" ] && exec "${bridgePath}" "${encoded}"; ` +
-    `exec /bin/sh -c "$(printf %s "${encoded}" | /usr/bin/base64 -d)"'`;
-  root['statusLine'] = { type: 'command', command };
-  return root;
-}
-
-/**
- * Gives the spot back to whoever occupied it. An entry that is not ours
- * is not touched. If we were not wrapping anything, the key disappears
- * entirely rather than leaving an empty statusline behind us.
- */
-export function uninstallStatusLine(settings: unknown): unknown {
+export function releaseStatusLine(settings: unknown): unknown {
   const root = isRecord(settings) ? { ...settings } : {};
   const previous = wrappedStatusLine(root);
   if (previous === undefined) return root;
@@ -344,4 +326,47 @@ export function uninstallStatusLine(settings: unknown): unknown {
   }
   root['statusLine'] = { type: 'command', command: previous };
   return root;
+}
+
+/** The bridge our installed entries call, read off the first one found; `undefined` when none is. */
+function installedBridge(hooks: Record<string, unknown>): string | undefined {
+  for (const value of Object.values(hooks)) {
+    if (!Array.isArray(value)) continue;
+    for (const entry of value) {
+      if (!isMatcher(entry)) continue;
+      for (const h of entry.hooks) {
+        if (!isOurs(h) || !isRecord(h) || typeof h['command'] !== 'string') continue;
+        const bridge = OUR_COMMAND_RE.exec(h['command'])?.[1];
+        if (bridge !== undefined) return bridge;
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Our hooks, brought up to an event they were installed without (21/11:
+ * `PostToolUseFailure`) — the settings with our entry added for each event
+ * that lacks one, or `undefined` when there is nothing to do: our hooks are
+ * not installed (that stays a choice, made by « Install hooks »), or they
+ * already cover every event. Nothing else moves: not the other events'
+ * entries, not the status line, not anyone else's hooks. An event whose
+ * value has a shape we do not know is left alone, as `installHooks` does.
+ */
+export function upgradeHooks(settings: unknown): unknown {
+  if (!isRecord(settings) || !isRecord(settings['hooks'])) return undefined;
+  const hooks: Record<string, unknown> = { ...settings['hooks'] };
+  const bridge = installedBridge(hooks);
+  if (bridge === undefined) return undefined;
+  let added = false;
+  for (const event of HOOK_EVENTS) {
+    const value = hooks[event];
+    if (value !== undefined && !Array.isArray(value)) continue;
+    const list: unknown[] = Array.isArray(value) ? value : [];
+    if (list.some((e) => isMatcher(e) && e.hooks.some(isOurs))) continue;
+    const ourEntry: HookMatcher = { matcher: '*', hooks: [{ type: 'command', command: bridgeCommand(bridge, event) }] };
+    hooks[event] = [...list, ourEntry];
+    added = true;
+  }
+  return added ? { ...settings, hooks } : undefined;
 }

@@ -96,6 +96,8 @@ describe('parseClosed', () => {
         { id: 'ok', cwd: '/Users/dev/projet', project: 'projet', origin: 'vscode', closedAt: 1 },
         { cwd: '/Users/dev/projet', project: 'projet', origin: 'vscode', closedAt: 2 },
         { id: 'bad-origin', cwd: '/Users/dev/projet', project: 'projet', origin: 'martian', closedAt: 3 },
+        // The name of something every object has is not an origin either.
+        { id: 'proto-origin', cwd: '/Users/dev/projet', project: 'projet', origin: 'toString', closedAt: 3 },
         { id: 'bad-date', cwd: '/Users/dev/projet', project: 'projet', origin: 'vscode', closedAt: 'hier' },
         { id: '../escape', cwd: '/Users/dev/projet', project: 'projet', origin: 'vscode', closedAt: 4 },
       ],

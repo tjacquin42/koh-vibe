@@ -10,6 +10,8 @@ import {
 import type { FeedView } from '../cloud/feed';
 import { artifactLabel, artifactTooltip, otherLabel, projectTooltip, shelfLabel, updatedText } from './artifact-labels';
 import { loadingItem, retryItem, unavailableTooltip } from './feed-labels';
+import { isRecord } from '../lib/json';
+import { textOfNode } from './node';
 
 /**
  * The two folders that file nothing: the pinned pages, and the most recent.
@@ -55,10 +57,7 @@ export function artifactNodeId(node: ArtifactNode): string {
 
 /** The page a row stands for — validated like every node VSCode hands back. */
 export function artifactSlugOfNode(node: unknown): string | undefined {
-  if (typeof node !== 'object' || node === null) return undefined;
-  const candidate = node as { kind?: unknown; artifact?: { slug?: unknown } };
-  if (candidate.kind !== 'artifact' || candidate.artifact === undefined) return undefined;
-  return typeof candidate.artifact.slug === 'string' ? candidate.artifact.slug : undefined;
+  return textOfNode(node, 'artifact', 'artifact', 'slug');
 }
 
 /**
@@ -75,14 +74,12 @@ export function selectedSlugs(node: unknown, nodes: unknown): string[] {
 
 /** The project a NAMED folder row stands for. « Other » has none: nothing to rename. */
 export function projectOfNode(node: unknown): string | undefined {
-  if (typeof node !== 'object' || node === null) return undefined;
-  const candidate = node as { kind?: unknown; project?: unknown };
-  if (candidate.kind !== 'project') return undefined;
-  return typeof candidate.project === 'string' ? candidate.project : undefined;
+  const project = isRecord(node) && node['kind'] === 'project' ? node['project'] : undefined;
+  return typeof project === 'string' ? project : undefined;
 }
 
 /** What package.json reads to choose between the pin and the unpin. */
-export function artifactContext(a: Artifact): 'artifact.pinned' | 'artifact.unpinned' {
+function artifactContext(a: Artifact): 'artifact.pinned' | 'artifact.unpinned' {
   return a.pinned ? 'artifact.pinned' : 'artifact.unpinned';
 }
 
@@ -100,12 +97,16 @@ function slugsOf(item: vscode.DataTransferItem | undefined): string[] {
  * list while nothing is filed under a project — a lone « Other » folder would
  * only hide the list behind one more click.
  */
+/**
+ * The type this view drags its pages under: what tells a drag from it apart
+ * from anything else dropped — another tree, the OS. The Sessions view takes
+ * it too: a page dropped on one of its folders is filed there (ui/tree.ts).
+ */
+export const ARTIFACTS_MIME = 'application/vnd.code.tree.kohvibe.artifacts';
+
 export class ArtifactsTree implements vscode.TreeDataProvider<ArtifactNode>, vscode.TreeDragAndDropController<ArtifactNode> {
-  // A type of our own: what tells a drag from this view apart from anything
-  // else dropped on it — another tree, the OS. See handleDrop.
-  private static readonly MIME = 'application/vnd.code.tree.kohvibe.artifacts';
-  readonly dragMimeTypes = [ArtifactsTree.MIME];
-  readonly dropMimeTypes = [ArtifactsTree.MIME];
+  readonly dragMimeTypes = [ARTIFACTS_MIME];
+  readonly dropMimeTypes = [ARTIFACTS_MIME];
 
   private readonly emitter = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.emitter.event;
@@ -248,7 +249,7 @@ export class ArtifactsTree implements vscode.TreeDataProvider<ArtifactNode>, vsc
   // Only pages travel: a folder is not something to file anywhere.
   handleDrag(source: readonly ArtifactNode[], data: vscode.DataTransfer): void {
     const slugs = source.flatMap((node) => (node.kind === 'artifact' ? [node.artifact.slug] : []));
-    if (slugs.length > 0) data.set(ArtifactsTree.MIME, new vscode.DataTransferItem(slugs));
+    if (slugs.length > 0) data.set(ARTIFACTS_MIME, new vscode.DataTransferItem(slugs));
   }
 
   // Two targets: a folder — the pages go into it — or a page — they go into
@@ -264,7 +265,7 @@ export class ArtifactsTree implements vscode.TreeDataProvider<ArtifactNode>, vsc
     if (target.kind === 'project') project = target.project;
     else if (target.kind === 'artifact') project = projectOfArtifact(target.artifact, this.projects);
     else return;
-    const slugs = slugsOf(data.get(ArtifactsTree.MIME));
+    const slugs = slugsOf(data.get(ARTIFACTS_MIME));
     if (slugs.length === 0) return;
     await this.onFile(slugs, project ?? null);
   }

@@ -23,11 +23,11 @@ const procs = (rootPid: number) =>
     descendantsOf(
       tableOf(parsePs(
         [
-          `${rootPid}   1  10 1000 /path/to/claude`,
-          `${rootPid + 1} ${rootPid}  02:00 8000 /opt/homebrew/bin/uv tool uvx alpaca-mcp-server`,
-          `${rootPid + 2} ${rootPid + 1}  02:00 4000 /Users/jack/.cache/uv/bin/python -m alpaca_mcp`,
-          `${rootPid + 3} ${rootPid}  01:00 2000 /Applications/Spline.app/Contents/MacOS/Spline spline-mcp.cjs`,
-          `${rootPid + 4} ${rootPid}  00:30 1000 /bin/zsh -c source ${SNAPSHOT} && eval 'pnpm dev' < /dev/null`,
+          `${rootPid}   1  10 1000 0.0 /path/to/claude`,
+          `${rootPid + 1} ${rootPid}  02:00 8000 0.0 /opt/homebrew/bin/uv tool uvx alpaca-mcp-server`,
+          `${rootPid + 2} ${rootPid + 1}  02:00 4000 0.0 /Users/jack/.cache/uv/bin/python -m alpaca_mcp`,
+          `${rootPid + 3} ${rootPid}  01:00 2000 0.0 /Applications/Spline.app/Contents/MacOS/Spline spline-mcp.cjs`,
+          `${rootPid + 4} ${rootPid}  00:30 1000 0.0 /bin/zsh -c source ${SNAPSHOT} && eval 'pnpm dev' < /dev/null`,
         ].join('\n'),
       )),
       rootPid,
@@ -42,8 +42,8 @@ const orphan = (pid: number, project: string): Orphan => {
   const tree = subtreeOf(
     tableOf(parsePs(
       [
-        `${pid}   1  01:00 1000 /bin/zsh -c node vite; true`,
-        `${pid + 1} ${pid}  01:00 210000 /usr/local/bin/node /Users/dev/${project}/node_modules/.bin/vite`,
+        `${pid}   1  01:00 1000 0.0 /bin/zsh -c node vite; true`,
+        `${pid + 1} ${pid}  01:00 210000 0.0 /usr/local/bin/node /Users/dev/${project}/node_modules/.bin/vite`,
       ].join('\n'),
     )),
     pid,

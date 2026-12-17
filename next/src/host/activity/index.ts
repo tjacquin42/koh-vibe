@@ -1,0 +1,212 @@
+/**
+ * What the Claude Code transcripts say about the last hours — READ ONLY.
+ *
+ * The cockpit's wall, feed, timeline and detailed usage all come from here.
+ * The spool cannot serve them: the engine drains it as it goes, and keeps of
+ * an event only the state it leads to. The transcripts are Claude Code's own
+ * record, and they hold what the spool never had: the cache and the
+ * subagents.
+ *
+ * Cost is the whole design. A busy session writes a 100 MB transcript, and
+ * most of it is older than the window. So a file seen for the first time is
+ * read BACKWARDS from its end until a line older than the window turns up;
+ * after that only what was appended is read. Lines are tested with a cheap
+ * pattern before any `JSON.parse` (transcript.ts).
+ */
+import { open } from 'node:fs/promises';
+import { readLines } from '../../../../src/transcript/lines';
+import { diskFiles, recentTranscripts, type TranscriptFiles } from '../transcripts';
+import { lineTime, parseLine, type Entry, type Usage } from './transcript';
+
+/** The rolling window the cockpit looks over. */
+const WINDOW_MS = 24 * 60 * 60 * 1000;
+/** How many feed items a transcript keeps — the feed shows the latest few hundred across all of them. */
+const MAX_ITEMS = 300;
+const CHUNK = 1 << 20;
+
+export type Item = Extract<Entry, { kind: 'prompt' | 'text' | 'tool' }>;
+
+interface UsageRecord {
+  at: number;
+  model?: string;
+  usage: Usage;
+}
+
+export interface FileState {
+  path: string;
+  /** The conversation this transcript belongs to: its own id, or its parent's for a subagent. */
+  sessionId: string;
+  subagent: boolean;
+  offset: number;
+  size: number;
+  cwd?: string;
+  title?: string;
+  titleSource?: 'custom' | 'ai';
+  /** Keyed by message id: one message, one count, however many lines repeat it. */
+  usage: Map<string, UsageRecord>;
+  items: Item[];
+}
+
+export interface FsDeps extends TranscriptFiles {
+  read(path: string, start: number, length: number): Promise<Buffer>;
+}
+
+export const nodeFs: FsDeps = {
+  ...diskFiles,
+  async read(path, start, length) {
+    const handle = await open(path, 'r');
+    try {
+      const buffer = Buffer.alloc(length);
+      const { bytesRead } = await handle.read(buffer, 0, length, start);
+      return buffer.subarray(0, bytesRead);
+    } finally {
+      await handle.close();
+    }
+  },
+};
+
+/**
+ * The byte offset of the first line at or after `since`, reading from the end.
+ *
+ * Lines are in time order, so the walk stops at the first stamped line older
+ * than the window. Unstamped lines (titles, snapshots) do not stop it — they
+ * sit between stamped ones and carry no time of their own. Returns `size`
+ * when nothing in the file is recent, 0 when everything is.
+ */
+export async function startOffset(fs: FsDeps, path: string, size: number, since: number, chunkSize = CHUNK): Promise<number> {
+  let end = size;
+  // Bytes of a line cut by the previous chunk boundary, waiting for their start.
+  let carry = Buffer.alloc(0);
+  let candidate = size;
+  while (end > 0) {
+    const start = Math.max(0, end - chunkSize);
+    const chunk = Buffer.concat([await fs.read(path, start, end - start), carry]);
+    // Everything after the first newline is made of whole lines (unless start is 0).
+    const firstBreak = start === 0 ? -1 : chunk.indexOf(0x0a);
+    const body = firstBreak < 0 ? chunk : chunk.subarray(firstBreak + 1);
+    const bodyStart = start + (firstBreak < 0 ? 0 : firstBreak + 1);
+    carry = firstBreak < 0 ? Buffer.alloc(0) : chunk.subarray(0, firstBreak + 1);
+    // Walk this body's lines from last to first.
+    let lineEnd = body.length;
+    while (lineEnd > 0) {
+      // A negative offset would make lastIndexOf search from the END of the buffer.
+      const lineStart = lineEnd < 2 ? 0 : body.lastIndexOf(0x0a, lineEnd - 2) + 1;
+      const t = lineTime(body.subarray(lineStart, lineEnd).toString('utf8'));
+      if (t !== undefined) {
+        if (t < since) return candidate;
+        candidate = bodyStart + lineStart;
+      }
+      lineEnd = lineStart;
+    }
+    end = start;
+  }
+  return 0;
+}
+
+function applyEntries(state: FileState, entries: readonly Entry[], since: number): void {
+  for (const e of entries) {
+    switch (e.kind) {
+      case 'cwd':
+        state.cwd = e.cwd;
+        break;
+      case 'title':
+        // A title the person chose always wins over the one Claude generated.
+        if (e.source === 'custom' || state.titleSource !== 'custom') {
+          state.title = e.title;
+          state.titleSource = e.source;
+        }
+        break;
+      case 'usage':
+        if (e.at >= since) state.usage.set(e.messageId, e.model === undefined ? { at: e.at, usage: e.usage } : { at: e.at, model: e.model, usage: e.usage });
+        break;
+      default:
+        if (e.at >= since) state.items.push(e);
+    }
+  }
+  if (state.items.length > MAX_ITEMS) state.items.splice(0, state.items.length - MAX_ITEMS);
+}
+
+/**
+ * Reads `[state.offset, size)` and applies its whole lines; a half-written
+ * last line waits for the next pass. The reading itself is the one every
+ * reader of a transcript goes through (transcript/lines.ts).
+ */
+async function readForward(fs: FsDeps, state: FileState, size: number, since: number): Promise<void> {
+  const file = {
+    read: async (block: Buffer, _at: number, wanted: number, position: number): Promise<{ bytesRead: number }> => {
+      const got = await fs.read(state.path, position, wanted);
+      got.copy(block);
+      return { bytesRead: got.length };
+    },
+  };
+  state.offset = await readLines(file, state.offset, size, (lines) => {
+    for (const line of lines) applyEntries(state, parseLine(line), since);
+  });
+}
+
+export class ActivityIndex {
+  private readonly files = new Map<string, FileState>();
+
+  constructor(
+    private readonly projectsDir: string,
+    private readonly fs: FsDeps = nodeFs,
+    private readonly windowMs: number = WINDOW_MS,
+  ) {}
+
+  /** Every transcript touched within the window, read up to its current end. */
+  async refresh(now: number): Promise<void> {
+    const since = now - this.windowMs;
+    const seen = new Set<string>();
+    for (const s of await recentTranscripts(this.projectsDir, since, this.fs)) {
+      const path = s.path;
+      seen.add(path);
+      let state = this.files.get(path);
+      if (state !== undefined && (s.size < state.offset || s.size < state.size)) state = undefined; // replaced or truncated
+      if (state === undefined) {
+        state = { path, sessionId: s.sessionId, subagent: s.subagent, offset: await startOffset(this.fs, path, s.size, since), size: s.size, usage: new Map(), items: [] };
+        // The title and cwd sit wherever Claude Code last wrote them, often before the window.
+        await this.readHeader(state);
+        this.files.set(path, state);
+      }
+      if (s.size > state.offset) await readForward(this.fs, state, s.size, since);
+      state.size = s.size;
+    }
+    for (const [path, state] of this.files) {
+      if (!seen.has(path)) {
+        this.files.delete(path);
+        continue;
+      }
+      for (const [id, u] of state.usage) if (u.at < since) state.usage.delete(id);
+      const firstKept = state.items.findIndex((i) => i.at >= since);
+      if (firstKept !== 0) state.items.splice(0, firstKept < 0 ? state.items.length : firstKept);
+    }
+  }
+
+  /**
+   * Title and directory, read from the stretch just before the window: a
+   * conversation renamed this morning and quiet since must not show as
+   * untitled. Bounded to one chunk — beyond it, the list's own title is used.
+   */
+  private async readHeader(state: FileState): Promise<void> {
+    if (state.offset === 0) return;
+    const start = Math.max(0, state.offset - CHUNK);
+    const buf = await this.fs.read(state.path, start, state.offset - start);
+    const text = buf.toString('utf8');
+    const lines = text.split('\n');
+    if (start > 0) lines.shift();
+    for (const line of lines) {
+      for (const e of parseLine(line)) {
+        if (e.kind === 'cwd') state.cwd = e.cwd;
+        else if (e.kind === 'title' && (e.source === 'custom' || state.titleSource !== 'custom')) {
+          state.title = e.title;
+          state.titleSource = e.source;
+        }
+      }
+    }
+  }
+
+  /** The files read, for the view builder. */
+  get states(): readonly FileState[] {
+    return [...this.files.values()];
+  }
+}

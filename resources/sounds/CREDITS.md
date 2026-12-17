@@ -9,6 +9,3 @@ you, the other when it finishes.
 CC0 asks for nothing in return. The credit is here because the work deserves it, and because
 anyone unpacking the extension is owed a straight answer about where its two audio files come
 from.
-
-The rest of that library — a hundred sounds — is not shipped: Koh-Vibe offers to download it
-once, into `~/.koh-vibe/sounds`. See the *Sound library* row in the settings.

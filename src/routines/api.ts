@@ -1,4 +1,4 @@
-import { CLOUD, type CloudDeps } from '../cloud/account';
+import type { CloudDeps } from '../cloud/account';
 import type { Fetched } from '../cloud/feed';
 import { API_ORIGIN } from '../cloud/request';
 import { parseRoutines, type Routine } from './model';
@@ -43,7 +43,7 @@ function headers(s: SignedIn): Record<string, string> {
   };
 }
 
-export async function listRoutines(deps: CloudDeps = CLOUD): Promise<Fetched<Routine>> {
+export async function listRoutines(deps: CloudDeps): Promise<Fetched<Routine>> {
   const s = await signedIn(deps);
   if (s === undefined) return { kind: 'signed-out' };
   const res = await deps.send({
@@ -60,12 +60,12 @@ export async function listRoutines(deps: CloudDeps = CLOUD): Promise<Fetched<Rou
 }
 
 /** Starts a run now, outside the schedule. */
-export function runRoutine(id: string, deps: CloudDeps = CLOUD): Promise<boolean> {
+export function runRoutine(id: string, deps: CloudDeps): Promise<boolean> {
   return post(deps, `${TRIGGERS}/${encodeURIComponent(id)}/run`, {});
 }
 
 /** Pauses or resumes: a partial update that carries the switch and nothing else. */
-export function setRoutineEnabled(id: string, enabled: boolean, deps: CloudDeps = CLOUD): Promise<boolean> {
+export function setRoutineEnabled(id: string, enabled: boolean, deps: CloudDeps): Promise<boolean> {
   return post(deps, `${TRIGGERS}/${encodeURIComponent(id)}`, { enabled });
 }
 

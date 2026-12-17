@@ -1,0 +1,18 @@
+{
+  // F5 opens a second editor window (the Extension Development Host) running
+  // this very package. The window you work in is never reloaded: edits to
+  // next/view show up live through Vite; edits to the host or the engine are
+  // rebuilt at once, and need "Developer: Restart Extension Host" in the
+  // development window.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Koh-Vibe",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
+      "outFiles": ["${workspaceFolder}/out/**/*.js"],
+      "preLaunchTask": "dev"
+    }
+  ]
+}

@@ -27,12 +27,8 @@ export class Reopening {
     private readonly wait: number = REOPEN_WAIT_MS,
   ) {}
 
-  ids(): ReadonlySet<string> {
+  private ids(): ReadonlySet<string> {
     return new Set(this.timers.keys());
-  }
-
-  has(id: string): boolean {
-    return this.timers.has(id);
   }
 
   /** A reopen just started for `id`; a second start restarts its clock. */

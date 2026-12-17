@@ -46,20 +46,24 @@ export interface Limits {
 }
 
 /**
- * Eight seconds, what the usage call always allowed. Eight megabytes: the
+ * Eight seconds, what the usage call always allowed — for the whole answer,
+ * not only for a silence: a server that keeps sending a little never leaves
+ * the socket idle. Eight megabytes: the
  * routines list weighs 422 KB for thirteen routines — each one carries its
  * whole prompt and session setup — which leaves twenty times that before
  * refusing.
  */
-export const DEFAULT_LIMITS: Limits = { timeoutMs: 8_000, maxBytes: 8 * 1024 * 1024 };
+const DEFAULT_LIMITS: Limits = { timeoutMs: 8_000, maxBytes: 8 * 1024 * 1024 };
 
 export function sender(limits: Limits = DEFAULT_LIMITS): Send {
   return (req) =>
     new Promise((resolve) => {
       let settled = false;
+      let overall: NodeJS.Timeout | undefined;
       const done = (value: CloudResponse | undefined): void => {
         if (settled) return;
         settled = true;
+        clearTimeout(overall);
         resolve(value);
       };
       let url: URL;
@@ -105,10 +109,13 @@ export function sender(limits: Limits = DEFAULT_LIMITS): Send {
       const call =
         url.protocol === 'http:' ? httpRequest(url, options, onResponse) : httpsRequest(url, options, onResponse);
       call.on('error', () => done(undefined));
-      call.on('timeout', () => {
+      const giveUp = (): void => {
         call.destroy();
         done(undefined);
-      });
+      };
+      // The socket's own timeout only counts a silence.
+      call.on('timeout', giveUp);
+      overall = setTimeout(giveUp, limits.timeoutMs);
       if (payload !== undefined) call.write(payload);
       call.end();
     });

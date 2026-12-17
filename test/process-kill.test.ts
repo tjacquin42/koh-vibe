@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { killAll, killPlan, killTargets } from '../src/process/kill';
 import { classify } from '../src/process/classify';
 import { descendantsOf, parsePs, tableOf } from '../src/process/scan';
@@ -9,11 +9,11 @@ const TREE = classify(
   descendantsOf(
     tableOf(parsePs(
       [
-        '100   1  10 1000 /path/to/claude',
-        '200 100  10 1000 /opt/homebrew/bin/uv tool uvx alpaca-mcp-server',
-        `300 100  10 1000 /bin/zsh -c source ${SNAPSHOT} && eval 'pnpm dev' < /dev/null`,
-        '400 300  10 1000 npm run dev',
-        '500 400  10 1000 node vite',
+        '100   1  10 1000 0.0 /path/to/claude',
+        '200 100  10 1000 0.0 /opt/homebrew/bin/uv tool uvx alpaca-mcp-server',
+        `300 100  10 1000 0.0 /bin/zsh -c source ${SNAPSHOT} && eval 'pnpm dev' < /dev/null`,
+        '400 300  10 1000 0.0 npm run dev',
+        '500 400  10 1000 0.0 node vite',
       ].join('\n'),
     )),
     100,
@@ -81,5 +81,18 @@ describe('killAll', () => {
     });
     expect(sent).toEqual([500, 300]);
     expect(killed).toBe(2);
+  });
+});
+
+describe('killAll — by default', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('sends SIGTERM, never SIGKILL, to each process', () => {
+    // Replaced: the pids of the fixture must never be signalled for real.
+    const kill = vi.spyOn(process, 'kill').mockImplementation(() => true);
+    expect(killAll(killTargets(TREE, 300))).toBe(3);
+    expect(kill.mock.calls).toEqual([[500, 'SIGTERM'], [400, 'SIGTERM'], [300, 'SIGTERM']]);
   });
 });

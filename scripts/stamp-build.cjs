@@ -55,12 +55,17 @@ function released() {
 // change nothing about what runs, and if they lit the marker permanently it
 // would stop meaning anything.
 // The list follows .vscodeignore, minus the files that do not change what
-// runs: README and CHANGELOG ship in the package but are documentation.
-// `src/` stands in for `out/` (compiled from it), `l10n/` and the package.nls
-// files carry the displayed labels, and scripts/install-hooks.cjs is executed
-// by the extension at runtime.
+// runs: README and CHANGELOG ship in the package but are documentation. What
+// is built stands for its sources — `src/` and `next/src/` for the two host
+// bundles, `next/view/src/` and `next/view/index.html` for the view — together
+// with what shapes the build (the vite and tsconfig files, the esbuild options,
+// and the manifest and lockfile of the dependencies bundled in). `l10n/` and
+// the package.nls files carry the displayed labels, and `bin/`, `skill/` and
+// `resources/` ship as they are. `next/scripts/dev.mjs` and the tests do not.
 const PACKAGED =
-  /^(src|resources|bin|l10n)\/|^(package\.json|package\.nls(\.fr)?\.json|tsconfig\.json|\.vscodeignore|scripts\/install-hooks\.cjs)$/;
+  /^(src|resources|bin|l10n|skill|next\/src|next\/view\/src)\/|^(package\.json|package\.nls(\.fr)?\.json|\.vscodeignore|next\/(package\.json|pnpm-lock\.yaml|tsconfig(\.view)?\.json|vite\.config\.ts|view\/index\.html|scripts\/(build|host-options)\.mjs))$/;
+
+const isPackaged = (path) => PACKAGED.test(path);
 
 function changedPath(line) {
   // Porcelain format: two status columns, a space, then the path —
@@ -80,11 +85,16 @@ function build() {
       .split('\n')
       .filter((l) => l.length > 3)
       .map(changedPath)
-      .some((p) => PACKAGED.test(p));
+      .some(isPackaged);
     return { commit, dirty };
   } catch {
     return {};
   }
 }
 
-writeFileSync(join(root, 'build-info.json'), JSON.stringify({ ...released(), ...build() }) + '\n', 'utf8');
+// Run by the build; required by the test for the rule above, which must not stamp.
+if (require.main === module) {
+  writeFileSync(join(root, 'build-info.json'), JSON.stringify({ ...released(), ...build() }) + '\n', 'utf8');
+}
+
+module.exports = { isPackaged };

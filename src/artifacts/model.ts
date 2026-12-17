@@ -75,13 +75,7 @@ function artifactOf(row: unknown, pins: boolean): Artifact | undefined {
 
 /** Pinned first, as in claude.ai's sidebar; then the most recently updated; an undated row last. */
 export function sortArtifacts(list: readonly Artifact[]): Artifact[] {
-  return [...list].sort((a, b) => {
-    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-    const ta = a.updatedAt ?? Number.NEGATIVE_INFINITY;
-    const tb = b.updatedAt ?? Number.NEGATIVE_INFINITY;
-    if (ta !== tb) return tb - ta;
-    return a.title.localeCompare(b.title);
-  });
+  return [...list].sort((a, b) => (a.pinned === b.pinned ? byRecency(a, b) : a.pinned ? -1 : 1));
 }
 
 /** The newest first; an undated page last. */

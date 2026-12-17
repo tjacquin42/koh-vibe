@@ -89,6 +89,21 @@ describe('the cloud client', () => {
     expect(await send({ method: 'GET', url: base, headers: {} })).toBeUndefined();
   });
 
+  it('gives up on a server that keeps trickling: the time allowed is for the whole answer', async () => {
+    // A byte every so often never leaves the socket idle, and an idle socket
+    // was the only thing timed: the request never ended, and neither did the
+    // refresh waiting on it.
+    let drip: NodeJS.Timeout | undefined;
+    const base = await serve((_req, _body, res) => {
+      res.writeHead(200);
+      drip = setInterval(() => res.write(' '), 50);
+    });
+    const started = Date.now();
+    expect(await send({ method: 'GET', url: base, headers: {} })).toBeUndefined();
+    clearInterval(drip);
+    expect(Date.now() - started).toBeLessThan(1_500);
+  }, 3_000);
+
   it('drops a body larger than the limit rather than buffering it', async () => {
     const base = await serve((_req, _body, res) => {
       res.writeHead(200);

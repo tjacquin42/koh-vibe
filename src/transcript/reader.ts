@@ -1,5 +1,7 @@
 import { open } from 'node:fs/promises';
-import { isRecord } from '../lib/json';
+import { isRecord, parseRecord, trimmedText } from '../lib/json';
+import { firstLine } from '../lib/text';
+import { BLOCK_BYTES, readLines } from './lines';
 
 export interface TranscriptStats {
   offset: number;
@@ -24,16 +26,20 @@ export interface TranscriptStats {
    * and the tab then carries the prompt: the list must say the same thing.
    */
   title?: string;
+  /**
+   * When the user last stopped the turn themselves (21/11): a question or a
+   * permission closed with its ×, or Escape while Claude worked. Claude Code
+   * runs no hook for either — no `PostToolUseFailure`, no `Stop` — and writes
+   * it only here, as « User rejected tool use » or « [Request interrupted by
+   * user… ». Milliseconds, the transcript's own clock.
+   */
+  interruptedAt?: number;
 }
 
 /** What the tab shows of a prompt: its first line, whitespace folded, cut short. */
 const PROMPT_TITLE_MAX = 80;
 function promptTitle(v: unknown): string | undefined {
-  const t = text(v);
-  if (t === undefined) return undefined;
-  const line = (t.split('\n').find((l) => l.trim().length > 0) ?? '').replace(/\s+/g, ' ').trim();
-  if (line.length === 0) return undefined;
-  return line.length > PROMPT_TITLE_MAX ? `${line.slice(0, PROMPT_TITLE_MAX - 1)}…` : line;
+  return typeof v === 'string' ? firstLine(v, PROMPT_TITLE_MAX) : undefined;
 }
 
 /** The text of a user record's message — a string, or the text blocks of an array; never a tool result. */
@@ -51,24 +57,86 @@ function userText(message: unknown): string | undefined {
   return parts.length > 0 ? parts.join('\n') : undefined;
 }
 
+/** Whether a user record says the user stopped the turn: a tool refused, or the turn interrupted. */
+export function isInterruption(entry: Record<string, unknown>): boolean {
+  if (entry['type'] !== 'user' || entry['isSidechain'] === true) return false;
+  if (entry['toolUseResult'] === 'User rejected tool use') return true;
+  const message = entry['message'];
+  if (!isRecord(message)) return false;
+  const content = message['content'];
+  const said = (t: unknown): boolean => typeof t === 'string' && t.startsWith('[Request interrupted by user');
+  if (said(content)) return true;
+  return Array.isArray(content) && content.some((b) => isRecord(b) && b['type'] === 'text' && said(b['text']));
+}
+
 const EMPTY: TranscriptStats = { offset: 0, input: 0, output: 0 };
+
+/** The name a conversation goes by — `TranscriptStats.title`, and its rule. */
+export function titleOf(stats: TranscriptStats): string | undefined {
+  return stats.customTitle ?? stats.aiTitle ?? stats.lastPrompt ?? stats.summary ?? stats.firstPrompt;
+}
 
 function num(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : 0;
 }
 
-function text(v: unknown): string | undefined {
-  if (typeof v !== 'string') return undefined;
-  const t = v.trim();
-  return t.length > 0 ? t : undefined;
+/**
+ * What one line of the transcript adds to what is known of the conversation.
+ * A line that is not a record adds nothing.
+ */
+function absorb(stats: TranscriptStats, line: string): void {
+  const entry = parseRecord(line);
+  if (entry === undefined) return;
+
+  // « HEAD » is not a branch name but what Claude Code writes when
+  // there isn't one: a folder outside a git repo, or a detached head.
+  // Discarded here, at the boundary, rather than in the label — the
+  // same rule as whitespace normalization (events/parse.ts): a value
+  // that means nothing must never enter the state, or every display
+  // has to remember to guard against it.
+  const branch = entry['gitBranch'];
+  if (typeof branch === 'string' && branch.length > 0 && branch !== 'HEAD') stats.branch = branch;
+
+  const type = entry['type'];
+  if (type === 'custom-title') {
+    const t = trimmedText(entry['customTitle']);
+    if (t !== undefined) stats.customTitle = t;
+  } else if (type === 'ai-title') {
+    const t = trimmedText(entry['aiTitle']);
+    if (t !== undefined) stats.aiTitle = t;
+  } else if (type === 'last-prompt') {
+    const t = promptTitle(entry['lastPrompt']);
+    if (t !== undefined) stats.lastPrompt = t;
+  } else if (type === 'summary') {
+    const t = promptTitle(entry['summary']);
+    if (t !== undefined) stats.summary = t;
+  } else if (type === 'user' && stats.firstPrompt === undefined && entry['isMeta'] !== true && entry['isSidechain'] !== true) {
+    const t = promptTitle(userText(entry['message']));
+    if (t !== undefined) stats.firstPrompt = t;
+  }
+
+  if (isInterruption(entry)) {
+    const at = typeof entry['timestamp'] === 'string' ? Date.parse(entry['timestamp']) : NaN;
+    if (Number.isFinite(at)) stats.interruptedAt = Math.max(stats.interruptedAt ?? 0, at);
+  }
+
+  if (type !== 'assistant') return;
+  const message = entry['message'];
+  if (!isRecord(message)) return;
+  const usage = message['usage'];
+  if (!isRecord(usage)) return;
+
+  stats.input += num(usage['input_tokens']);
+  stats.output += num(usage['output_tokens']);
 }
 
 /**
- * Reads a JSONL transcript from `from.offset`. The offset only advances up
- * to the last line break: a line still being written is reread on the next
- * pass rather than counted half-done.
+ * Reads a JSONL transcript from `from.offset`, a block at a time
+ * (transcript/lines.ts). The offset only advances up to the last line break:
+ * a line still being written is reread on the next pass rather than counted
+ * half-done.
  */
-export async function readTranscript(path: string, from?: TranscriptStats): Promise<TranscriptStats> {
+export async function readTranscript(path: string, from?: TranscriptStats, blockBytes = BLOCK_BYTES): Promise<TranscriptStats> {
   const requested = from ?? EMPTY;
   let handle;
   try {
@@ -85,69 +153,17 @@ export async function readTranscript(path: string, from?: TranscriptStats): Prom
     // reused the same path). We forget the previous state and reread from
     // the start, so as not to keep stale totals indefinitely.
     const start = size < requested.offset ? EMPTY : requested;
-    if (size <= start.offset) return { ...start, offset: Math.min(start.offset, size) };
-
-    const length = size - start.offset;
-    const buffer = Buffer.allocUnsafe(length);
-    const { bytesRead } = await handle.read(buffer, 0, length, start.offset);
-    // Bounded to bytesRead: beyond that, allocUnsafe wrote nothing — it's
-    // uninitialized memory (a file truncated between stat() and read() is
-    // the most plausible cause here), which must never be decoded.
-    const chunk = buffer.toString('utf8', 0, bytesRead);
-
-    const lastBreak = chunk.lastIndexOf('\n');
-    if (lastBreak < 0) return { ...start };
-
-    const stats: TranscriptStats = { ...start, offset: start.offset + Buffer.byteLength(chunk.slice(0, lastBreak + 1), 'utf8') };
-
-    for (const line of chunk.slice(0, lastBreak).split('\n')) {
-      if (line.length === 0) continue;
-      let entry: unknown;
-      try {
-        entry = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      if (!isRecord(entry)) continue;
-
-      // « HEAD » is not a branch name but what Claude Code writes when
-      // there isn't one: a folder outside a git repo, or a detached head.
-      // Discarded here, at the boundary, rather than in the label — the
-      // same rule as whitespace normalization (events/parse.ts): a value
-      // that means nothing must never enter the state, or every display
-      // has to remember to guard against it.
-      const branch = entry['gitBranch'];
-      if (typeof branch === 'string' && branch.length > 0 && branch !== 'HEAD') stats.branch = branch;
-
-      const type = entry['type'];
-      if (type === 'custom-title') {
-        const t = text(entry['customTitle']);
-        if (t !== undefined) stats.customTitle = t;
-      } else if (type === 'ai-title') {
-        const t = text(entry['aiTitle']);
-        if (t !== undefined) stats.aiTitle = t;
-      } else if (type === 'last-prompt') {
-        const t = promptTitle(entry['lastPrompt']);
-        if (t !== undefined) stats.lastPrompt = t;
-      } else if (type === 'summary') {
-        const t = promptTitle(entry['summary']);
-        if (t !== undefined) stats.summary = t;
-      } else if (type === 'user' && stats.firstPrompt === undefined && entry['isMeta'] !== true && entry['isSidechain'] !== true) {
-        const t = promptTitle(userText(entry['message']));
-        if (t !== undefined) stats.firstPrompt = t;
-      }
-
-      if (type !== 'assistant') continue;
-      const message = entry['message'];
-      if (!isRecord(message)) continue;
-      const usage = message['usage'];
-      if (!isRecord(usage)) continue;
-
-      stats.input += num(usage['input_tokens']);
-      stats.output += num(usage['output_tokens']);
-    }
-
-    stats.title = stats.customTitle ?? stats.aiTitle ?? stats.lastPrompt ?? stats.summary ?? stats.firstPrompt;
+    const stats: TranscriptStats = { ...start };
+    stats.offset = await readLines(
+      handle,
+      start.offset,
+      size,
+      (lines) => {
+        for (const line of lines) if (line.length > 0) absorb(stats, line);
+      },
+      blockBytes,
+    );
+    if (stats.offset !== start.offset) stats.title = titleOf(stats);
     return stats;
   } finally {
     await handle.close();

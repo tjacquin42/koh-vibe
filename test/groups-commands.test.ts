@@ -13,8 +13,6 @@ import {
   renameGroupCommand,
   reorderGroupsCommand,
   runGroupAction,
-  soundGroupCommand,
-  soundSessionCommand,
 } from '../src/groups/commands';
 
 // Counts the ACTUAL writes to disk (writeFile, called by updateGroups before every
@@ -211,23 +209,6 @@ describe('fileSessionCommand — « new session here »', () => {
   it('files nothing into a folder that no longer exists, like a drop', async () => {
     const state = await fileSessionCommand(file, 's-new', 'nope');
     expect(state.assignments).not.toHaveProperty('s-new');
-  });
-});
-
-describe('soundGroupCommand and soundSessionCommand', () => {
-  it('sets the sound of a folder, and `undefined` gives it back to the global setting', async () => {
-    await createGroupCommand(file, 'Perso', () => 'g1');
-    await soundGroupCommand(file, 'g1', 'waiting', 'Funk');
-    expect((await readGroups(file)).groups[0]?.soundWaiting).toBe('Funk');
-    await soundGroupCommand(file, 'g1', 'waiting', undefined);
-    expect((await readGroups(file)).groups[0]?.soundWaiting).toBeUndefined();
-  });
-
-  it('sets the sound of a conversation, and `undefined` gives it back to its folder', async () => {
-    await soundSessionCommand(file, 's1', 'done', 'Hero');
-    expect((await readGroups(file)).sessionSounds.done['s1']).toBe('Hero');
-    await soundSessionCommand(file, 's1', 'done', undefined);
-    expect((await readGroups(file)).sessionSounds.done['s1']).toBeUndefined();
   });
 });
 

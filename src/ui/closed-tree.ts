@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
-import type { ClosedEntry } from '../closed/model';
+import { CLOSED_SHOWN, type ClosedEntry } from '../closed/model';
 import { closedDescription, closedTooltip, sessionLabel } from './labels';
+import { textOfNode } from './node';
 
 /**
  * A row of the closed-conversation view, or the line standing in for an empty
@@ -29,10 +30,7 @@ export function closedNodeId(node: ClosedNode): string {
  * so it is anything at all as far as the types are concerned.
  */
 export function closedIdOfNode(node: unknown): string | undefined {
-  if (typeof node !== 'object' || node === null) return undefined;
-  const candidate = node as { kind?: unknown; entry?: { id?: unknown } };
-  if (candidate.kind !== 'entry' || candidate.entry === undefined) return undefined;
-  return typeof candidate.entry.id === 'string' ? candidate.entry.id : undefined;
+  return textOfNode(node, 'entry', 'entry', 'id');
 }
 
 /**
@@ -89,7 +87,7 @@ export class ClosedTree implements vscode.TreeDataProvider<ClosedNode> {
    * afresh.
    */
   private visible(): ClosedEntry[] {
-    return (this.entries ?? []).filter((e) => !this.live.has(e.id));
+    return (this.entries ?? []).filter((e) => !this.live.has(e.id)).slice(0, CLOSED_SHOWN);
   }
 
   /** The entries on screen — what the search lists. */
@@ -144,9 +142,8 @@ export class ClosedTree implements vscode.TreeDataProvider<ClosedNode> {
     item.id = closedNodeId(node);
     item.description = closedDescription(e, now);
     item.tooltip = closedTooltip(e, now);
-    // Deliberately distinct from `session`: the session menus — sounds, remove
-    // from the list, close, drag and drop — must not apply to a dead
-    // conversation.
+    // Deliberately distinct from `session`: the session menus — remove from
+    // the list, close, drag and drop — must not apply to a dead conversation.
     item.contextValue = 'closedSession';
     item.accessibilityInformation = { label: `${sessionLabel(e)}, ${closedDescription(e, now)}` };
     if (this.reopening.has(e.id)) {

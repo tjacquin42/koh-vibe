@@ -1,19 +1,18 @@
 import { homedir } from 'node:os';
+import { editorViews, type ViewHost } from './view-host';
 import * as vscode from 'vscode';
 import { pinArtifact, retitleArtifact, type ArtifactCalls, type ArtifactUi } from '../artifacts/actions';
-import { listArtifacts, renameArtifact, setArtifactPinned } from '../artifacts/api';
-import { artifactUrl, isArtifact, type Artifact } from '../artifacts/model';
+import { renameArtifact, setArtifactPinned } from '../artifacts/api';
+import { artifactUrl, type Artifact } from '../artifacts/model';
 import { fileArtifacts, knownProjects, projectOfArtifact, renameFolder } from '../artifacts/projects';
 import { readArtifactProjects, updateArtifactProjects } from '../artifacts/projects-store';
 import { fileNewArtifacts, type PublishedArtifact } from '../artifacts/publish';
-import { readCredentials, type CloudDeps } from '../cloud/account';
-import { Feed } from '../cloud/feed';
-import { logged } from '../cloud/log';
-import { send } from '../cloud/request';
-import { artifactProjectsFile, artifactsFile, routinesFile } from '../paths';
+import type { CloudDeps } from '../cloud/account';
+import { cloudFeeds, loggedCloud } from '../cloud/feeds';
+import { artifactProjectsFile } from '../paths';
 import { launchRoutine, pauseRoutine, type RoutineCalls, type RoutineUi } from '../routines/actions';
-import { listRoutines, runRoutine, setRoutineEnabled } from '../routines/api';
-import { isRoutine, routineUrl, type Routine } from '../routines/model';
+import { runRoutine, setRoutineEnabled } from '../routines/api';
+import { routineUrl, type Routine } from '../routines/model';
 import { ArtifactsTree, artifactSlugOfNode, projectOfNode, selectedSlugs } from './artifacts-tree';
 import { feedDescription } from './feed-labels';
 import { chooseProject, projectName } from './project-picks';
@@ -48,26 +47,15 @@ export function registerCloudViews(
   home: string,
   render: () => Promise<void>,
   fileInSessionsFolder: FileInSessionsFolder,
+  views: ViewHost = editorViews,
+  // claude.ai itself, unless a test stands in for it: `write` is where a failed call says what failed.
+  cloudOf: (write: (line: string) => void) => CloudDeps = loggedCloud,
 ): CloudViews {
-  // Where a failed call says what failed. The endpoints are undocumented; the
-  // day one changes, this channel is the only place that tells which call
-  // broke, and how (cloud/log.ts).
-  const channel = vscode.window.createOutputChannel('Koh-Vibe');
-  const cloud: CloudDeps = {
-    send: logged(send, (line) => channel.appendLine(line)),
-    credentials: () => readCredentials(),
-  };
-
-  const routinesFeed = new Feed<Routine>(routinesFile(home), isRoutine, {
-    fetch: () => listRoutines(cloud),
-    now: () => Date.now(),
-  });
+  const channel = views.output();
+  const cloud = cloudOf((line) => channel.appendLine(line));
+  const { routines: routinesFeed, artifacts: artifactsFeed } = cloudFeeds(home, cloud);
   const routinesTree = new RoutinesTree();
-  const routinesView = vscode.window.createTreeView('kohVibe.routines', { treeDataProvider: routinesTree });
-  const artifactsFeed = new Feed<Artifact>(artifactsFile(home), isArtifact, {
-    fetch: () => listArtifacts(cloud),
-    now: () => Date.now(),
-  });
+  const routinesView = views.createTreeView('kohVibe.routines', { treeDataProvider: routinesTree });
   // Which project each artifact is filed under — on this machine, since
   // claude.ai has no folders for them (artifacts/projects.ts).
   const projectsFile = artifactProjectsFile(home);
@@ -82,7 +70,7 @@ export function registerCloudViews(
     await render();
   };
   const artifactsTree = new ArtifactsTree(fileInto);
-  const artifactsView = vscode.window.createTreeView('kohVibe.artifacts', {
+  const artifactsView = views.createTreeView('kohVibe.artifacts', {
     treeDataProvider: artifactsTree,
     dragAndDropController: artifactsTree,
     // Several pages at once: filed together by a drag or by the menu.
