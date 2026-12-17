@@ -17,8 +17,6 @@ import type { ReopenOutcome, Snapshot } from '../shared/protocol';
 import { runAction, type Copied } from './actions';
 import type { ArtifactOpener } from './artifact-open';
 import type { CloudActions } from './cloud';
-import { pickFolderColor } from './folder-color';
-import { pickSessionsFolder } from './folder-pick';
 import { applyIdeTheme } from './ide-theme';
 import type { MenuDeps } from './menus';
 import { openSession, reopenClosed } from './open-session';
@@ -89,13 +87,8 @@ export function hostActions(deps: HostActionsDeps): HostActions {
     reopen: (id) => void reopen(id),
     openUrl: (url) => void vscode.env.openExternal(vscode.Uri.parse(url)),
     openArtifact: (slug, where) => void artifacts.open(slug, where),
-    ask: (prompt, value) => vscode.window.showInputBox({ prompt, value }),
-    pickColor: (current) => pickFolderColor(current, t, (items, placeHolder) => vscode.window.showQuickPick(items, { placeHolder })),
-    pickFolder: (current) => pickSessionsFolder(hub.current?.folders ?? [], current, t, (items, placeHolder) => vscode.window.showQuickPick(items, { placeHolder })),
-    confirm: async (message, yes) => (await vscode.window.showWarningMessage(message, { modal: true }, yes)) === yes,
     say: (message) => void vscode.window.setStatusBarMessage(message, 4000),
     t,
-    projectSlugs: (project) => (hub.current?.artifacts?.items ?? []).filter((x) => x.project === project).map((x) => x.slug),
     report: (r) => {
       if (r.ok) return;
       const text = {

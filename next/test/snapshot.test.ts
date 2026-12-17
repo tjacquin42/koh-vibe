@@ -58,6 +58,20 @@ describe('buildSnapshot', () => {
     expect(snap.unfiled).toEqual(['c']);
   });
 
+  it('gives each conversation its own colour and pin, in a folder or in none (17/12)', async () => {
+    const groups = JSON.parse(await readFile(join(home, 'groups.json'), 'utf8')) as Record<string, unknown>;
+    groups['sessionMarks'] = { a: { color: 'pink', pinned: true }, c: { pinned: true }, b: { color: 'teal-ish' } };
+    await writeFile(join(home, 'groups.json'), JSON.stringify(groups));
+    const snap = await buildSnapshot(home, NOW);
+    const by = new Map(snap.sessions.map((s) => [s.id, s]));
+    expect(by.get('a')).toMatchObject({ color: 'pink', pinned: true });
+    expect(by.get('c')).toMatchObject({ pinned: true });
+    expect(by.get('c')).not.toHaveProperty('color');
+    // A colour off the palette shows none, rather than a colour the view cannot draw.
+    expect(by.get('b')).not.toHaveProperty('color');
+    expect(by.get('e')).not.toHaveProperty('pinned');
+  });
+
   it('shows the artifacts filed in a folder, under the freshest title known (16/11)', async () => {
     const groups = JSON.parse(await readFile(join(home, 'groups.json'), 'utf8')) as Record<string, unknown>;
     // x is on claude.ai's list, renamed since it was filed; « gone » left the list, its row stays.

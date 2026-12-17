@@ -181,6 +181,12 @@ folder is set by hand and stays put: a session opened later lands at the end wit
 disturbing what you placed. The folders themselves are dragged the same way — drop one onto
 another to put it in front, or onto *Temporary sessions* to send it to the end.
 
+**Pinning and colours.** In the new views, right-click a conversation → *Pin to the top of the
+folder*: pinned conversations stay above the others of their folder — or of the temporary ones —
+and are sorted among themselves the same way as the rest. *Color* writes its title in one of the
+folders' colours, picked from the swatches in the menu. Whatever a right-click needs next — a
+name, a colour, a folder, a yes — is asked in the menu itself, never in a box of the editor.
+
 **New session.** The **+** button in the view title opens a new Claude Code tab — a fresh
 conversation in the window's folder. Hover a folder: the same **+** appears at the right of
 its row (right-click offers it too, as *New session here*) and files the conversation in that

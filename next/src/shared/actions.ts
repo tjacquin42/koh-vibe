@@ -87,6 +87,10 @@ export type Action =
   /** A new conversation, filed in `folder` once it shows up (the engine does both). */
   | { kind: 'session.new'; folder?: string }
   | { kind: 'session.copyId'; id: string }
+  /** A conversation's own colour, from the folders' palette (17/12); `null` takes it away. */
+  | { kind: 'session.color'; id: string; color: FolderColor | null }
+  /** Pins a conversation at the top of its folder — or of no folder — or unpins it (17/12). */
+  | { kind: 'session.pin'; id: string; pinned: boolean }
   | { kind: 'setting.toggle'; key: SettingToggle; on: boolean }
   /**
    * 0–100; the engine stores 0–1. The volume is the only sound setting: the two
@@ -253,6 +257,13 @@ const PARSERS: { [K in Action['kind']]: (raw: Raw) => Extract<Action, { kind: K 
     return isId(folder) ? { kind: 'session.new', folder } : undefined;
   },
   'session.copyId': (raw) => (isId(raw['id']) ? { kind: 'session.copyId', id: raw['id'] } : undefined),
+  'session.color': (raw) => {
+    const color = raw['color'];
+    if (!isId(raw['id'])) return undefined;
+    if (color === null) return { kind: 'session.color', id: raw['id'], color: null };
+    return oneOf(FOLDER_COLOR_IDS, color) ? { kind: 'session.color', id: raw['id'], color } : undefined;
+  },
+  'session.pin': (raw) => (isId(raw['id']) && typeof raw['pinned'] === 'boolean' ? { kind: 'session.pin', id: raw['id'], pinned: raw['pinned'] } : undefined),
   'setting.toggle': (raw) => (oneOf(SETTING_TOGGLES, raw['key']) && typeof raw['on'] === 'boolean' ? { kind: 'setting.toggle', key: raw['key'], on: raw['on'] } : undefined),
   'setting.volume': (raw) => {
     const p = raw['percent'];

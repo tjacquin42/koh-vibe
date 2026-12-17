@@ -214,13 +214,6 @@
   "Keep mine": "Garder la mienne",
   "Koh-Vibe: a new version of the koh-vibe skill is available, but the copy in {0} was edited by hand. Replace it? Your copy is kept in the backups.": "Koh-Vibe : une nouvelle version du skill koh-vibe est disponible, mais la copie dans {0} a été modifiée à la main. La remplacer ? Votre copie est gardée dans les sauvegardes.",
   "Koh-Vibe: the koh-vibe skill could not be updated.": "Koh-Vibe : le skill koh-vibe n'a pas pu être mis à jour.",
-  "Delete « {0} »? Its conversations stay, out of any folder.": "Supprimer « {0} » ? Ses conversations ne sont pas supprimées : elles restent dans la liste, hors dossier.",
-  "Delete": "Supprimer",
-  "Delete « {0} » from claude.ai for good? Everyone it was shared with loses it too.": "Supprimer définitivement « {0} » de claude.ai ? Les personnes avec qui il est partagé n’y auront plus accès.",
-  "Run « {0} » now? It acts for real: messages, commits, whatever its prompt says.": "Lancer « {0} » maintenant ? Elle fera réellement tout ce que demande son prompt : envoi de messages, commits, etc.",
-  "Run": "Lancer",
-  "No color": "Sans couleur",
-  "Folder color": "Couleur du dossier",
   "Koh-Vibe’s engine did not start, so this cannot be done. The « Koh-Vibe » output says why.": "Le moteur de Koh-Vibe n’a pas démarré : cette action est impossible. Le panneau Sortie « Koh-Vibe » donne la raison.",
   "claude.ai did not take it (signed out, or refused). The « Koh-Vibe » output says why.": "claude.ai a refusé ou n’a pas répondu. Le panneau Sortie « Koh-Vibe » donne la raison.",
   "That changed in the meantime: nothing was done.": "Ça a changé entre-temps, donc rien n’a été fait.",
@@ -237,6 +230,5 @@
   "Koh-Vibe: no window could open on the folder of « {0} » — resumed in a terminal.": "Koh-Vibe : aucune fenêtre n’a pu s’ouvrir sur le dossier de « {0} » — reprise dans un terminal.",
   "Koh-Vibe: {0} has no integrated browser — the artifact opens in your browser.": "Koh-Vibe : {0} n’a pas de navigateur intégré — l’artifact s’ouvre dans ton navigateur.",
   "Koh-Vibe: the code editor now wears Koh-Vibe’s colours. « The editor’s » puts yours back.": "Koh-Vibe : l’éditeur de code a pris les couleurs de Koh-Vibe. « Celui de l’éditeur » remet les tiennes.",
-  "Koh-Vibe: « {0} » filed in « {1} »": "Koh-Vibe : « {0} » rangé dans « {1} »",
   "Koh-Vibe: « {0} » taken out of its folder": "Koh-Vibe : « {0} » sorti de son dossier"
 }

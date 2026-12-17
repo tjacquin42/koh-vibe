@@ -36,6 +36,14 @@ const GOOD: { [K in Action['kind']]: Extract<Action, { kind: K }>[] } = {
   ],
   'session.new': [{ kind: 'session.new' }, { kind: 'session.new', folder: 'g1' }],
   'session.copyId': [{ kind: 'session.copyId', id: 'a' }],
+  'session.color': [
+    { kind: 'session.color', id: 'a', color: 'pink' },
+    { kind: 'session.color', id: 'a', color: null },
+  ],
+  'session.pin': [
+    { kind: 'session.pin', id: 'a', pinned: true },
+    { kind: 'session.pin', id: 'a', pinned: false },
+  ],
   'setting.toggle': [{ kind: 'setting.toggle', key: 'animate', on: false }],
   'setting.volume': [
     { kind: 'setting.volume', percent: 0 },
@@ -144,6 +152,11 @@ describe('parseAction, action by action', () => {
     { kind: 'folder.rename', id: 'g1' },
     { kind: 'folder.color', id: 'g1', color: '#ff0000' },
     { kind: 'folder.color', id: 'g1' },
+    { kind: 'session.color', id: 'a', color: '#ff0000' },
+    { kind: 'session.color', id: 'a' },
+    { kind: 'session.color', id: 'a/b', color: 'red' },
+    { kind: 'session.pin', id: 'a', pinned: 'yes' },
+    { kind: 'session.pin', id: 'a' },
     { kind: 'folder.rules', id: 'g1', mode: 'delete' },
     // Settings out of their range.
     { kind: 'setting.toggle', key: 'telemetry', on: true },

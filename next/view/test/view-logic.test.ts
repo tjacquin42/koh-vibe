@@ -294,6 +294,14 @@ describe('sortSessions', () => {
     const working = [s('x', 'running', 10), s('y', 'running', 90), s('z', 'running', 50), s('w', 'waiting', 5)];
     expect(sortSessions(working, 'status').map((x) => x.id)).toEqual(['w', 'x', 'y', 'z']);
   });
+
+  it('keeps the pinned ones on top, each part in the order picked (17/12)', () => {
+    const pin = <T extends object>(x: T) => ({ ...x, pinned: true as const });
+    const marked = [s('a', 'idle', 30), pin(s('b', 'waiting', 10)), s('c', 'running', 20), pin(s('d', 'idle', 40)), s('e', 'waiting', 50)];
+    expect(sortSessions(marked, 'manual').map((x) => x.id)).toEqual(['b', 'd', 'a', 'c', 'e']);
+    expect(sortSessions(marked, 'recent').map((x) => x.id)).toEqual(['d', 'b', 'e', 'a', 'c']);
+    expect(sortSessions(marked, 'status').map((x) => x.id)).toEqual(['b', 'd', 'e', 'c', 'a']);
+  });
 });
 
 describe('tab and view order', () => {

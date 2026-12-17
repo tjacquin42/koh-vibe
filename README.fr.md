@@ -194,6 +194,13 @@ se pose à la fin sans bousculer ce qui a été placé. Les dossiers eux-mêmes 
 même façon — déposez-en un sur un autre pour le placer devant, ou sur *Sessions temporaires* pour
 l'envoyer à la fin.
 
+**Épingles et couleurs.** Dans les nouvelles vues, clic droit sur une conversation → *Épingler en
+haut du dossier* : les conversations épinglées restent au-dessus des autres de leur dossier — ou
+des temporaires — et se trient entre elles comme le reste. *Couleur* écrit son titre dans l'une
+des couleurs des dossiers, choisie parmi les pastilles du menu. Tout ce qu'un clic droit demande
+ensuite — un nom, une couleur, un dossier, une confirmation — se fait dans le menu lui-même,
+jamais dans une fenêtre de l'éditeur.
+
 **Nouvelle session.** Le bouton **+** du titre de la vue ouvre un nouvel onglet Claude Code —
 une conversation neuve dans le dossier de la fenêtre. Survolez un dossier : le même **+**
 apparaît à droite de sa ligne (le clic droit le propose aussi, *Nouvelle session ici*) et

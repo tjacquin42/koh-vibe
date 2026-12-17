@@ -11,7 +11,7 @@
 import { isActionResult, parseAction, type Action, type ActionResult, type EditorTabs, type LanguageChoice } from './actions';
 import type { ThemeState } from './theme';
 import { isMenuId } from './menus';
-import type { ArtifactOpen, MachineLook } from './actions';
+import type { ArtifactOpen, FolderColor, MachineLook } from './actions';
 import { isRecord } from './record';
 import { isShortcutKey, type ShortcutKey } from './shortcuts';
 
@@ -48,6 +48,10 @@ export interface SessionView {
    * own, if the setting is on. Absent for a filed or ended one.
    */
   expiresAt?: number;
+  /** Its own colour, from the folders' palette (17/12): its title shows in it. */
+  color?: FolderColor;
+  /** Pinned at the top of its folder — or of no folder — (17/12). */
+  pinned?: true;
 }
 
 /** A claude.ai artifact filed in a folder, beside its conversations: its page, and the title to read. */

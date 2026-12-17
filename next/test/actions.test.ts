@@ -108,6 +108,17 @@ beforeEach(async () => {
   routine = { id: 'r1', name: 'Daily', enabled: true, fired: false, cron: '0 7 * * *', repos: [] };
 });
 
+describe('a conversation’s own colour and pin (17/12)', () => {
+  it('writes them in the folders’ file, and takes them away', async () => {
+    expect(await run({ kind: 'session.color', id: 'a', color: 'pink' })).toEqual({ ok: true });
+    expect(await run({ kind: 'session.pin', id: 'a', pinned: true })).toEqual({ ok: true });
+    expect((await groups()).sessionMarks?.['a']).toEqual({ color: 'pink', pinned: true });
+    await run({ kind: 'session.color', id: 'a', color: null });
+    await run({ kind: 'session.pin', id: 'a', pinned: false });
+    expect((await groups()).sessionMarks?.['a']).toBeUndefined();
+  });
+});
+
 describe('folders, written through the engine’s stores', () => {
   it('creates, renames, colors and deletes a folder', async () => {
     expect(await run({ kind: 'folder.create', name: 'Video' })).toEqual({ ok: true });

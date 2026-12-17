@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { FOLDER_COLOR_IDS, type Action, type FolderColor } from '../../../../src/shared/actions';
 import { menuGroups, type MenuItem as Item } from '../../../../src/shared/menus';
 import type { ViewCtx } from '../../context';
+import { FOLDER_COLORS } from '../../lib/colors';
 import { menuBusyKey, readMenuContext } from '../../lib/menu-context';
+import { stepPlan, type StepPlan } from '../../lib/menu-step';
+import { Icon } from '../atoms/Icon';
+import { Confirm, NameInput } from '../molecules/Inline';
 import { Menu, MenuItem, MenuSeparator } from '../molecules/Menu';
 import { Popover, type Point } from '../molecules/Popover';
 
@@ -15,6 +20,8 @@ interface Open {
 /** A text field keeps the editor's own menu: Copy / Paste mean something there. */
 const TEXT = 'input, textarea, [contenteditable="true"]';
 const FOCUSABLE = 'button, [tabindex="0"]';
+/** What the arrows go through: the lines, and the swatches of a colour (17/12). */
+const ITEMS = '[role="menuitem"], [role="menuitemradio"]';
 
 /** Where a right-click opens it: at the pointer — or, from the keyboard (Shift+F10), under the row. */
 export function menuPoint(e: { clientX: number; clientY: number }, row: { left: number; bottom: number }): Point {
@@ -75,7 +82,7 @@ export function ContextMenu({ ctx }: { ctx: ViewCtx }) {
     owner.current = open.row;
     open.row.classList.add('menu-on');
     // Once placed: hidden while it is measured, it cannot take the focus before.
-    const frame = window.setTimeout(() => list.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true }), 0);
+    const frame = window.setTimeout(() => list.current?.querySelector<HTMLElement>(ITEMS)?.focus({ preventScroll: true }), 0);
     return () => {
       window.clearTimeout(frame);
       owner.current = undefined;
@@ -93,7 +100,6 @@ export function ContextMenu({ ctx }: { ctx: ViewCtx }) {
   }, []);
 
   if (open === undefined) return null;
-  const french = ctx.language.toLowerCase().startsWith('fr');
   const run = (m: Item): void => {
     close();
     const done = ctx.menu(m.id, open.context);
@@ -101,7 +107,9 @@ export function ContextMenu({ ctx }: { ctx: ViewCtx }) {
     if (key !== undefined) void ctx.track(key, done, 4_000);
   };
   const move = (e: KeyboardEvent<HTMLDivElement>): void => {
-    const items = [...(list.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    // A field typed in keeps its keys.
+    if (e.target instanceof HTMLInputElement) return;
+    const items = [...(list.current?.querySelectorAll<HTMLElement>(ITEMS) ?? [])];
     const at = items.findIndex((x) => x === document.activeElement);
     if (e.key === 'Tab') close();
     const to = itemToFocus(e.key, at, items.length);
@@ -112,19 +120,104 @@ export function ContextMenu({ ctx }: { ctx: ViewCtx }) {
   return (
     <Popover label={ctx.t('menu.label')} at={open.at} role="menu" onClose={close}>
       <div ref={list} onKeyDown={move}>
-        <Menu label={ctx.t('menu.label')}>
-          {open.groups.map((g, i) => (
-            <div key={g[0]?.id ?? i} className="fm-group" role="group">
-              {i > 0 && <MenuSeparator />}
-              {g.map((m) => (
-                <MenuItem key={m.id} icon={m.icon} danger={m.danger === true} role="menuitem" onClick={() => run(m)}>
-                  {french ? m.fr : m.en}
-                </MenuItem>
-              ))}
-            </div>
-          ))}
-        </Menu>
+        <MenuBody key={`${open.at.x},${open.at.y}`} ctx={ctx} context={open.context} groups={open.groups} onClose={close} onRun={run} />
       </div>
     </Popover>
+  );
+}
+
+/** The row a change shows on, spinning until it does: an artifact, a routine, a conversation. */
+function busyKey(context: Readonly<Record<string, unknown>>): string | undefined {
+  for (const k of ['kvnSlug', 'kvnRoutineId', 'kvnSessionId']) {
+    const v = context[k];
+    if (typeof v === 'string' && v.length > 0) return v;
+  }
+  return undefined;
+}
+
+/**
+ * What the menu shows (17/12): its lines — and, for one that needs more than
+ * a click, what comes next in the same place: the swatches of a colour,
+ * drawn under its line; a field for a name, a list of folders, a question,
+ * in place of the lines. Nothing in a box of the editor. A line that needs
+ * nothing more goes to the host (`onRun`).
+ */
+export function MenuBody({ ctx, context, groups, onClose, onRun }: { ctx: ViewCtx; context: Readonly<Record<string, unknown>>; groups: Item[][]; onClose(): void; onRun(m: Item): void }) {
+  const { t } = ctx;
+  const [plan, setPlan] = useState<StepPlan | undefined>();
+  const french = ctx.language.toLowerCase().startsWith('fr');
+  /** Closes the menu, then sends it — the row spinning until it shows. */
+  const send = (a: Action | undefined, done?: string): void => {
+    onClose();
+    if (a === undefined) return;
+    const key = busyKey(context);
+    const sent = key === undefined ? ctx.act(a) : ctx.track(key, ctx.act(a));
+    if (done !== undefined) void sent.then((r) => r.ok && ctx.notify(done));
+  };
+  if (plan?.kind === 'rename') {
+    return (
+      <div className="cm-step">
+        <NameInput initial={plan.initial} max={plan.max} label={t('action.rename')} onDone={(name) => send(name === undefined ? undefined : plan.apply(name))} />
+      </div>
+    );
+  }
+  if (plan?.kind === 'confirm') {
+    return (
+      <Confirm danger={plan.danger} yes={plan.yes} no={t('action.cancel')} onYes={() => send(plan.action, plan.done)} onNo={onClose}>
+        {plan.text}
+      </Confirm>
+    );
+  }
+  if (plan?.kind === 'pick') {
+    return (
+      <Menu label={t('menu.label')}>
+        {plan.options.map((o) => (
+          <MenuItem key={o.label} icon={o.current ? 'check' : 'list'} role="menuitem" onClick={() => send(o.current ? undefined : o.action)}>
+            {o.label}
+          </MenuItem>
+        ))}
+      </Menu>
+    );
+  }
+  const line = (m: Item) => {
+    if (m.step === 'color') {
+      const colors = stepPlan('color', context, ctx.snapshot, t);
+      if (colors?.kind !== 'color') return null;
+      return <Swatches key={m.id} ctx={ctx} label={french ? m.fr : m.en} current={colors.current} onPick={(c) => send(colors.apply(c))} />;
+    }
+    const step = m.step;
+    const next = step === undefined ? undefined : stepPlan(step, context, ctx.snapshot, t);
+    return (
+      <MenuItem key={m.id} icon={m.icon} danger={m.danger === true} role="menuitem" onClick={() => (next === undefined ? onRun(m) : setPlan(next))}>
+        {french ? m.fr : m.en}
+      </MenuItem>
+    );
+  };
+  return (
+    <Menu label={t('menu.label')}>
+      {groups.map((g, i) => (
+        <div key={g[0]?.id ?? i} className="fm-group" role="group">
+          {i > 0 && <MenuSeparator />}
+          {g.map(line)}
+        </div>
+      ))}
+    </Menu>
+  );
+}
+
+/** A colour, picked in one click among swatches: the folders' palette, and none — the one it has, marked. */
+function Swatches({ ctx, label, current, onPick }: { ctx: ViewCtx; label: string; current: FolderColor | undefined; onPick(color: FolderColor | null): void }) {
+  return (
+    <div className="cm-colors">
+      <span className="cm-label">
+        <Icon name="palette" /> {label}
+      </span>
+      <div className="swatches" role="group" aria-label={label}>
+        <button type="button" role="menuitemradio" aria-checked={current === undefined} aria-label={ctx.t('folder.noColor')} className="sw none" onClick={() => onPick(null)} />
+        {FOLDER_COLOR_IDS.map((c) => (
+          <button key={c} type="button" role="menuitemradio" aria-checked={current === c} aria-label={c} className="sw" style={{ background: FOLDER_COLORS[c] }} onClick={() => onPick(c)} />
+        ))}
+      </div>
+    </div>
   );
 }

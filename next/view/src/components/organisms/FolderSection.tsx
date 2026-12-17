@@ -1,4 +1,4 @@
-import { useCallback, useState, type DragEvent, type HTMLAttributes } from 'react';
+import { Fragment, useCallback, useState, type DragEvent, type HTMLAttributes } from 'react';
 import { FOLDER_COLOR_IDS, MAX_NAME } from '../../../../src/shared/actions';
 import type { FolderView, SessionView } from '../../../../src/shared/protocol';
 import type { ViewCtx } from '../../context';
@@ -125,7 +125,13 @@ export function FolderSection({ ctx, f, byId, dnd }: { ctx: ViewCtx; f: FolderVi
   const body = (
     <>
       {sessions.length === 0 && artifacts.length === 0 && <p className="hint drop-hint">{t('folder.empty')}</p>}
-      {live.map(row(f.id))}
+      {live.map((s, i) => (
+        <Fragment key={s.id}>
+          {row(f.id)(s)}
+          {/* Under the last pinned one (17/12), when others follow. */}
+          {s.pinned === true && live[i + 1] !== undefined && live[i + 1]?.pinned !== true && <div className="pin-split" />}
+        </Fragment>
+      ))}
       {artifacts.length > 0 && <FolderArtifacts ctx={ctx} folder={f.id} artifacts={artifacts} dnd={dnd} />}
       {ended.length > 0 && (
         // The closed ones, under the others: one icon and a count, no words, set a little to the right.

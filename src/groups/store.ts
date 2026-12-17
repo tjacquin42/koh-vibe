@@ -40,7 +40,8 @@ function merge(latestRaw: string | undefined, before: GroupsState, after: Groups
   const latest = toState(latestRaw);
   const groups = mergeGroups(latest.groups, before.groups, after.groups);
   // Its own order of artifacts is merged below, never taken as is.
-  const { artifactOrder: _ours, ...rest } = after;
+  const { artifactOrder: _ours, sessionMarks: _marks, ...rest } = after;
+  const sessionMarks = mergeKeyed(latest.sessionMarks ?? {}, before.sessionMarks ?? {}, after.sessionMarks ?? {}, (was, mark) => was?.color === mark.color && was?.pinned === mark.pinned);
   return {
     ...rest,
     groups,
@@ -48,6 +49,7 @@ function merge(latestRaw: string | undefined, before: GroupsState, after: Groups
     sessionOrder: mergeKeyed(latest.sessionOrder, before.sessionOrder, after.sessionOrder, sameIds),
     artifacts: mergeArtifacts(latest.artifacts, before.artifacts, after.artifacts, groups),
     ...artifactOrderOf(mergeKeyed(latest.artifactOrder ?? {}, before.artifactOrder ?? {}, after.artifactOrder ?? {}, sameIds), groups),
+    ...(Object.keys(sessionMarks).length === 0 ? {} : { sessionMarks }),
   };
 }
 

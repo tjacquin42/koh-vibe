@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import type { SessionView } from '../../../../src/shared/protocol';
 import type { ViewCtx } from '../../context';
 import { actionLabel, formatTokens, formatWhen, isFiled, isQuietTool, statusKey, toneOf } from '../../format';
+import { FOLDER_COLORS } from '../../lib/colors';
 import { cx } from '../../lib/cx';
 import { menuContext } from '../../lib/menu-context';
 import { Dot, Icon } from '../atoms/Icon';
@@ -13,11 +14,20 @@ import { SessionTitleLine } from '../molecules/SessionTitleLine';
  * menus.ts). `s`: the conversation as the list knows it — absent for one
  * that left the list, which the activity views still show. « Mark as
  * unread » only for an open one at rest (19/11): one that works or waits is
- * not read to begin with.
+ * not read to begin with. Its pin and its colour (17/12) only for one in
+ * the list, where they show.
  */
 export function sessionContext(ctx: ViewCtx, id: string, s: SessionView | undefined): string {
   const ended = s === undefined || s.endedAt !== undefined;
-  return menuContext('kvnSession', { kvnSessionId: id, kvnEnded: ended, kvnFiled: isFiled(ctx.where, id), kvnCanUnread: !ended && s.status === 'idle' });
+  return menuContext('kvnSession', {
+    kvnSessionId: id,
+    kvnEnded: ended,
+    kvnFiled: isFiled(ctx.where, id),
+    kvnCanUnread: !ended && s.status === 'idle',
+    kvnListed: s !== undefined || undefined,
+    kvnPinned: s?.pinned,
+    kvnColor: s?.color,
+  });
 }
 
 /** A conversation on one line (14/11): what it does and when it leaves are behind the (i). */
@@ -28,9 +38,13 @@ export function SessionRow({ ctx, s }: { ctx: ViewCtx; s: SessionView }) {
   const busy = ctx.isBusy(s.id) || ctx.reopening.has(s.id);
   const active = ctx.activeId === s.id;
   const command = (what: 'sleep' | 'close'): void => void ctx.track(s.id, ctx.act({ kind: 'session.command', command: what, id: s.id }));
+  // Its own colour (17/12) writes its title; the dot and the left edge keep telling the status.
+  const color = s.color === undefined ? undefined : FOLDER_COLORS[s.color];
   return (
     <div
-      className={cx('srow', `tone-${tone}`, info && 'open', busy && 'busy', active && 'active')}
+      className={cx('srow', `tone-${tone}`, info && 'open', busy && 'busy', active && 'active', color !== undefined && 'colored')}
+      style={color === undefined ? undefined : ({ '--c': color } as CSSProperties)}
+      data-pinned={s.pinned === true ? 'true' : undefined}
       aria-busy={busy}
       aria-current={active ? 'true' : undefined}
       data-session={s.id}

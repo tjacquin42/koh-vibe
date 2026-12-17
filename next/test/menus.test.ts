@@ -23,6 +23,14 @@ describe('the right-click menus are Koh-Vibe’s own (21/11)', () => {
       ['session.unread'],
       ['session.copyId'],
     ]);
+    // A conversation of the list pins and takes a colour (17/12): never one that only the activity still shows.
+    expect(ids({ webviewSection: 'kvnSession', kvnListed: true, kvnFiled: true })).toEqual([
+      ['session.open', 'session.sheet'],
+      ['session.pin', 'session.color'],
+      ['session.sleep', 'session.close'],
+      ['session.copyId'],
+    ]);
+    expect(ids({ webviewSection: 'kvnSession', kvnListed: true, kvnPinned: true })[1]).toEqual(['session.unpin', 'session.color']);
     expect(ids({ webviewSection: 'kvnArtifact', kvnPinned: true })[1]).toEqual(['artifact.unpin', 'artifact.rename']);
     // Where the editor has a browser of its own, the right-click picks where an artifact opens (02/12).
     expect(ids({ webviewSection: 'kvnArtifact' })[0]).toEqual(['artifact.open']);
@@ -39,6 +47,21 @@ describe('the right-click menus are Koh-Vibe’s own (21/11)', () => {
     expect(menuGroups({ webviewSection: 'treeItem' })).toEqual([]);
     expect(menuGroups({})).toEqual([]);
   });
+
+  it('keeps in the view what needs a word, a colour, a pick or a yes: no box of the editor (17/12)', () => {
+    const steps = Object.fromEntries(MENU_ITEMS.filter((m) => m.step !== undefined).map((m) => [m.id, m.step]));
+    expect(steps).toEqual({
+      'session.color': 'color',
+      'folder.rename': 'rename',
+      'folder.color': 'color',
+      'folder.delete': 'delete',
+      'artifact.rename': 'rename',
+      'artifact.toFolder': 'folder',
+      'artifact.delete': 'delete',
+      'artProject.rename': 'rename',
+      'routine.run': 'run',
+    });
+  });
 });
 
 function deps(over: Partial<MenuDeps> = {}) {
@@ -54,17 +77,9 @@ function deps(over: Partial<MenuDeps> = {}) {
     reopen: (id) => calls.push(`reopen ${id}`),
     openUrl: (u) => calls.push(`url ${u}`),
     openArtifact: (slug, where) => calls.push(where === undefined ? `artifact ${slug}` : `artifact ${slug} in ${where}`),
-    ask: async () => 'Renamed',
-    pickColor: async () => 'pink',
-    pickFolder: async (current) => {
-      calls.push(`pick folder, now in ${current ?? 'none'}`);
-      return { id: 'f2', name: 'Backend' };
-    },
     say: (message) => calls.push(`say ${message}`),
-    confirm: async () => true,
     t: (m) => m,
     report: () => undefined,
-    projectSlugs: (project) => (project === 'nti' ? ['a1', 'a2'] : []),
     ...over,
   };
   return { d, acts, calls };
@@ -92,38 +107,16 @@ describe('right-click commands', () => {
     expect(calls).toEqual(['artifact abc-123', 'artifact abc-123 in editor', 'artifact abc-123 in browser']);
   });
 
-  it('files an artifact in the folder of conversations picked, moves it from another, and takes it out (05/12)', async () => {
+  it('takes an artifact out of its folder of conversations, and says so (05/12)', async () => {
     const { d, acts, calls } = deps();
-    await runMenu('artifact.toFolder', { webviewSection: 'kvnArtifact', kvnSlug: 'abc-123', kvnTitle: 'Plan' }, d);
-    await runMenu('artifact.toFolder', { webviewSection: 'kvnArtifact', kvnSlug: 'abc-123', kvnTitle: 'Plan', kvnFolderId: 'f1' }, d);
     await runMenu('artifact.outOfFolder', { webviewSection: 'kvnArtifact', kvnSlug: 'abc-123', kvnTitle: 'Plan', kvnFolderId: 'f2' }, d);
     // Said once done: in the Artifacts tab nothing else shows that it went.
-    expect(calls).toEqual([
-      'pick folder, now in none',
-      'say Koh-Vibe: « {0} » filed in « {1} »',
-      'pick folder, now in f1',
-      'say Koh-Vibe: « {0} » filed in « {1} »',
-      'say Koh-Vibe: « {0} » taken out of its folder',
-    ]);
-    expect(acts).toEqual([
-      { kind: 'artifact.folder', slug: 'abc-123', title: 'Plan', folder: 'f2' },
-      { kind: 'artifact.folder', slug: 'abc-123', title: 'Plan', folder: 'f2' },
-      { kind: 'artifact.folder', slug: 'abc-123', title: 'Plan' },
-    ]);
-  });
-
-  it('files nothing when the pick is closed, or names the folder it is already in', async () => {
-    const closed = deps({ pickFolder: async () => undefined });
-    await runMenu('artifact.toFolder', { webviewSection: 'kvnArtifact', kvnSlug: 'abc-123' }, closed.d);
-    const same = deps({ pickFolder: async () => ({ id: 'f1', name: 'Shop' }) });
-    await runMenu('artifact.toFolder', { webviewSection: 'kvnArtifact', kvnSlug: 'abc-123', kvnFolderId: 'f1' }, same.d);
-    expect([...closed.acts, ...same.acts]).toEqual([]);
-    expect([...closed.calls, ...same.calls].filter((c) => c.startsWith('say'))).toEqual([]);
+    expect(calls).toEqual(['say Koh-Vibe: « {0} » taken out of its folder']);
+    expect(acts).toEqual([{ kind: 'artifact.folder', slug: 'abc-123', title: 'Plan' }]);
   });
 
   it('says nothing was filed when the change did not go through', async () => {
     const { d, calls } = deps({ act: async () => ({ ok: false, error: 'failed' }) });
-    await runMenu('artifact.toFolder', { webviewSection: 'kvnArtifact', kvnSlug: 'abc-123' }, d);
     await runMenu('artifact.outOfFolder', { webviewSection: 'kvnArtifact', kvnSlug: 'abc-123' }, d);
     expect(calls.filter((c) => c.startsWith('say'))).toEqual([]);
   });
@@ -135,53 +128,57 @@ describe('right-click commands', () => {
     expect(parseTarget('nope')).toBeUndefined();
   });
 
-  it('renames an artifact project folder, with what it shows, and leaves a name unchanged alone', async () => {
-    const { d, acts } = deps({ ask: async () => ' NTI tests ' });
-    await runMenu('artProject.rename', { webviewSection: 'kvnArtProject', kvnName: 'nti' }, d);
-    expect(acts).toEqual([{ kind: 'artifact.renameProject', from: 'nti', to: 'NTI tests', slugs: ['a1', 'a2'] }]);
-    const same = deps({ ask: async () => 'nti' });
-    await runMenu('artProject.rename', { webviewSection: 'kvnArtProject', kvnName: 'nti' }, same.d);
-    expect(same.acts).toEqual([]);
-  });
-
   it('opens an artifact where the settings say, not always in the browser', async () => {
     const { d, calls } = deps();
     await runMenu('artifact.open', { webviewSection: 'kvnArtifact', kvnSlug: 'abc' }, d);
     expect(calls).toEqual(['artifact abc']);
   });
 
-  it('runs the row actions, asking first where the view would', async () => {
+  it('runs the row actions', async () => {
     const { d, acts, calls } = deps();
     await runMenu('session.sleep', { webviewSection: 'kvnSession', kvnSessionId: 'a' }, d);
     await runMenu('session.sheet', { webviewSection: 'kvnSession', kvnSessionId: 'a' }, d);
     await runMenu('session.unread', { webviewSection: 'kvnSession', kvnSessionId: 'a' }, d);
-    await runMenu('folder.rename', { webviewSection: 'kvnFolder', kvnFolderId: 'g', kvnName: 'Old' }, d);
-    await runMenu('folder.color', { webviewSection: 'kvnFolder', kvnFolderId: 'g' }, d);
     await runMenu('artifact.unpin', { webviewSection: 'kvnArtifact', kvnSlug: 'x' }, d);
     await runMenu('process.kill', { webviewSection: 'kvnProcess', kvnPid: 400 }, d);
     expect(acts).toEqual([
       { kind: 'session.command', command: 'sleep', id: 'a' },
       { kind: 'session.command', command: 'unread', id: 'a' },
-      { kind: 'folder.rename', id: 'g', name: 'Renamed' },
-      { kind: 'folder.color', id: 'g', color: 'pink' },
       { kind: 'artifact.pin', slug: 'x', pinned: false },
       { kind: 'process.kill', pid: 400 },
     ]);
     expect(calls).toEqual(['sheet a']);
   });
 
-  it('does nothing when the answer is no, or the box is cancelled', async () => {
-    const { d, acts } = deps({ confirm: async () => false, ask: async () => undefined, pickColor: async () => undefined });
-    await runMenu('artifact.delete', { webviewSection: 'kvnArtifact', kvnSlug: 'x' }, d);
-    await runMenu('routine.run', { webviewSection: 'kvnRoutine', kvnRoutineId: 'r' }, d);
-    await runMenu('folder.delete', { webviewSection: 'kvnFolder', kvnFolderId: 'g' }, d);
-    await runMenu('folder.rename', { webviewSection: 'kvnFolder', kvnFolderId: 'g' }, d);
-    await runMenu('folder.color', { webviewSection: 'kvnFolder', kvnFolderId: 'g' }, d);
+  it('opens no box of the editor: an item that needs a word, a colour, a pick or a yes is done in the view, never here (17/12)', async () => {
+    const { d, acts, calls } = deps();
+    const steps: [string, Record<string, unknown>][] = [
+      ['folder.rename', { webviewSection: 'kvnFolder', kvnFolderId: 'g', kvnName: 'Old' }],
+      ['folder.color', { webviewSection: 'kvnFolder', kvnFolderId: 'g' }],
+      ['folder.delete', { webviewSection: 'kvnFolder', kvnFolderId: 'g' }],
+      ['artifact.rename', { webviewSection: 'kvnArtifact', kvnSlug: 'x' }],
+      ['artifact.toFolder', { webviewSection: 'kvnArtifact', kvnSlug: 'x' }],
+      ['artifact.delete', { webviewSection: 'kvnArtifact', kvnSlug: 'x' }],
+      ['artProject.rename', { webviewSection: 'kvnArtProject', kvnName: 'nti' }],
+      ['routine.run', { webviewSection: 'kvnRoutine', kvnRoutineId: 'r' }],
+    ];
+    for (const [item, row] of steps) await runMenu(item, row, d);
     expect(acts).toEqual([]);
+    expect(calls).toEqual([]);
   });
 });
 
 describe('what every right-click item sends, row by row', () => {
+  it('pins and unpins a conversation (17/12)', async () => {
+    const { d, acts } = deps();
+    await runMenu('session.pin', { webviewSection: 'kvnSession', kvnSessionId: 's1' }, d);
+    await runMenu('session.unpin', { webviewSection: 'kvnSession', kvnSessionId: 's1' }, d);
+    expect(acts).toEqual([
+      { kind: 'session.pin', id: 's1', pinned: true },
+      { kind: 'session.pin', id: 's1', pinned: false },
+    ]);
+  });
+
   const row = (webviewSection: string, extra: Record<string, unknown>): Record<string, unknown> => ({ webviewSection, ...extra });
 
   it('brings a conversation’s tab forward, copies its id, and reopens a closed one', async () => {
@@ -216,68 +213,23 @@ describe('what every right-click item sends, row by row', () => {
     ]);
   });
 
-  it('deletes a folder only after a yes that names it, and keeps a rename that is empty, too long or unchanged out of the action', async () => {
-    const asked: string[] = [];
-    const { d, acts } = deps({
-      t: hostTranslator(undefined),
-      confirm: async (m) => {
-        asked.push(m);
-        return true;
-      },
-    });
-    await runMenu('folder.delete', row('kvnFolder', { kvnFolderId: 'g', kvnName: 'Shop' }), d);
-    expect(asked).toEqual(['Delete « Shop »? Its conversations stay, out of any folder.']);
-    expect(acts).toEqual([{ kind: 'folder.delete', id: 'g' }]);
-    for (const typed of ['   ', 'x'.repeat(500), 'Same']) {
-      const r = deps({ ask: async () => typed });
-      await runMenu('folder.rename', row('kvnFolder', { kvnFolderId: 'g', kvnName: 'Same' }), r.d);
-      expect(r.acts, typed.slice(0, 4)).toEqual([]);
-    }
-  });
-
-  it('pins and unpins an artifact, renames it with what was typed, and leaves an unchanged title alone', async () => {
-    const { d, acts } = deps({ ask: async () => '  New page  ' });
+  it('pins and unpins an artifact, and copies its link', async () => {
+    const { d, acts } = deps();
     await runMenu('artifact.pin', row('kvnArtifact', { kvnSlug: 's' }), d);
-    await runMenu('artifact.rename', row('kvnArtifact', { kvnSlug: 's', kvnTitle: 'Old' }), d);
     await runMenu('artifact.copyLink', row('kvnArtifact', { kvnSlug: 's' }), d);
     expect(acts).toEqual([
       { kind: 'artifact.pin', slug: 's', pinned: true },
-      { kind: 'artifact.rename', slug: 's', title: 'New page' },
       { kind: 'artifact.copyLink', slug: 's' },
     ]);
-    const same = deps({ ask: async () => 'Old' });
-    await runMenu('artifact.rename', row('kvnArtifact', { kvnSlug: 's', kvnTitle: 'Old' }), same.d);
-    expect(same.acts).toEqual([]);
   });
 
-  it('deletes an artifact from claude.ai only after a yes, naming its title or else its slug', async () => {
-    const asked: string[] = [];
-    const { d, acts } = deps({
-      t: hostTranslator(undefined),
-      confirm: async (m) => {
-        asked.push(m);
-        return true;
-      },
-    });
-    await runMenu('artifact.delete', row('kvnArtifact', { kvnSlug: 's', kvnTitle: 'Plan' }), d);
-    await runMenu('artifact.delete', row('kvnArtifact', { kvnSlug: 's2' }), d);
-    expect(asked[0]).toContain('« Plan »');
-    expect(asked[1]).toContain('« s2 »');
-    expect(acts).toEqual([
-      { kind: 'artifact.delete', slug: 's' },
-      { kind: 'artifact.delete', slug: 's2' },
-    ]);
-  });
-
-  it('runs a routine only after a yes, and pauses, resumes, opens and links it otherwise', async () => {
+  it('pauses, resumes, opens and links a routine', async () => {
     const { d, acts } = deps();
-    await runMenu('routine.run', row('kvnRoutine', { kvnRoutineId: 'r' }), d);
     await runMenu('routine.pause', row('kvnRoutine', { kvnRoutineId: 'r' }), d);
     await runMenu('routine.resume', row('kvnRoutine', { kvnRoutineId: 'r' }), d);
     await runMenu('routine.open', row('kvnRoutine', { kvnRoutineId: 'r' }), d);
     await runMenu('routine.copyLink', row('kvnRoutine', { kvnRoutineId: 'r' }), d);
     expect(acts).toEqual([
-      { kind: 'routine.run', id: 'r' },
       { kind: 'routine.pause', id: 'r', paused: true },
       { kind: 'routine.pause', id: 'r', paused: false },
       { kind: 'routine.open', id: 'r' },
@@ -307,10 +259,9 @@ describe('what every right-click item sends, row by row', () => {
 
   it('does nothing for an item whose row lacks the id it needs, or that it does not know', async () => {
     const { d, acts, calls } = deps();
-    for (const c of ['session.open', 'session.sheet', 'session.copyId', 'closed.reopen', 'folder.newSession', 'folder.rename', 'artifact.open', 'artifact.rename', 'routine.run', 'process.kill', 'nope']) {
+    for (const c of ['session.open', 'session.sheet', 'session.copyId', 'session.pin', 'closed.reopen', 'folder.newSession', 'artifact.open', 'artifact.pin', 'routine.pause', 'process.kill', 'nope']) {
       await runMenu(c, row('kvnSession', {}), d);
     }
-    await runMenu('artProject.rename', row('kvnArtProject', {}), d);
     expect(acts).toEqual([]);
     expect(calls).toEqual([]);
   });

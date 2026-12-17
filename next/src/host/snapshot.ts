@@ -16,7 +16,8 @@ import type { TranscriptStats } from '../../../src/transcript/reader';
 import { withTokens } from '../../../src/transcript/tokens';
 import { isEditorOrigin } from '../../../src/events/origin';
 import { readGroups } from '../../../src/groups/store';
-import { groupIdOf, sessionOrderOf, shownArtifactsOfGroup, type GroupsState } from '../../../src/groups/model';
+import { groupIdOf, sessionMarkOf, sessionOrderOf, shownArtifactsOfGroup, type GroupsState } from '../../../src/groups/model';
+import { FOLDER_COLOR_IDS } from '../shared/actions';
 import { artifactProjectsFile, artifactsFile, closedFile, groupsFile, routinesFile, settingsFile, spoolDirs } from '../../../src/paths';
 import { readSessions } from '../../../src/spool/persist';
 import { shownSession } from '../../../src/claude/dormant';
@@ -98,6 +99,17 @@ function toSessionView(s: Session): SessionView {
   if (s.pendingPermission !== undefined) v.pendingPermission = { ...s.pendingPermission };
   if (s.tokens !== undefined) v.tokens = { ...s.tokens };
   return v;
+}
+
+/**
+ * A conversation's own colour and pin (17/12), from the folders' file. A
+ * colour off the palette — written by a later version — shows as none.
+ */
+function withMark(v: SessionView, groups: GroupsState): SessionView {
+  const mark = sessionMarkOf(groups, v.id);
+  if (mark === undefined) return v;
+  const color = FOLDER_COLOR_IDS.find((c) => c === mark.color);
+  return { ...v, ...(color === undefined ? {} : { color }), ...(mark.pinned === true ? { pinned: true as const } : {}) };
 }
 
 /**
@@ -273,7 +285,7 @@ export async function buildSnapshot(home: string, now: number, extras: SnapshotE
     if (shown !== undefined) all.set(id, shown);
   }
   const shown = [...visibleSessions(all).values()];
-  const visible = shown.map(toSessionView).sort(compareSessions);
+  const visible = shown.map((s) => withMark(toSessionView(s), groups)).sort(compareSessions);
   const { folders, unfiled } = foldersOf(groups, visible, new Map((artifacts?.items ?? []).map((a) => [a.slug, a.title])));
   const sessions = withExpiry(visible, unfiled, settings).map((s) =>
     // A conversation that waits or works has been asked something: only an idle one can be new.

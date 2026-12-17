@@ -7,6 +7,7 @@ import { UNFILED } from '../src/format';
 import { translator } from '../src/i18n';
 import { Mounted, type HostNode } from './mini';
 import { testCtx } from './ctx';
+import { FOLDER_COLORS } from '../src/lib/colors';
 
 vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), ...(await import('./mini')).hooks }));
 
@@ -214,5 +215,46 @@ describe('FolderSection: renaming and the ⋯ menu', () => {
     f.m.click(f.m.button(t('folder.delete')));
     f.m.click(f.m.button(t('folder.delete')));
     expect(f.ctx.acted).toEqual([{ kind: 'folder.delete', id: 'f1' }]);
+  });
+});
+
+describe('FolderSection: a conversation’s own colour and pin (17/12)', () => {
+  /** The sample, with « Write the release notes » (s3) pinned and pink. */
+  function marked(mark: Partial<SessionView>) {
+    const base = testCtx().snapshot;
+    const snapshot = { ...base, sessions: base.sessions.map((s) => (s.id === 's3' ? { ...s, ...mark } : s)) };
+    return folder('f1', undefined, { snapshot });
+  }
+  const rows = (m: Mounted): string[] => m.all((n) => typeof n.props['data-flip'] === 'string' && String(n.props['className']).includes('drag-row')).map((n) => String(n.props['data-flip']));
+  const srow = (m: Mounted, id: string): HostNode => m.find((n) => n.props['data-session'] === id);
+
+  it('puts a pinned conversation on top of its folder, a thin line under the last pinned one', () => {
+    const { m } = marked({ pinned: true });
+    expect(rows(m)).toEqual(['s3', 's1']);
+    expect(m.all((n) => n.props['className'] === 'pin-split')).toHaveLength(1);
+    expect(srow(m, 's3').props['data-pinned']).toBe('true');
+    expect(m.all((n) => n.props['aria-label'] === t('row.pinned'))).toHaveLength(1);
+  });
+
+  it('draws no line while nothing is pinned', () => {
+    const { m } = marked({});
+    expect(rows(m)).toEqual(['s1', 's3']);
+    expect(m.all((n) => n.props['className'] === 'pin-split')).toHaveLength(0);
+  });
+
+  it('writes the title in the conversation’s colour', () => {
+    const { m } = marked({ color: 'pink' });
+    const r = srow(m, 's3');
+    expect(String(r.props['className'])).toContain('colored');
+    expect((r.props['style'] as Record<string, string>)['--c']).toBe(FOLDER_COLORS.pink);
+    expect(String(srow(m, 's1').props['className'])).not.toContain('colored');
+  });
+
+  it('tells the right-click what it has: its pin, its colour', () => {
+    const { m } = marked({ pinned: true, color: 'pink' });
+    expect(JSON.parse(String(srow(m, 's3').props['data-kv-menu']))).toMatchObject({ kvnSessionId: 's3', kvnListed: true, kvnPinned: true, kvnColor: 'pink' });
+    const plain = JSON.parse(String(srow(m, 's1').props['data-kv-menu'])) as Record<string, unknown>;
+    expect(plain).toMatchObject({ kvnListed: true });
+    expect(plain).not.toHaveProperty('kvnPinned');
   });
 });

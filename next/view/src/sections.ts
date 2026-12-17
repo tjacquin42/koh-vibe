@@ -216,9 +216,17 @@ export type SessionSort = (typeof SESSION_SORTS)[number];
  * A folder's conversations in the order picked: `manual` keeps the order the
  * list arrives in (dragged by hand, else the host's), `recent` puts the last
  * active first, `status` what needs you first — the most recent first within
- * a status, but the working ones, which keep their order. Stable, never in place.
+ * a status, but the working ones, which keep their order. The pinned ones
+ * (17/12) stay on top, ordered among themselves by the same rule. Stable,
+ * never in place.
  */
 export function sortSessions(list: readonly SessionView[], sort: SessionSort): SessionView[] {
+  const pinned = list.filter((s) => s.pinned === true);
+  const rest = list.filter((s) => s.pinned !== true);
+  return [...sortPart(pinned, sort), ...sortPart(rest, sort)];
+}
+
+function sortPart(list: readonly SessionView[], sort: SessionSort): SessionView[] {
   if (sort === 'manual') return [...list];
   const byRecent = (a: SessionView, b: SessionView): number => b.lastEventAt - a.lastEventAt;
   if (sort === 'recent') return [...list].sort(byRecent);

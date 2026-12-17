@@ -2,10 +2,11 @@
  * What a right-click item does (21/11). The menus are Koh-Vibe's own, drawn
  * by the view (shared/menus.ts); a click comes here as the item's id and the
  * row's context (protocol.ts `menu`). The handlers reuse the actions of the
- * view (actions.ts) — what needs a word or a yes (rename, colour, delete,
- * run) asks with the editor's own boxes.
+ * view (actions.ts). What needs a word, a colour, a pick or a yes never
+ * comes here: the view asks it in the menu itself (17/12, view/src/lib/
+ * menu-step.ts) and sends the action.
  */
-import { MAX_NAME, MAX_TITLE, type Action, type ActionResult, type ArtifactOpen, type FolderColor } from '../shared/actions';
+import { MAX_NAME, MAX_TITLE, type Action, type ActionResult, type ArtifactOpen } from '../shared/actions';
 import { SECTIONS, type Section } from '../shared/menus';
 import { isRecord } from '../../../src/lib/json';
 
@@ -72,18 +73,11 @@ export interface MenuDeps {
   openUrl(url: string): void;
   /** Opens an artifact where the settings say, or `where` when the right-click chose (artifact-open.ts). */
   openArtifact(slug: string, where?: ArtifactOpen): void;
-  ask(prompt: string, value: string): Thenable<string | undefined>;
-  pickColor(current: string | undefined): Thenable<FolderColor | null | undefined>;
-  /** A folder of conversations, among those the views show; `current`: the one the artifact is in. */
-  pickFolder(current: string | undefined): Thenable<{ id: string; name: string } | undefined>;
   /** A line saying something was done, where a change shows nowhere on the row it was asked from. */
   say(message: string): void;
-  confirm(message: string, yes: string): Thenable<boolean>;
   t(message: string, ...args: (string | number)[]): string;
   /** A refusal from an action, said the way the view would say it. */
   report(result: ActionResult): void;
-  /** The artifacts a project folder shows right now, by the latest snapshot. */
-  projectSlugs(project: string): string[];
 }
 
 /** Runs a menu item on the row it was opened on. Never throws. */
@@ -111,6 +105,10 @@ export async function runMenu(command: string, arg: unknown, deps: MenuDeps): Pr
       case 'session.close':
         if (sid !== undefined) await act({ kind: 'session.command', command: 'close', id: sid });
         return;
+      case 'session.pin':
+      case 'session.unpin':
+        if (sid !== undefined) await act({ kind: 'session.pin', id: sid, pinned: command === 'session.pin' });
+        return;
       case 'session.unread':
         if (sid !== undefined) await act({ kind: 'session.command', command: 'unread', id: sid });
         return;
@@ -131,23 +129,6 @@ export async function runMenu(command: string, arg: unknown, deps: MenuDeps): Pr
       case 'folder.openRules':
         if (fid !== undefined) await act({ kind: 'folder.rules', id: fid, mode: command.endsWith('addRule') ? 'add' : 'open' });
         return;
-      case 'folder.rename': {
-        if (fid === undefined) return;
-        const next = (await deps.ask(deps.t('New folder name'), name('')))?.trim();
-        if (next !== undefined && next.length > 0 && next.length <= MAX_NAME && next !== target.name) await act({ kind: 'folder.rename', id: fid, name: next });
-        return;
-      }
-      case 'folder.color': {
-        if (fid === undefined) return;
-        const color = await deps.pickColor(target.color);
-        if (color !== undefined) await act({ kind: 'folder.color', id: fid, color });
-        return;
-      }
-      case 'folder.delete':
-        if (fid !== undefined && (await deps.confirm(deps.t('Delete « {0} »? Its conversations stay, out of any folder.', name('')), deps.t('Delete')))) {
-          await act({ kind: 'folder.delete', id: fid });
-        }
-        return;
       case 'artifact.open':
         if (slug !== undefined) deps.openArtifact(slug);
         return;
@@ -159,48 +140,11 @@ export async function runMenu(command: string, arg: unknown, deps: MenuDeps): Pr
       case 'artifact.unpin':
         if (slug !== undefined) await act({ kind: 'artifact.pin', slug, pinned: command.endsWith('.pin') });
         return;
-      case 'artifact.rename': {
-        if (slug === undefined) return;
-        const next = (await deps.ask(deps.t('New title'), target.title ?? ''))?.trim();
-        if (next !== undefined && next.length > 0 && next.length <= MAX_TITLE && next !== target.title) await act({ kind: 'artifact.rename', slug, title: next });
-        return;
-      }
-      case 'artifact.toFolder': {
-        if (slug === undefined) return;
-        const folder = await deps.pickFolder(fid);
-        if (folder === undefined || folder.id === fid) return;
-        // An empty title keeps the one the folder already records (groups/model.ts). Said once done: asked
-        // from the Artifacts tab, nothing on the row shows that it went.
-        if (await act({ kind: 'artifact.folder', slug, title: target.title ?? '', folder: folder.id })) deps.say(deps.t('Koh-Vibe: « {0} » filed in « {1} »', name(slug), folder.name));
-        return;
-      }
       case 'artifact.outOfFolder':
         if (slug !== undefined && (await act({ kind: 'artifact.folder', slug, title: target.title ?? '' }))) deps.say(deps.t('Koh-Vibe: « {0} » taken out of its folder', name(slug)));
         return;
-      case 'artProject.rename': {
-        const from = target.name;
-        if (from === undefined) return;
-        const next = (await deps.ask(deps.t('New folder name'), from))?.trim();
-        if (next !== undefined && next.length > 0 && next.length <= MAX_NAME && next !== from) {
-          await act({ kind: 'artifact.renameProject', from, to: next, slugs: deps.projectSlugs(from) });
-        }
-        return;
-      }
       case 'artifact.copyLink':
         if (slug !== undefined) await act({ kind: 'artifact.copyLink', slug });
-        return;
-      case 'artifact.delete':
-        if (
-          slug !== undefined &&
-          (await deps.confirm(deps.t('Delete « {0} » from claude.ai for good? Everyone it was shared with loses it too.', name(slug)), deps.t('Delete')))
-        ) {
-          await act({ kind: 'artifact.delete', slug });
-        }
-        return;
-      case 'routine.run':
-        if (rid !== undefined && (await deps.confirm(deps.t('Run « {0} » now? It acts for real: messages, commits, whatever its prompt says.', name(rid)), deps.t('Run')))) {
-          await act({ kind: 'routine.run', id: rid });
-        }
         return;
       case 'routine.pause':
       case 'routine.resume':

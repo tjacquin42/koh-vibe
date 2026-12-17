@@ -6,7 +6,9 @@ import {
   renameGroup,
   reorderGroups,
   setGroupColor,
+  setSessionColor,
   setSessionOrder,
+  setSessionPinned,
   unassign,
   setArtifactOrder,
   unfileArtifacts,
@@ -66,6 +68,16 @@ export async function colorGroupCommand(
   color: string | undefined,
 ): Promise<GroupsState> {
   return updateGroups(groupsFilePath, (s) => setGroupColor(s, id, color));
+}
+
+/** A conversation's own colour (17/12); `undefined` takes it away. */
+export async function colorSessionCommand(groupsFilePath: string, sessionId: string, color: string | undefined): Promise<GroupsState> {
+  return updateGroups(groupsFilePath, (s) => setSessionColor(s, sessionId, color));
+}
+
+/** Pins a conversation at the top of its folder, or unpins it (17/12). */
+export async function pinSessionCommand(groupsFilePath: string, sessionId: string, pinned: boolean): Promise<GroupsState> {
+  return updateGroups(groupsFilePath, (s) => setSessionPinned(s, sessionId, pinned));
 }
 
 /**

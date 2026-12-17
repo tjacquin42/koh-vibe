@@ -16,10 +16,12 @@ import { artifactUrl } from '../../../src/artifacts/model';
 import {
   applyDrop,
   colorGroupCommand,
+  colorSessionCommand,
   createGroupCommand,
   deleteGroupCommand,
   fileArtifactsCommand,
   orderArtifactsCommand,
+  pinSessionCommand,
   renameGroupCommand,
   reorderGroupsCommand,
 } from '../../../src/groups/commands';
@@ -129,6 +131,12 @@ async function apply(a: Action, deps: ActionDeps): Promise<ActionResult> {
       return a.folder === undefined ? viaEngine(deps, ENGINE_COMMANDS.newSession) : viaEngine(deps, ENGINE_COMMANDS.newSessionInFolder, folderRow(a.folder));
     case 'session.copyId':
       await deps.copy(a.id, 'id');
+      return OK;
+    case 'session.color':
+      await colorSessionCommand(file, a.id, a.color ?? undefined);
+      return OK;
+    case 'session.pin':
+      await pinSessionCommand(file, a.id, a.pinned);
       return OK;
     case 'setting.toggle':
       await writeSettings(deps.settingsFile, { [a.key]: a.on });

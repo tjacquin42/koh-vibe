@@ -28,6 +28,12 @@ export interface FiledArtifact {
   title: string;
 }
 
+/** A conversation's own marks: a colour of the folders' palette, a pin. An empty one is never kept. */
+export interface SessionMark {
+  color?: string;
+  pinned?: true;
+}
+
 export interface GroupsState {
   groups: readonly Group[];
   assignments: Readonly<Record<string, string>>;
@@ -53,6 +59,13 @@ export interface GroupsState {
    * until one is dragged.
    */
   artifactOrder?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * What the user set on a conversation itself (17/12), by session id: its
+   * colour, and whether it is pinned at the top of its folder. Kept for
+   * conversations that left the list, as their order is: one resumed months
+   * later comes back as it was. Absent, and not written, while none has any.
+   */
+  sessionMarks?: Readonly<Record<string, SessionMark>>;
   /** Fields of the file we do not know: preserved as is on write. */
   unknown: Readonly<Record<string, unknown>>;
 }
@@ -65,7 +78,7 @@ export interface GroupsState {
  * chimes are fixed now — it is dropped at the next write rather than carried
  * along as a dead key.
  */
-const KNOWN = new Set(['version', 'groups', 'assignments', 'sessionOrder', 'sessionSounds', 'artifacts', 'artifactOrder']);
+const KNOWN = new Set(['version', 'groups', 'assignments', 'sessionOrder', 'sessionSounds', 'artifacts', 'artifactOrder', 'sessionMarks']);
 
 /** The order key for « Unfiled ». */
 const UNFILED = '';
@@ -158,11 +171,54 @@ export function parseGroups(raw: string): GroupsState {
     }
   }
 
+  // A mark is a colour name and a `true` pin, nothing else: a malformed one is dropped, never guessed.
+  const sessionMarks: Record<string, SessionMark> = {};
+  const rawMarks = root['sessionMarks'];
+  if (isRecord(rawMarks)) {
+    for (const [sessionId, entry] of Object.entries(rawMarks)) {
+      if (sessionId.length === 0 || !isRecord(entry)) continue;
+      const mark = cleanMark({ color: trimmedText(entry['color']), pinned: entry['pinned'] === true });
+      if (mark !== undefined) sessionMarks[sessionId] = mark;
+    }
+  }
+
   const unknown: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(root)) if (!KNOWN.has(k)) unknown[k] = v;
 
-  const state = { groups, assignments, sessionOrder, artifacts, unknown };
-  return Object.keys(artifactOrder).length === 0 ? state : { ...state, artifactOrder };
+  const state: GroupsState = { groups, assignments, sessionOrder, artifacts, unknown };
+  return {
+    ...state,
+    ...(Object.keys(artifactOrder).length === 0 ? {} : { artifactOrder }),
+    ...(Object.keys(sessionMarks).length === 0 ? {} : { sessionMarks }),
+  };
+}
+
+/** A mark with only what is set in it; `undefined` when nothing is. */
+function cleanMark(m: { color: string | undefined; pinned: boolean }): SessionMark | undefined {
+  if (m.color === undefined && !m.pinned) return undefined;
+  return { ...(m.color === undefined ? {} : { color: m.color }), ...(m.pinned ? { pinned: true as const } : {}) };
+}
+
+export function sessionMarkOf(s: GroupsState, sessionId: string): SessionMark | undefined {
+  return s.sessionMarks?.[sessionId];
+}
+
+/** Sets a conversation's mark, dropping it — and the whole field — once it is empty. */
+function withMark(s: GroupsState, sessionId: string, edit: (was: SessionMark) => { color: string | undefined; pinned: boolean }): GroupsState {
+  const { sessionMarks: before, ...rest } = s;
+  const { [sessionId]: was, ...others } = before ?? {};
+  const mark = cleanMark(edit(was ?? {}));
+  const sessionMarks = mark === undefined ? others : { ...others, [sessionId]: mark };
+  return Object.keys(sessionMarks).length === 0 ? rest : { ...rest, sessionMarks };
+}
+
+/** `undefined` takes the colour away — a choice, as for a folder (`setGroupColor`). */
+export function setSessionColor(s: GroupsState, sessionId: string, color: string | undefined): GroupsState {
+  return withMark(s, sessionId, (was) => ({ color, pinned: was.pinned === true }));
+}
+
+export function setSessionPinned(s: GroupsState, sessionId: string, pinned: boolean): GroupsState {
+  return withMark(s, sessionId, (was) => ({ color: was.color, pinned }));
 }
 
 export function serializeGroups(s: GroupsState): string {
@@ -174,6 +230,7 @@ export function serializeGroups(s: GroupsState): string {
     sessionOrder: s.sessionOrder,
     artifacts: s.artifacts,
     ...(s.artifactOrder === undefined || Object.keys(s.artifactOrder).length === 0 ? {} : { artifactOrder: s.artifactOrder }),
+    ...(s.sessionMarks === undefined || Object.keys(s.sessionMarks).length === 0 ? {} : { sessionMarks: s.sessionMarks }),
   };
   return `${JSON.stringify(body, null, 2)}\n`;
 }

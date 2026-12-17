@@ -167,6 +167,12 @@ button.count { font: inherit; color: var(--text); cursor: default; }
 .srow-main:hover { background: var(--surface); }
 .srow.tone-wait .srow-main { background: var(--wait-bg); outline: 1px solid var(--wait-line); outline-offset: -1px; }
 .srow.tone-ended { opacity: 0.55; }
+/* A conversation's own colour (17/12) writes its title, drawn toward the text so it reads on a light editor too; the dot and the left edge keep the status. */
+.srow.colored .conv-ttl { color: color-mix(in srgb, var(--c) 72%, var(--text)); }
+/* Pinned (17/12): a pin before the age, a thin line under the last pinned one. */
+.pin-mark { flex: none; display: flex; align-items: center; color: var(--muted); }
+.pin-mark .icon { width: 12px; height: 12px; }
+.pin-split { height: 1px; margin: 3px 10px; background: var(--line); }
 .tbtn { width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); display: flex; align-items: center; justify-content: center; padding: 0; }
 .tbtn:hover { background: var(--raised); color: var(--text); }
 .tbtn[aria-pressed="true"] { color: var(--accent); }
@@ -775,6 +781,14 @@ button.count { font: inherit; color: var(--text); cursor: default; }
 .popover .pop-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
 .popover .confirm { background: color-mix(in srgb, var(--danger) 14%, var(--raised)); }
 .popover .swatches { padding: 6px 8px 8px; }
+/* The right-click menu's colour (17/12): its line, then the swatches under it, one click each; and what comes next, a field or a question, in the menu's place. */
+.cm-colors { display: grid; }
+.cm-label { display: flex; align-items: center; gap: 8px; padding: 6px 8px 0; font-size: 12.5px; color: var(--text); }
+.cm-label .icon { color: var(--muted); }
+.popover .cm-colors .swatches { padding: 6px 8px 6px 30px; }
+.cm-step { padding: 6px; min-width: 230px; }
+.cm-step .name-input { width: 100%; }
+.popover .confirm { margin: 0; max-width: 280px; }
 /* The right-click menu (21/11): as wide as its longest line, at the pointer. */
 .popover.at-point { width: max-content; min-width: 170px; max-width: calc(100vw - 16px); }
 .fm-group { display: grid; gap: 2px; }
